@@ -1,7 +1,10 @@
 package net.kernelpanicsoft.archie.gui.composables.containers
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.mojang.blaze3d.systems.RenderSystem
 import net.kernelpanicsoft.archie.gui.layout.Layout
 import net.kernelpanicsoft.archie.gui.layout.MeasurePolicy
@@ -9,6 +12,10 @@ import net.kernelpanicsoft.archie.gui.layout.MeasureResult
 import net.kernelpanicsoft.archie.gui.layout.Placeable
 import net.kernelpanicsoft.archie.gui.layout.Renderer
 import net.kernelpanicsoft.archie.gui.modifiers.Constraints
+import net.kernelpanicsoft.archie.gui.modifiers.input.PointerEventType
+import net.kernelpanicsoft.archie.gui.modifiers.input.onDrag
+import net.kernelpanicsoft.archie.gui.modifiers.input.onPointerEvent
+import net.kernelpanicsoft.archie.gui.modifiers.onGloballyPositioned
 import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.util.extension.invoke
@@ -829,6 +836,7 @@ fun <T> NodeTreeView(
 	panelTexture: String = "surface",
 	panelVariant: String? = "inset_transparent",
 	panelContentPadding: Int = 2,
+	editing: NodeGraphEditing<T>? = null,
 	content: @Composable (T) -> Unit,
 ) {
 	val flat = remember(roots, dedupe) { layoutForest(roots, children, parents, dedupe, key) }
@@ -843,7 +851,11 @@ fun <T> NodeTreeView(
 	val positioned = remember { mutableListOf<IntArray>() }
 	val previousVisibility = remember { mutableListOf<Boolean?>() }
 
-	val measurePolicy = remember(flat, rows, columnGap, rowGap, zoom, rootAlignment) {
+	// Read every recomposition rather than remembered: a position changes as the player drags, and
+	// the layout below has to be rebuilt when it does.
+	val placements = editing?.let { editor -> flat.map { editor.positionOf(it.node) } }
+
+	val measurePolicy = remember(flat, rows, columnGap, rowGap, zoom, rootAlignment, placements) {
 		MeasurePolicy { _, measurables, _ ->
 			val sizes = measurables.map { it.measure(Constraints(minWidth = 0, maxWidth = Int.MAX_VALUE, minHeight = 0, maxHeight = Int.MAX_VALUE)) }
 			val scaledColumnGap = (columnGap * zoom).roundToInt()
@@ -881,18 +893,71 @@ fun <T> NodeTreeView(
 
 			positioned.clear()
 			for (i in flat.indices) {
-				val x = columnXFor(flat[i].depth)
-				val y = rowCenterY(rows[i]) - sizes[i].height / 2
+				// A node that has been placed by hand is placed exactly there; one that has not is
+				// arranged by column and row as it always was. That is the whole of "unlocked" -
+				// see NodeGraphEditing.positionOf.
+				val placed = placements?.get(i)
+				val x = if (placed != null) (placed.x * zoom).roundToInt() else columnXFor(flat[i].depth)
+				val y = if (placed != null) (placed.y * zoom).roundToInt() else rowCenterY(rows[i]) - sizes[i].height / 2
 				positioned += intArrayOf(x, y, sizes[i].width, sizes[i].height)
 			}
 
+			val autoHeight = if (leafRowCount > 0) rowY[leafRowCount] - scaledRowGap else 0
 			val canvasWidth = flat.indices.maxOfOrNull { positioned[it][0] + sizes[it].width } ?: 0
-			val canvasHeight = if (leafRowCount > 0) rowY[leafRowCount] - scaledRowGap else 0
+			val canvasHeight = maxOf(autoHeight, flat.indices.maxOfOrNull { positioned[it][1] + sizes[it].height } ?: 0)
 
 			MeasureResult(canvasWidth, canvasHeight) {
 				for (i in flat.indices) sizes[i].placeAt(positioned[i][0], positioned[i][1])
 			}
 		}
+	}
+
+	// Where the canvas sits on screen, so a pointer position can be read in content space.
+	val canvasOrigin = remember { intArrayOf(0, 0) }
+	// What the pointer is currently doing: nothing, moving a node, or pulling a connection out of a
+	// port. One slot rather than three flags, because they are mutually exclusive by construction.
+	var gesture by remember { mutableStateOf(GraphGesture.NONE) }
+	var gestureIndex by remember { mutableStateOf(-1) }
+	var gestureFromInput by remember { mutableStateOf(false) }
+	var gestureMoved by remember { mutableStateOf(false) }
+	var loosePointX by remember { mutableStateOf(0) }
+	var loosePointY by remember { mutableStateOf(0) }
+
+	/** The index of the node under a content-space point, topmost first, or `-1`. */
+	fun nodeAt(cx: Int, cy: Int): Int {
+		if (positioned.size != flat.size) return -1
+		for (i in flat.indices.reversed()) {
+			val p = positioned[i]
+			if (cx >= p[0] && cx < p[0] + p[2] && cy >= p[1] && cy < p[1] + p[3]) return i
+		}
+		return -1
+	}
+
+	/**
+	 * Where node [i]'s input or output nodule sits, in content space.
+	 *
+	 * The input side is whichever side this node's own children are laid out on, since a child here
+	 * *is* an input - so the sides follow [rootAlignment] rather than being fixed, and a graph laid
+	 * out either way reads the same.
+	 */
+	fun portCenter(i: Int, input: Boolean): IntArray {
+		val p = positioned[i]
+		val childrenOnLeft = rootAlignment == RootAlignment.END
+		val onLeft = if (input) childrenOnLeft else !childrenOnLeft
+		return intArrayOf(if (onLeft) p[0] else p[0] + p[2], p[1] + p[3] / 2)
+	}
+
+	/** The port under a content-space point as `node index to isInput`, or `null`. */
+	fun portAt(cx: Int, cy: Int): Pair<Int, Boolean>? {
+		if (positioned.size != flat.size) return null
+		val reach = maxOf(PORT_RADIUS + 2, ((PORT_RADIUS + 2) * zoom).roundToInt())
+		for (i in flat.indices.reversed()) {
+			for (input in booleanArrayOf(true, false)) {
+				val c = portCenter(i, input)
+				if (abs(cx - c[0]) <= reach && abs(cy - c[1]) <= reach) return i to input
+			}
+		}
+		return null
 	}
 
 	PannableCanvas(
@@ -905,6 +970,13 @@ fun <T> NodeTreeView(
 		panelTexture = panelTexture,
 		panelVariant = panelVariant,
 		panelContentPadding = panelContentPadding,
+		onBackgroundClick = editing?.let { editor ->
+			{ button, contentX, contentY ->
+				// Only genuinely empty canvas: a click that landed on a node was already handled by
+				// the node itself and consumed before it could reach here.
+				if (nodeAt(contentX, contentY) < 0) editor.onBackgroundClick(button, contentX, contentY)
+			}
+		},
 	) {
 		Layout(
 			name = "NodeTreeViewCanvas",
@@ -1037,10 +1109,141 @@ fun <T> NodeTreeView(
 						}
 					}
 				}
+
+				/**
+				 * The nodules and the connection currently being pulled, drawn over the node content
+				 * rather than under it like the settled connectors - a port sits on a node's own edge
+				 * and a half-made connection is the thing the player is looking at, so neither may be
+				 * hidden by whatever the node happens to draw.
+				 */
+				override fun renderAfterChildren(node: UINode, x: Int, y: Int, guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+					val editor = editing ?: return
+					if (positioned.size != flat.size) return
+					val radius = maxOf(1, (PORT_RADIUS * zoom).roundToInt())
+
+					if (editor.ports) {
+						for (i in flat.indices) {
+							if (!visible(flat[i].node)) continue
+							for (input in booleanArrayOf(true, false)) {
+								val c = portCenter(i, input)
+								fillJointDot(guiGraphics, (x + c[0]).toFloat(), (y + c[1]).toFloat(), (radius * 2).toFloat(), PORT_COLOR)
+							}
+						}
+					}
+
+					if (gesture != GraphGesture.CONNECT || gestureIndex !in flat.indices) return
+					val from = portCenter(gestureIndex, gestureFromInput)
+					// Red while it would be refused, so a connection that cannot be made says so
+					// before it is let go rather than silently doing nothing.
+					val over = portAt(loosePointX, loosePointY)?.first ?: nodeAt(loosePointX, loosePointY)
+					val allowed = over < 0 || over == gestureIndex || run {
+						val producer = if (gestureFromInput) flat[over].node else flat[gestureIndex].node
+						val consumer = if (gestureFromInput) flat[gestureIndex].node else flat[over].node
+						editor.canConnect(producer, consumer)
+					}
+					fillLine(
+						guiGraphics,
+						(x + from[0]).toFloat(), (y + from[1]).toFloat(),
+						(x + loosePointX).toFloat(), (y + loosePointY).toFloat(),
+						maxOf(1, (DEFAULT_LINE_THICKNESS * zoom).roundToInt()).toFloat(),
+						if (allowed) PENDING_LINE_COLOR else REFUSED_LINE_COLOR,
+					)
+				}
 			},
+			modifier = if (editing == null) Modifier else Modifier
+				.onGloballyPositioned { canvasOrigin[0] = it.x; canvasOrigin[1] = it.y }
+				.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
+					val cx = event.mouseX.toInt() - canvasOrigin[0]
+					val cy = event.mouseY.toInt() - canvasOrigin[1]
+					gestureMoved = false
+					loosePointX = cx
+					loosePointY = cy
+					val port = if (editing.ports) portAt(cx, cy) else null
+					val hit = nodeAt(cx, cy)
+					when {
+						port != null -> {
+							gesture = GraphGesture.CONNECT
+							gestureIndex = port.first
+							gestureFromInput = port.second
+							event.consume()
+						}
+						hit >= 0 -> {
+							gesture = GraphGesture.MOVE
+							gestureIndex = hit
+							event.consume()
+						}
+						// Left for the canvas beneath: an unclaimed press is a pan, or a background
+						// click if it turns out not to travel.
+						else -> gesture = GraphGesture.NONE
+					}
+				}
+				.onDrag<UINode> { _, event ->
+					if (gesture == GraphGesture.NONE || gestureIndex !in flat.indices) return@onDrag
+					gestureMoved = true
+					loosePointX = event.mouseX.toInt() - canvasOrigin[0]
+					loosePointY = event.mouseY.toInt() - canvasOrigin[1]
+					if (gesture == GraphGesture.MOVE && positioned.size == flat.size) {
+						// Reported in content pixels, undoing the zoom the layout applied - a node
+						// dragged an inch at half zoom has moved twice as far through the graph as
+						// the pointer travelled on screen.
+						val p = positioned[gestureIndex]
+						val x = ((p[0] + event.dragX).toFloat() / zoom).roundToInt()
+						val y = ((p[1] + event.dragY).toFloat() / zoom).roundToInt()
+						editing.onNodeMoved(flat[gestureIndex].node, x, y)
+					}
+					// Either way this drag belongs to the graph, not to the pan underneath it.
+					event.consume()
+				}
+				.onPointerEvent<UINode>(PointerEventType.GLOBAL_RELEASE) { _, event ->
+					val index = gestureIndex
+					val mode = gesture
+					gesture = GraphGesture.NONE
+					gestureIndex = -1
+					if (index !in flat.indices) return@onPointerEvent
+					when {
+						mode == GraphGesture.CONNECT -> {
+							val cx = event.mouseX.toInt() - canvasOrigin[0]
+							val cy = event.mouseY.toInt() - canvasOrigin[1]
+							// A port is a small target; landing anywhere on the node is enough, and
+							// which end was grabbed already says which way the connection runs.
+							val target = portAt(cx, cy)?.first ?: nodeAt(cx, cy)
+							if (target >= 0 && target != index) {
+								val producer = if (gestureFromInput) flat[target].node else flat[index].node
+								val consumer = if (gestureFromInput) flat[index].node else flat[target].node
+								if (editing.canConnect(producer, consumer)) editing.onConnect(producer, consumer)
+							}
+						}
+						// A press that never travelled is a click, whichever button made it.
+						mode == GraphGesture.MOVE && !gestureMoved -> editing.onNodeClick(flat[index].node, event.button)
+					}
+				},
 			content = {
 				for (flatNode in flat) ZoomedBox(zoom, nodeAnimation(flatNode.node), visible(flatNode.node)) { content(flatNode.node) }
 			},
 		)
 	}
 }
+
+/** What a pointer gesture over a [NodeTreeView]'s canvas is currently doing - see [NodeGraphEditing]. */
+private enum class GraphGesture {
+	/** Nothing of the graph's; the canvas beneath is free to pan. */
+	NONE,
+
+	/** Moving a node. */
+	MOVE,
+
+	/** Pulling a connection out of a port. */
+	CONNECT,
+}
+
+/** A connection nodule's own radius in content pixels, before zoom. */
+private const val PORT_RADIUS = 2
+
+/** What a connection nodule is drawn in - bright enough to read against any node frame. */
+private const val PORT_COLOR = 0xFFB8C4D0.toInt()
+
+/** The colour of a connection being pulled but not yet let go. */
+private const val PENDING_LINE_COLOR = 0xFFE8EEF5.toInt()
+
+/** [PENDING_LINE_COLOR] for a pairing [NodeGraphEditing.canConnect] would refuse. */
+private const val REFUSED_LINE_COLOR = 0xFFD64545.toInt()

@@ -6,6 +6,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import net.kernelpanicsoft.archie.gui.composables.basic.Text
+import net.kernelpanicsoft.archie.gui.composables.input.Button
+import net.kernelpanicsoft.archie.gui.layer.LocalLayerManagerOrNull
+import net.kernelpanicsoft.archie.gui.layout.Box
+import net.kernelpanicsoft.archie.gui.modifiers.appearance.tooltip
+import net.kernelpanicsoft.archie.gui.modifiers.fillMaxSize
+import net.kernelpanicsoft.archie.gui.modifiers.input.PointerEventType
+import net.kernelpanicsoft.archie.gui.modifiers.input.onKeyEvent
+import net.kernelpanicsoft.archie.gui.modifiers.input.onPointerEvent
+import net.kernelpanicsoft.archie.gui.modifiers.position.padding
+import net.kernelpanicsoft.archie.gui.modifiers.size
+import net.minecraft.network.chat.Component
+import kotlin.math.abs
 import net.kernelpanicsoft.archie.gui.layout.Alignment
 import net.kernelpanicsoft.archie.gui.layout.Layout
 import net.kernelpanicsoft.archie.gui.layout.MeasurePolicy
@@ -34,6 +48,19 @@ class PannableCanvasState {
 	/** Current zoom factor, clamped to [MIN_ZOOM]/[MAX_ZOOM] - `1f` is unzoomed. Set via [zoomBy], not directly, so a change always keeps [zoomBy]'s own cursor-anchored point stationary rather than silently re-centering the view. */
 	var zoom by mutableStateOf(1f)
 		private set
+
+	/**
+	 * Whether this canvas is currently filling the screen.
+	 *
+	 * A canvas inline in a menu is as big as the menu has room for, which for a graph of any size is
+	 * not big. Set this and the same canvas - the same pan, the same zoom, the same content - is
+	 * hosted in a full-screen layer over the screen instead, and clearing it puts it back. The
+	 * corner button [PannableCanvas] draws is what usually does both.
+	 *
+	 * Has no effect on a canvas composed outside a screen that has a
+	 * [net.kernelpanicsoft.archie.gui.layer.LayerStackManager], since there is nowhere to host it.
+	 */
+	var fullscreen by mutableStateOf(false)
 
 	/** This canvas's own absolute screen position, tracked via [Modifier.onGloballyPositioned] each layout pass - [zoomBy] needs it to convert a cursor's screen position into this canvas's own local space. */
 	internal var originX = 0
@@ -115,8 +142,14 @@ fun PannableCanvas(
 	panelTexture: String = "surface",
 	panelVariant: String? = "inset_transparent",
 	panelContentPadding: Int = 2,
+	onBackgroundClick: ((button: Int, contentX: Int, contentY: Int) -> Unit)? = null,
+	fullscreenButton: Boolean = true,
 	content: @Composable () -> Unit,
 ) {
+	// Where the press landed, so a release can tell a click from the end of a pan - the two begin
+	// identically and only the distance travelled separates them.
+	val pressOrigin = remember { intArrayOf(0, 0) }
+	val pressed = remember { booleanArrayOf(false) }
 	val inset = if (panelVariant != null) panelContentPadding else 0
 	val measurePolicy = remember(inset) {
 		MeasurePolicy { _, measurables, constraints ->
@@ -221,16 +254,121 @@ fun PannableCanvas(
 						event.mouseX.toInt(),
 						event.mouseY.toInt()
 					)
-				},
+				}
+				// Deliberately not consumed: a press here is only a *candidate* click, and consuming
+				// it would take the press away from the pan that usually follows.
+				.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
+					if (onBackgroundClick != null) {
+						pressed[0] = true
+						pressOrigin[0] = event.mouseX.toInt()
+						pressOrigin[1] = event.mouseY.toInt()
+					}
+				}
+				.onPointerEvent<UINode>(PointerEventType.RELEASE) { canvasNode, event ->
+					val handler = onBackgroundClick
+					if (handler != null && pressed[0]) {
+						pressed[0] = false
+						val movedX = abs(event.mouseX.toInt() - pressOrigin[0])
+						val movedY = abs(event.mouseY.toInt() - pressOrigin[1])
+						// A pan that happens to end where it started is still a pan, but nothing a
+						// player does by hand lands inside this margin by accident.
+						if (movedX <= CLICK_SLOP && movedY <= CLICK_SLOP) {
+							handler(
+								event.button,
+								event.mouseX.toInt() - canvasNode.x - state.panX,
+								event.mouseY.toInt() - canvasNode.y - state.panY,
+							)
+						}
+					}
+				}
+				.onPointerEvent<UINode>(PointerEventType.GLOBAL_RELEASE) { _, _ -> pressed[0] = false },
 			content = content,
 		)
 	}}
 
-	if (panelVariant != null) {
-		Surface(modifier = modifier, texture = panelTexture, variant = panelVariant, drawOverContent = true, contentAlignment = Alignment.Center) {
-			canvas(Modifier)
+	val framed: @Composable (Modifier) -> Unit = { frameModifier ->
+		if (panelVariant != null) {
+			Surface(modifier = frameModifier, texture = panelTexture, variant = panelVariant, drawOverContent = true, contentAlignment = Alignment.Center) {
+				canvas(Modifier)
+			}
+		} else {
+			canvas(frameModifier)
 		}
+	}
+
+	val layerManager = LocalLayerManagerOrNull.current
+	val canGoFullscreen = layerManager != null
+
+	// The canvas itself is composed in exactly one place at a time. Full-screen, that place is the
+	// layer; what stays behind inline is an empty box of the same size, so the menu around it does
+	// not collapse and reflow while the canvas is away.
+	if (state.fullscreen && canGoFullscreen) {
+		Box(modifier = modifier) {}
 	} else {
-		canvas(modifier)
+		Box(modifier = modifier) {
+			framed(Modifier.fillMaxSize())
+			if (fullscreenButton && canGoFullscreen) {
+				Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+					FullscreenToggle(expanded = false) { state.fullscreen = true }
+				}
+			}
+		}
+	}
+
+	DisposableEffect(state.fullscreen, layerManager) {
+		if (!state.fullscreen || layerManager == null) return@DisposableEffect onDispose { }
+		val dismiss = layerManager.push { dismissLayer ->
+			Box(
+				modifier = Modifier.fillMaxSize()
+					// Esc leaves full screen rather than closing the whole screen behind it, which is
+					// what a player pressing it while looking at a full-screen canvas means.
+					.onKeyEvent { _, event ->
+						if (event.keyCode == ESCAPE_KEY) {
+							state.fullscreen = false
+							dismissLayer()
+							event.consume()
+						}
+					},
+			) {
+				framed(Modifier.fillMaxSize())
+				Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+					FullscreenToggle(expanded = true) { state.fullscreen = false; dismissLayer() }
+				}
+			}
+		}
+		onDispose { dismiss() }
 	}
 }
+
+/**
+ * The corner control that takes a [PannableCanvas] full screen and back - a single glyph, since it
+ * sits over the canvas's own content and anything wider would cover what it is meant to reveal.
+ *
+ * @param expanded whether the canvas is currently full screen, which is what the glyph says.
+ * @param onToggle called when it is clicked.
+ */
+@Composable
+private fun FullscreenToggle(expanded: Boolean, onToggle: () -> Unit) {
+	Button(
+		onClick = { onToggle() },
+		modifier = Modifier
+			.padding(2)
+			.size(FULLSCREEN_BUTTON_SIZE, FULLSCREEN_BUTTON_SIZE)
+			.tooltip(Component.literal(if (expanded) "Exit fullscreen" else "Fullscreen")),
+	) {
+		Text(Component.literal(if (expanded) "\u2715" else "\u26F6"), dropShadow = false)
+	}
+}
+
+/** [FullscreenToggle]'s own square size - one glyph plus the button's own border. */
+private const val FULLSCREEN_BUTTON_SIZE = 12
+
+/**
+ * How far a press may travel and still count as a click rather than the start of a pan - see
+ * [PannableCanvas]'s own background click handling. A pan that happens to end where it started is
+ * still a pan, but nothing done by hand lands inside this margin by accident.
+ */
+private const val CLICK_SLOP = 2
+
+/** GLFW's own escape key code, which leaves full screen - see [PannableCanvas]. */
+private const val ESCAPE_KEY = 256
