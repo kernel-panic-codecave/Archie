@@ -24,7 +24,7 @@ architectury-kotlin = "2.0.0"
 modfusioner = "1.0.12"
 modpublisher = "2.1.4"
 
-archie = "1.0.4-SNAPSHOT"
+archie = "1.0.9-SNAPSHOT"
 
 fabric-loader = "0.16.9"
 fabric-api = "0.116.6+1.21.1"
@@ -60,6 +60,8 @@ ui-tooling-preview-jvmstubs = "1.10.6"
 androidx-annotation = "1.8.0"
 androidx-collection = "1.4.0"
 okio = "3.9.0"
+emi = "1.1.24+1.21.1"
+jei = "19.44.0.413"
 
 [bundles]
 # must contain all transitive deps, so they can be included in the production jar
@@ -125,6 +127,13 @@ modmenu = { module = "com.terraformersmc:modmenu", version.ref = "modmenu" }
 junit-jupiter-api = { module = "org.junit.jupiter:junit-jupiter-api", version.ref = "junit" }
 junit-jupiter-engine = { module = "org.junit.jupiter:junit-jupiter-engine", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-platform" }
+
+emi-xplat = { module = "dev.emi:emi-xplat-intermediary", version.ref = "emi" }
+emi-fabric = { module = "dev.emi:emi-fabric", version.ref = "emi" }
+emi-neoforge = { module = "dev.emi:emi-neoforge", version.ref = "emi" }
+jei-common-api = { module = "mezz.jei:jei-1.21.1-common-api", version.ref = "jei" }
+jei-fabric = { module = "mezz.jei:jei-1.21.1-fabric", version.ref = "jei" }
+jei-neoforge = { module = "mezz.jei:jei-1.21.1-neoforge", version.ref = "jei" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

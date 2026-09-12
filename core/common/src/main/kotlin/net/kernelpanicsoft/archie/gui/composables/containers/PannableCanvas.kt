@@ -7,18 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
-import net.kernelpanicsoft.archie.gui.composables.basic.Text
-import net.kernelpanicsoft.archie.gui.composables.input.Button
 import net.kernelpanicsoft.archie.gui.layer.LocalLayerManagerOrNull
 import net.kernelpanicsoft.archie.gui.layout.Box
-import net.kernelpanicsoft.archie.gui.modifiers.appearance.tooltip
 import net.kernelpanicsoft.archie.gui.modifiers.fillMaxSize
+import net.kernelpanicsoft.archie.gui.modifiers.input.MouseButton
 import net.kernelpanicsoft.archie.gui.modifiers.input.PointerEventType
-import net.kernelpanicsoft.archie.gui.modifiers.input.onKeyEvent
 import net.kernelpanicsoft.archie.gui.modifiers.input.onPointerEvent
-import net.kernelpanicsoft.archie.gui.modifiers.position.padding
-import net.kernelpanicsoft.archie.gui.modifiers.size
-import net.minecraft.network.chat.Component
 import kotlin.math.abs
 import net.kernelpanicsoft.archie.gui.layout.Alignment
 import net.kernelpanicsoft.archie.gui.layout.Layout
@@ -33,6 +27,7 @@ import net.kernelpanicsoft.archie.gui.modifiers.input.onScroll
 import net.kernelpanicsoft.archie.gui.modifiers.onGloballyPositioned
 import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.util.extension.blitTinted
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.resources.ResourceLocation
 
@@ -65,6 +60,19 @@ class PannableCanvasState {
 	/** This canvas's own absolute screen position, tracked via [Modifier.onGloballyPositioned] each layout pass - [zoomBy] needs it to convert a cursor's screen position into this canvas's own local space. */
 	internal var originX = 0
 	internal var originY = 0
+
+	/**
+	 * The rectangle this canvas currently occupies on screen, as `left, top, width, height`, or
+	 * `null` before it has been laid out.
+	 *
+	 * Public because something outside the composition needs it: a recipe viewer has to be told
+	 * which part of the screen belongs to the canvas so it keeps its own buttons out of it - see
+	 * [CanvasExclusions]. A canvas taken full screen owns the lot, and a viewer that carried on
+	 * drawing over the corner would be taking the clicks meant for it.
+	 */
+	val screenBounds: IntArray?
+		get() = if (viewportWidth <= 0 || viewportHeight <= 0) null
+		else intArrayOf(originX, originY, viewportWidth, viewportHeight)
 
 	/** This canvas's own fixed viewport size in screen pixels, captured each render pass - together with [originX]/[originY], the visible window a caller (see [NodeTreeView]'s own `onVisibilityChanged`) checks a content-space rectangle against to know whether it's actually scrolled into view right now. */
 	internal var viewportWidth = 0
@@ -142,14 +150,28 @@ fun PannableCanvas(
 	panelTexture: String = "surface",
 	panelVariant: String? = "inset_transparent",
 	panelContentPadding: Int = 2,
-	onBackgroundClick: ((button: Int, contentX: Int, contentY: Int) -> Unit)? = null,
+	onBackgroundClick: ((button: Int, screenX: Int, screenY: Int, contentX: Int, contentY: Int) -> Unit)? = null,
 	fullscreenButton: Boolean = true,
+	extraButtons: List<CanvasButton> = emptyList(),
 	content: @Composable () -> Unit,
 ) {
 	// Where the press landed, so a release can tell a click from the end of a pan - the two begin
 	// identically and only the distance travelled separates them.
 	val pressOrigin = remember { intArrayOf(0, 0) }
 	val pressed = remember { booleanArrayOf(false) }
+	// Read by the renderer and the press handler, which both run outside composition - so the
+	// decision is stored rather than closed over.
+	val showToggle = remember { booleanArrayOf(false) }
+	// The corner strip, right to left: whatever the caller supplied, then the fullscreen toggle
+	// nearest the edge. Rebuilt each composition and read by the renderer and the press handler,
+	// which both run outside it.
+	val cornerButtons = remember { mutableListOf<CanvasButton>() }
+	// Where each corner button was last actually drawn, in screen coordinates, recorded by the
+	// renderer and read by the press handler. The two used to derive that rectangle separately - the
+	// renderer from its own draw position, the handler from the canvas's tracked origin - and in a
+	// full-screen layer those disagree, which left the button visibly hovering and refusing to be
+	// clicked. Sharing one rectangle makes drawn and clickable the same thing by construction.
+	val cornerRects = remember { mutableListOf<IntArray>() }
 	val inset = if (panelVariant != null) panelContentPadding else 0
 	val measurePolicy = remember(inset) {
 		MeasurePolicy { _, measurables, constraints ->
@@ -241,6 +263,19 @@ fun PannableCanvas(
 				)
 				{
 					guiGraphics.disableScissor()
+					// After the scissor is lifted and after the content, so it sits over the graph
+					// and is never clipped by the pan.
+					cornerRects.clear()
+					for ((index, corner) in cornerButtons.withIndex()) {
+						val left = x + node.width - (FULLSCREEN_BUTTON_SIZE + FULLSCREEN_BUTTON_INSET) * (index + 1)
+						val top = y + FULLSCREEN_BUTTON_INSET
+						cornerRects += intArrayOf(left, top)
+						val hovered = mouseX >= left && mouseX < left + FULLSCREEN_BUTTON_SIZE &&
+							mouseY >= top && mouseY < top + FULLSCREEN_BUTTON_SIZE
+						guiGraphics.fill(left, top, left + FULLSCREEN_BUTTON_SIZE, top + FULLSCREEN_BUTTON_SIZE,
+							if (hovered) TOGGLE_BACKGROUND_HOVERED else TOGGLE_BACKGROUND)
+						corner.draw(guiGraphics, left, top, hovered)
+					}
 				}
 			},
 			modifier = canvasModifier
@@ -255,37 +290,93 @@ fun PannableCanvas(
 						event.mouseY.toInt()
 					)
 				}
-				// Deliberately not consumed: a press here is only a *candidate* click, and consuming
-				// it would take the press away from the pan that usually follows.
-				.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
-					if (onBackgroundClick != null) {
-						pressed[0] = true
-						pressOrigin[0] = event.mouseX.toInt()
-						pressOrigin[1] = event.mouseY.toInt()
-					}
-				}
-				.onPointerEvent<UINode>(PointerEventType.RELEASE) { canvasNode, event ->
-					val handler = onBackgroundClick
-					if (handler != null && pressed[0]) {
-						pressed[0] = false
-						val movedX = abs(event.mouseX.toInt() - pressOrigin[0])
-						val movedY = abs(event.mouseY.toInt() - pressOrigin[1])
-						// A pan that happens to end where it started is still a pan, but nothing a
-						// player does by hand lands inside this margin by accident.
-						if (movedX <= CLICK_SLOP && movedY <= CLICK_SLOP) {
-							handler(
-								event.button,
-								event.mouseX.toInt() - canvasNode.x - state.panX,
-								event.mouseY.toInt() - canvasNode.y - state.panY,
-							)
+				.onPointerEvent<UINode>(PointerEventType.PRESS) { canvasNode, event ->
+					val pressX = event.mouseX.toInt()
+					val pressY = event.mouseY.toInt()
+
+					// [state.originX]/[originY], never the node's own x/y: those are relative to the
+					// parent, and every mouse coordinate here is absolute. Hit-testing against the
+					// relative pair is what made the corner button hover (drawn from the absolute
+					// render position) but refuse to be clicked.
+					for ((index, rect) in cornerRects.withIndex()) {
+						val corner = cornerButtons.getOrNull(index) ?: continue
+						if (pressX >= rect[0] && pressX < rect[0] + FULLSCREEN_BUTTON_SIZE &&
+							pressY >= rect[1] && pressY < rect[1] + FULLSCREEN_BUTTON_SIZE
+						) {
+							corner.onClick()
+							event.consume()
+							return@onPointerEvent
 						}
 					}
+
+					val handler = onBackgroundClick ?: return@onPointerEvent
+					// Only the left button pans, so every other button's press is already a complete
+					// click and there is nothing to wait for. Waiting for its release instead is what
+					// left a right-click doing nothing: a release is only reliably delivered to
+					// whatever claimed the press, and this press is deliberately left unclaimed so
+					// the pan can have it.
+					if (event.button != MouseButton.LEFT) {
+						handler(event.button, pressX, pressY, pressX - state.originX - state.panX, pressY - state.originY - state.panY)
+						event.consume()
+						return@onPointerEvent
+					}
+					// A left press is only a *candidate* click - consuming it would take it away from
+					// the pan that usually follows - so it is judged on release by how far it moved.
+					pressed[0] = true
+					pressOrigin[0] = pressX
+					pressOrigin[1] = pressY
 				}
-				.onPointerEvent<UINode>(PointerEventType.GLOBAL_RELEASE) { _, _ -> pressed[0] = false },
+				// GLOBAL_RELEASE with its own bounds check rather than the bounded RELEASE: the
+				// press was deliberately left unconsumed so the pan could have it, and a release is
+				// only reliably delivered to whatever claimed the press.
+				.onPointerEvent<UINode>(PointerEventType.GLOBAL_RELEASE) { canvasNode, event ->
+					val handler = onBackgroundClick
+					if (handler == null || !pressed[0]) return@onPointerEvent
+					pressed[0] = false
+					val releaseX = event.mouseX.toInt()
+					val releaseY = event.mouseY.toInt()
+					// A pan that happens to end where it started is still a pan, but nothing a
+					// player does by hand lands inside this margin by accident.
+					if (abs(releaseX - pressOrigin[0]) > CLICK_SLOP || abs(releaseY - pressOrigin[1]) > CLICK_SLOP) return@onPointerEvent
+					val inside = releaseX >= state.originX && releaseX < state.originX + canvasNode.width &&
+						releaseY >= state.originY && releaseY < state.originY + canvasNode.height
+					if (!inside) return@onPointerEvent
+					handler(event.button, releaseX, releaseY, releaseX - state.originX - state.panX, releaseY - state.originY - state.panY)
+				},
 			content = content,
 		)
 	}}
 
+	val layerManager = LocalLayerManagerOrNull.current
+	val canGoFullscreen = layerManager != null
+
+	// Tell the recipe viewers this space is taken, for as long as this canvas is on screen.
+	val hostScreen = Minecraft.getInstance()?.screen
+	DisposableEffect(hostScreen, state) {
+		if (hostScreen == null) return@DisposableEffect onDispose { }
+		CanvasExclusions.register(hostScreen, state)
+		onDispose { CanvasExclusions.unregister(hostScreen, state) }
+	}
+	showToggle[0] = fullscreenButton && canGoFullscreen
+	cornerButtons.clear()
+	if (showToggle[0]) {
+		cornerButtons += CanvasButton(
+			draw = { left, top, hovered -> drawFullscreenToggle(left, top, state.fullscreen, hovered) },
+			onClick = { state.fullscreen = !state.fullscreen },
+		)
+	}
+	cornerButtons += extraButtons
+
+	/**
+	 * The canvas and the panel frame around it.
+	 *
+	 * The corner button is **not** a laid-out sibling here. It is drawn by the canvas itself, in
+	 * viewport coordinates, and hit-tested in the canvas's own press handler - see
+	 * [drawFullscreenToggle]. Laying it out instead means asking a [Box] to align a 12px child
+	 * against a child that sizes itself from its content, and a canvas's content is the whole graph:
+	 * the box grows to the graph's width and the button lands off the far edge of it rather than in
+	 * the panel's corner. Drawing it needs no layout to agree with anything.
+	 */
 	val framed: @Composable (Modifier) -> Unit = { frameModifier ->
 		if (panelVariant != null) {
 			Surface(modifier = frameModifier, texture = panelTexture, variant = panelVariant, drawOverContent = true, contentAlignment = Alignment.Center) {
@@ -296,44 +387,22 @@ fun PannableCanvas(
 		}
 	}
 
-	val layerManager = LocalLayerManagerOrNull.current
-	val canGoFullscreen = layerManager != null
-
 	// The canvas itself is composed in exactly one place at a time. Full-screen, that place is the
 	// layer; what stays behind inline is an empty box of the same size, so the menu around it does
 	// not collapse and reflow while the canvas is away.
 	if (state.fullscreen && canGoFullscreen) {
 		Box(modifier = modifier) {}
 	} else {
-		Box(modifier = modifier) {
-			framed(Modifier.fillMaxSize())
-			if (fullscreenButton && canGoFullscreen) {
-				Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
-					FullscreenToggle(expanded = false) { state.fullscreen = true }
-				}
-			}
-		}
+		framed(modifier)
 	}
 
 	DisposableEffect(state.fullscreen, layerManager) {
 		if (!state.fullscreen || layerManager == null) return@DisposableEffect onDispose { }
-		val dismiss = layerManager.push { dismissLayer ->
-			Box(
-				modifier = Modifier.fillMaxSize()
-					// Esc leaves full screen rather than closing the whole screen behind it, which is
-					// what a player pressing it while looking at a full-screen canvas means.
-					.onKeyEvent { _, event ->
-						if (event.keyCode == ESCAPE_KEY) {
-							state.fullscreen = false
-							dismissLayer()
-							event.consume()
-						}
-					},
-			) {
+		val dismiss = layerManager.push {
+			// No key handling here. The screen itself takes escape and closes outright, so a
+			// full-screen canvas is left the way it was entered: with its own corner button.
+			Box(modifier = Modifier.fillMaxSize()) {
 				framed(Modifier.fillMaxSize())
-				Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
-					FullscreenToggle(expanded = true) { state.fullscreen = false; dismissLayer() }
-				}
 			}
 		}
 		onDispose { dismiss() }
@@ -341,26 +410,76 @@ fun PannableCanvas(
 }
 
 /**
- * The corner control that takes a [PannableCanvas] full screen and back - a single glyph, since it
- * sits over the canvas's own content and anything wider would cover what it is meant to reveal.
+ * Draws the corner control that takes a [PannableCanvas] full screen and back, at [left]/[top] in
+ * screen coordinates.
  *
- * @param expanded whether the canvas is currently full screen, which is what the glyph says.
- * @param onToggle called when it is clicked.
+ * Four corner brackets rather than a glyph: it has to read at twelve pixels over whatever the graph
+ * happens to be drawing underneath, and the font's own fullscreen glyphs are not in every resource
+ * pack. Brackets pointing outward mean "make this bigger" and inward "put it back", the same idiom
+ * a video player uses.
+ *
+ * @param expanded whether the canvas is currently full screen, which is what the brackets say.
+ * @param hovered whether the pointer is over it, which brightens it.
  */
-@Composable
-private fun FullscreenToggle(expanded: Boolean, onToggle: () -> Unit) {
-	Button(
-		onClick = { onToggle() },
-		modifier = Modifier
-			.padding(2)
-			.size(FULLSCREEN_BUTTON_SIZE, FULLSCREEN_BUTTON_SIZE)
-			.tooltip(Component.literal(if (expanded) "Exit fullscreen" else "Fullscreen")),
-	) {
-		Text(Component.literal(if (expanded) "\u2715" else "\u26F6"), dropShadow = false)
+private fun GuiGraphics.drawFullscreenToggle(left: Int, top: Int, expanded: Boolean, hovered: Boolean) {
+	val size = FULLSCREEN_BUTTON_SIZE
+	val ink = if (hovered) TOGGLE_INK_HOVERED else TOGGLE_INK
+	// Both states draw the same four L-brackets with their arms running inward; what differs is how
+	// far in the corners sit. Hugging the plate's own corners reads as "fill the screen", pulled
+	// toward the middle as "shrink back". Varying the *position* rather than the direction is what
+	// keeps every arm inside the plate - arms running outward from an inset corner fall off the edge
+	// and get clipped, which is how this came out showing the wrong one of the pair.
+	val inset = if (expanded) TOGGLE_INSET_EXPANDED else TOGGLE_INSET_COLLAPSED
+	for (right in booleanArrayOf(false, true)) {
+		for (bottom in booleanArrayOf(false, true)) {
+			val cornerX = if (right) left + size - 1 - inset else left + inset
+			val cornerY = if (bottom) top + size - 1 - inset else top + inset
+			val runX = if (right) -TOGGLE_ARM else TOGGLE_ARM
+			val runY = if (bottom) -TOGGLE_ARM else TOGGLE_ARM
+			fill(minOf(cornerX, cornerX + runX), cornerY, maxOf(cornerX, cornerX + runX), cornerY + 1, ink)
+			fill(cornerX, minOf(cornerY, cornerY + runY), cornerX + 1, maxOf(cornerY, cornerY + runY), ink)
+		}
 	}
 }
 
-/** [FullscreenToggle]'s own square size - one glyph plus the button's own border. */
+/**
+ * One control in a [PannableCanvas]'s corner strip.
+ *
+ * The caller paints its glyph and says what a click does; the canvas owns where it sits, its plate
+ * and its hover state - so a strip of them lines up without each caller working out the geometry,
+ * and none of them has to survive being laid out against a canvas that sizes itself from its
+ * content.
+ *
+ * @property draw paints the glyph inside the square at `left`/`top`, in screen coordinates.
+ * @property onClick what a press on it does.
+ */
+class CanvasButton(
+	val draw: GuiGraphics.(left: Int, top: Int, hovered: Boolean) -> Unit,
+	val onClick: () -> Unit,
+)
+
+/** A corner button's own plate, dark enough to read against a busy graph. */
+private const val TOGGLE_BACKGROUND = 0xA0101418.toInt()
+
+private const val TOGGLE_BACKGROUND_HOVERED = 0xC0202832.toInt()
+
+private const val TOGGLE_INK = 0xFFB8C4D0.toInt()
+
+private const val TOGGLE_INK_HOVERED = 0xFFFFFFFF.toInt()
+
+/** How far each bracket's corner sits in from the plate's edge while collapsed - hard against it. */
+private const val TOGGLE_INSET_COLLAPSED = 1
+
+/** The same while expanded, pulled toward the middle so the pair reads as "shrink". */
+private const val TOGGLE_INSET_EXPANDED = 3
+
+/** How long each bracket arm runs from its corner. */
+private const val TOGGLE_ARM = 4
+
+/** How far [drawFullscreenToggle] sits in from the viewport's own top-right corner. */
+private const val FULLSCREEN_BUTTON_INSET = 2
+
+/** [drawFullscreenToggle]'s own square size. */
 private const val FULLSCREEN_BUTTON_SIZE = 12
 
 /**
@@ -370,5 +489,3 @@ private const val FULLSCREEN_BUTTON_SIZE = 12
  */
 private const val CLICK_SLOP = 2
 
-/** GLFW's own escape key code, which leaves full screen - see [PannableCanvas]. */
-private const val ESCAPE_KEY = 256

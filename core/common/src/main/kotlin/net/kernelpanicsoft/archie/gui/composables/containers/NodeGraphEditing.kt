@@ -26,25 +26,48 @@ data class NodeOffset(val x: Int, val y: Int)
  * @property onNodeMoved a node was dragged to a new place, in content pixels. Also fired the moment
  *   an automatically-placed node is first dragged, reporting where it already was - so dragging one
  *   unlocks it where it stands rather than making it jump.
- * @property onNodeClick a node was clicked without being dragged, with the mouse button.
- * @property onBackgroundClick empty canvas was clicked, with the button and the content-space point
- *   - what a context menu opens from, and what tells it where to open.
- * @property ports whether to draw a connection nodule on each side of every node. They are what a
- *   connection is dragged between, so a graph that connects wants them; one that is only dragged
- *   around does not.
+ * @property onNodeClick a node was clicked without being dragged, with the mouse button and the
+ *   screen point it was clicked at - which is where a menu about that node should open.
+ * @property onBackgroundClick empty canvas was clicked, with the button and the point in **both**
+ *   spaces - the screen point a context menu should open at, and the content point whatever it adds
+ *   should be placed at. They differ by the pan and are both needed: a menu drawn in a layer sits in
+ *   screen space, and a node lives in the graph's own.
+ * @property onTidy when given, the canvas shows a corner control beside its fullscreen button that
+ *   calls this - for handing every node back to the automatic layout by forgetting their positions.
+ *   `null` shows no such control, which is right for a graph that never places nodes by hand.
+ * @property ports whether to draw connection nodules on a node's sides. They are what a connection
+ *   is dragged between, so a graph that connects wants them; one that is only dragged around does
+ *   not.
+ * @property inputCount how many operands a node takes, and so how many nodules its input side
+ *   shows, spread evenly down that edge. `0` draws none, which is what a node that reads nothing -
+ *   a constant, a value picked from elsewhere - should show.
+ * @property hasOutput whether a node produces a value anything else can read, and so whether its
+ *   output side shows a nodule at all. An output node is the end of the graph and has none.
  * @property canConnect whether [onConnect] would accept this pair, asked while a connection is
  *   being dragged so the view can show it will not take. `producer` is the node that would feed
  *   `consumer`.
+ * @property producerAt what currently feeds a node's given operand, or `null` for one nothing
+ *   feeds. Dragging a nodule that already holds a connection picks that connection *up* rather than
+ *   starting a new one, so the view has to be able to ask what it just grabbed.
+ * @property onDisconnect an operand's connection was pulled off - dropped on empty canvas, or moved
+ *   somewhere else, in which case this fires alongside [onConnect] for the new home.
  * @property onConnect a connection was dragged from `producer` to `consumer` and [canConnect]
  *   allowed it. Which end was grabbed decides the direction: pulling from a node's input side makes
  *   whatever it lands on the producer, and from its output side makes it the consumer.
+ *   `inputIndex` is which of the consumer's operands was grabbed, or `-1` when the gesture started
+ *   from the producer's output instead and named none - leaving the consumer to place it.
  */
 class NodeGraphEditing<T>(
 	val positionOf: (T) -> NodeOffset? = { null },
 	val onNodeMoved: (node: T, x: Int, y: Int) -> Unit = { _, _, _ -> },
-	val onNodeClick: (node: T, button: Int) -> Unit = { _, _ -> },
-	val onBackgroundClick: (button: Int, x: Int, y: Int) -> Unit = { _, _, _ -> },
+	val onNodeClick: (node: T, button: Int, screenX: Int, screenY: Int) -> Unit = { _, _, _, _ -> },
+	val onBackgroundClick: (button: Int, screenX: Int, screenY: Int, contentX: Int, contentY: Int) -> Unit = { _, _, _, _, _ -> },
+	val onTidy: (() -> Unit)? = null,
 	val ports: Boolean = false,
+	val inputCount: (T) -> Int = { 1 },
+	val hasOutput: (T) -> Boolean = { true },
+	val producerAt: (consumer: T, inputIndex: Int) -> T? = { _, _ -> null },
+	val onDisconnect: (consumer: T, inputIndex: Int) -> Unit = { _, _ -> },
 	val canConnect: (producer: T, consumer: T) -> Boolean = { _, _ -> true },
-	val onConnect: (producer: T, consumer: T) -> Unit = { _, _ -> },
+	val onConnect: (producer: T, consumer: T, inputIndex: Int) -> Unit = { _, _, _ -> },
 )

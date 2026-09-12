@@ -35,6 +35,16 @@
         "adapter": "kotlin",
         "value": "net.kernelpanicsoft.archie.ArchieFabric"
       }
+    ],
+    "emi": [
+      {
+        "value": "net.kernelpanicsoft.archie.gui.compat.ArchieEmiExclusions"
+      }
+    ],
+    "rei_client": [
+      {
+        "value": "net.kernelpanicsoft.archie.gui.compat.ArchieReiExclusions"
+      }
     ]
   },
   "mixins": [

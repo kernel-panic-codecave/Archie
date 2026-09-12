@@ -41,10 +41,20 @@ dependencies {
 	api(libs.kotlinx.serialization.toml) { isTransitive = false }
 	api(libs.kotlinx.serialization.json5) { isTransitive = false }
 	api(libs.kotlinx.serialization.cbor) { isTransitive = false }
-	api(compose.runtime)
+	// Non-transitive like every sibling above, and for a reason beyond tidiness: transitively it
+	// drags androidx.collection and androidx.annotation into *this* project's resolution, where
+	// nothing asks for them stamped as game libraries. Loom remaps by coordinate into one cache
+	// shared across the build, so those unpatched copies become the ones every consumer gets - and
+	// a NeoForge run then dies on a class that is plainly on its classpath. The platform projects
+	// bundle them deliberately, with the stamp, through bundleRuntimeLibrary.
+	api(compose.runtime) { isTransitive = false }
 	modImplementation(libs.fabric.loader)
 
 	modApi(libs.rei.common)
+	// Recipe viewers, compile-only: Archie ships exclusion-zone plugins for each so a PannableCanvas
+	// is not sat on by their buttons, and each viewer loads its own plugin only when it is present.
+	modCompileOnly(libs.emi.xplat)
+	modCompileOnly(libs.jei.common.api)
 	modCompileOnly(libs.clothConfig.common)
 	compileOnlyApi(libs.cloth.basic.math)
 	modApi(libs.architectury.common)
