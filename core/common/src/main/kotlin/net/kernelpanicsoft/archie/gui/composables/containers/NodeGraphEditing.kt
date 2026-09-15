@@ -74,15 +74,22 @@ const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
  * @property inputCount how many operands a node takes, and so how many nodules its input side
  *   shows, spread evenly down that edge. `0` draws none, which is what a node that reads nothing -
  *   a constant, a value picked from elsewhere - should show.
- * @property hasOutput whether a node produces a value anything else can read, and so whether its
- *   output side shows a nodule at all. An output node is the end of the graph and has none.
+ * @property outputCount how many separate things a node produces, and so how many nodules its
+ *   output side shows, spread evenly down that edge the way [inputCount]'s are. `0` draws none,
+ *   which is what the end of a graph shows. More than one is what lets a node whose outputs mean
+ *   different things - a value here, a branch of control there - be wired to separately.
+ * @property producerOutput which of the producer's outputs feeds a consumer's given operand.
+ *   Asked so a settled connection is drawn from the nodule it actually leaves, and so picking one
+ *   up keeps hold of that end; a graph whose nodes produce one thing never needs to answer.
  * @property portShape what shape to draw a given nodule as - see [PortShape]. Asked per port, so
  *   one node can show a control port and a value port side by side.
  * @property portColor what colour to draw a given nodule in, packed ARGB. For a graph whose ports
  *   carry types worth telling apart at a glance; defaults to [DEFAULT_PORT_COLOR] everywhere.
- * @property canConnect whether [onConnect] would accept this pair, asked while a connection is
+ * @property canConnect whether [onConnect] would accept this pairing, asked while a connection is
  *   being dragged so the view can show it will not take. `producer` is the node that would feed
- *   `consumer`.
+ *   `consumer`. Either slot is `-1` where the gesture has not named one - a connection dropped on a
+ *   node's body rather than on a particular nodule - so an editor that cares about which port is
+ *   being joined should treat `-1` as "any of them would do".
  * @property producerAt what currently feeds a node's given operand, or `null` for one nothing
  *   feeds. Dragging a nodule that already holds a connection picks that connection *up* rather than
  *   starting a new one, so the view has to be able to ask what it just grabbed.
@@ -90,9 +97,9 @@ const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
  *   somewhere else, in which case this fires alongside [onConnect] for the new home.
  * @property onConnect a connection was dragged from `producer` to `consumer` and [canConnect]
  *   allowed it. Which end was grabbed decides the direction: pulling from a node's input side makes
- *   whatever it lands on the producer, and from its output side makes it the consumer.
- *   `inputIndex` is which of the consumer's operands was grabbed, or `-1` when the gesture started
- *   from the producer's output instead and named none - leaving the consumer to place it.
+ *   whatever it lands on the producer, and from its output side makes it the consumer. Either slot
+ *   is `-1` where the gesture named none, leaving that end to choose - a connection dropped on a
+ *   node's body says which nodes to join and nothing about which ports.
  */
 class NodeGraphEditing<T>(
 	val positionOf: (T) -> NodeOffset? = { null },
@@ -102,11 +109,12 @@ class NodeGraphEditing<T>(
 	val onTidy: (() -> Unit)? = null,
 	val ports: Boolean = false,
 	val inputCount: (T) -> Int = { 1 },
-	val hasOutput: (T) -> Boolean = { true },
+	val outputCount: (T) -> Int = { 1 },
 	val portShape: (node: T, input: Boolean, slot: Int) -> PortShape = { _, _, _ -> PortShape.SQUARE },
 	val portColor: (node: T, input: Boolean, slot: Int) -> Int = { _, _, _ -> DEFAULT_PORT_COLOR },
 	val producerAt: (consumer: T, inputIndex: Int) -> T? = { _, _ -> null },
+	val producerOutput: (consumer: T, inputIndex: Int) -> Int = { _, _ -> 0 },
 	val onDisconnect: (consumer: T, inputIndex: Int) -> Unit = { _, _ -> },
-	val canConnect: (producer: T, consumer: T) -> Boolean = { _, _ -> true },
-	val onConnect: (producer: T, consumer: T, inputIndex: Int) -> Unit = { _, _, _ -> },
+	val canConnect: (producer: T, producerSlot: Int, consumer: T, consumerSlot: Int) -> Boolean = { _, _, _, _ -> true },
+	val onConnect: (producer: T, producerSlot: Int, consumer: T, consumerSlot: Int) -> Unit = { _, _, _, _ -> },
 )

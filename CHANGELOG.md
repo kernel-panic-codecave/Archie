@@ -2,6 +2,26 @@
 
 All notable changes to Archie are documented here, generated automatically from merged pull requests and direct commits following [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.1.0-alpha1] - 2026-09-15
+
+### Features
+
+- **gui:** make the node view an editor, and let the canvas fill the screen ([07eeb48](https://github.com/kernel-panic-codecave/Archie/commit/07eeb48290133fc3de41cfb17287768feb0b5396)) - KernelPanic
+- **gui:** an editable node graph, a full-screen canvas, and room from the recipe viewers ([02f8f3c](https://github.com/kernel-panic-codecave/Archie/commit/02f8f3cd0f7c548d5988c7fb8a78bff83e0187ac)) - KernelPanic
+- **gui:** shaped ports, and a backdrop of stacked layers ([14d5be5](https://github.com/kernel-panic-codecave/Archie/commit/14d5be5b0218d7d9054a8191bbf853dbb25bc8e5)) - KernelPanic
+
+### Documentation
+
+- a README that describes what Archie offers ([502cc83](https://github.com/kernel-panic-codecave/Archie/commit/502cc837a8da42d83980695dfc91557f0c837765)) - KernelPanic
+- point the licence link at LICENSE.md ([4fe57c9](https://github.com/kernel-panic-codecave/Archie/commit/4fe57c91fa963a8b75f6625c99fb042460afc8df)) - KernelPanic
+- **serialization:** level attachments store on both loaders; it is sync that does neither ([09f8076](https://github.com/kernel-panic-codecave/Archie/commit/09f8076355af3f6c4a63171663e439092c96d3c4)) - KernelPanic
+
+### Other Changes
+
+- Add LICENSE.md file ([abffdbd](https://github.com/kernel-panic-codecave/Archie/commit/abffdbd2e84c63c54e465c50f0fa365b619567be)) - KernelPanic
+- Remove branch 1.20.x from push triggers ([#24](https://github.com/kernel-panic-codecave/Archie/pull/24)) - @KP2048
+- Change deployment branch from 1.21.x to main ([d6d624b](https://github.com/kernel-panic-codecave/Archie/commit/d6d624b114bdd76d28058c9090b075cbb07f6dd9)) - KernelPanic
+
 ## [0.1.0-alpha] - 2026-09-11
 
 ### Features

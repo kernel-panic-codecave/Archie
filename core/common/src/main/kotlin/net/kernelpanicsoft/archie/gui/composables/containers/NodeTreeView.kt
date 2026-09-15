@@ -921,6 +921,7 @@ fun <T> NodeTreeView(
 	// actually on the end of the wire being dragged - and where it came from, so it can be put back
 	// down somewhere else or dropped entirely.
 	var gestureCarried by remember { mutableStateOf(-1) }
+	var gestureCarriedSlot by remember { mutableStateOf(0) }
 	var gestureMoved by remember { mutableStateOf(false) }
 	var loosePointX by remember { mutableStateOf(0) }
 	var loosePointY by remember { mutableStateOf(0) }
@@ -938,8 +939,8 @@ fun <T> NodeTreeView(
 	/** How many input nodules node [i] shows - see [NodeGraphEditing.inputCount]. */
 	fun inputPorts(i: Int): Int = editing?.inputCount?.invoke(flat[i].node)?.coerceAtLeast(0) ?: 0
 
-	/** Whether node [i] shows an output nodule - see [NodeGraphEditing.hasOutput]. */
-	fun hasOutputPort(i: Int): Boolean = editing?.hasOutput?.invoke(flat[i].node) ?: false
+	/** How many output nodules node [i] shows - see [NodeGraphEditing.outputCount]. */
+	fun outputPorts(i: Int): Int = editing?.outputCount?.invoke(flat[i].node)?.coerceAtLeast(0) ?: 0
 
 	/**
 	 * Where one of node [i]'s nodules sits, in content space.
@@ -948,17 +949,15 @@ fun <T> NodeTreeView(
 	 * *is* an input - so the sides follow [rootAlignment] rather than being fixed, and a graph laid
 	 * out either way reads the same.
 	 *
-	 * [slot] picks which input nodule, spread evenly down that edge so a two-operand node offers two
-	 * separate targets rather than one shared one; it is ignored for the output, of which a node has
-	 * at most one.
+	 * [slot] picks which nodule on that side, spread evenly down the edge so a node with two of them
+	 * offers two separate targets rather than one shared one.
 	 */
 	fun portCenter(i: Int, input: Boolean, slot: Int = 0): IntArray {
 		val p = positioned[i]
 		val childrenOnLeft = rootAlignment == RootAlignment.END
 		val onLeft = if (input) childrenOnLeft else !childrenOnLeft
 		val x = if (onLeft) p[0] else p[0] + p[2]
-		if (!input) return intArrayOf(x, p[1] + p[3] / 2)
-		val count = inputPorts(i).coerceAtLeast(1)
+		val count = (if (input) inputPorts(i) else outputPorts(i)).coerceAtLeast(1)
 		return intArrayOf(x, p[1] + p[3] * (slot + 1) / (count + 1))
 	}
 
@@ -989,9 +988,9 @@ fun <T> NodeTreeView(
 				val c = portCenter(i, true, slot)
 				if (abs(cx - c[0]) <= reach && abs(cy - c[1]) <= reach) return Triple(i, true, slot)
 			}
-			if (hasOutputPort(i)) {
-				val c = portCenter(i, false)
-				if (abs(cx - c[0]) <= reach && abs(cy - c[1]) <= reach) return Triple(i, false, 0)
+			for (slot in 0 until outputPorts(i)) {
+				val c = portCenter(i, false, slot)
+				if (abs(cx - c[0]) <= reach && abs(cy - c[1]) <= reach) return Triple(i, false, slot)
 			}
 		}
 		return null
@@ -1081,7 +1080,10 @@ fun <T> NodeTreeView(
 						val childPos = positioned[i]
 						val childLeft = x + childPos[0]
 						val childRight = childLeft + childPos[2]
-						val childCenterY = y + childPos[1] + childPos[3] / 2
+						// Where a connector leaves this node when nothing says which nodule it comes
+						// out of - the middle of its edge, which is also where a stub for a parent
+						// that is hidden has to start, there being no port to ask about.
+						val childMiddleY = y + childPos[1] + childPos[3] / 2
 						val thickness = maxOf(1, (connectorThickness(flatNode.node) * zoom).roundToInt())
 						val chosenStyle = connectorStyle(flatNode.node)
 						val color = connectorColor(flatNode.node)
@@ -1100,6 +1102,13 @@ fun <T> NodeTreeView(
 							val parentCenterY =
 								if (parentSlot < 0) y + parentPos[1] + parentPos[3] / 2
 								else y + portCenter(parentIndex, true, parentSlot)[1]
+							// And the nodule it leaves by, for a node whose outputs mean different
+							// things - a connector drawn from the middle of one of those would say
+							// the graph does something it does not, exactly as the parent end would.
+							val childSlot =
+								if (parentSlot < 0) -1 else editing?.producerOutput?.invoke(flat[parentIndex].node, parentSlot) ?: -1
+							val childCenterY =
+								if (childSlot < 0) childMiddleY else y + portCenter(i, false, childSlot)[1]
 							val childFacesRight = childLeft <= parentLeft
 							val childEdgeX = if (childFacesRight) childRight else childLeft
 							val parentEdgeX = if (childFacesRight) parentLeft else parentRight
@@ -1146,7 +1155,7 @@ fun <T> NodeTreeView(
 								val angleSign = if (index % 2 == 0) 1 else -1
 								drawWavyStub(
 									guiGraphics,
-									stubEdgeX.toFloat(), childCenterY.toFloat(),
+									stubEdgeX.toFloat(), childMiddleY.toFloat(),
 									stubDirection, 0f,
 									halfGap, thickness, color, wavePhase, angleSign,
 								)
@@ -1180,26 +1189,42 @@ fun <T> NodeTreeView(
 									editor.portShape(node, true, slot), editor.portColor(node, true, slot),
 								)
 							}
-							if (hasOutputPort(i)) {
-								val c = portCenter(i, false)
+							for (slot in 0 until outputPorts(i)) {
+								val c = portCenter(i, false, slot)
 								drawPort(
 									guiGraphics, x + c[0], y + c[1], radius, flowRight,
-									editor.portShape(node, false, 0), editor.portColor(node, false, 0),
+									editor.portShape(node, false, slot), editor.portColor(node, false, slot),
 								)
 							}
 						}
 					}
 
 					if (gesture != GraphGesture.CONNECT || gestureIndex !in flat.indices) return
-					val from = if (gestureCarried >= 0) portCenter(gestureCarried, false)
+					val from = if (gestureCarried >= 0) portCenter(gestureCarried, false, gestureCarriedSlot)
 						else portCenter(gestureIndex, gestureFromInput, gestureSlot)
 					// Red while it would be refused, so a connection that cannot be made says so
 					// before it is let go rather than silently doing nothing.
 					val over = portAt(loosePointX, loosePointY)?.first ?: nodeAt(loosePointX, loosePointY)
+					val overPort = portAt(loosePointX, loosePointY)
 					val allowed = over < 0 || over == gestureIndex || run {
-						val producer = if (gestureFromInput) flat[over].node else flat[gestureIndex].node
-						val consumer = if (gestureFromInput) flat[gestureIndex].node else flat[over].node
-						editor.canConnect(producer, consumer)
+						// The grabbed end keeps its own nodule; the end being landed on names one
+						// only if the pointer is actually over a nodule rather than the node body.
+						val landedSlot = if (overPort?.first == over) overPort.third else -1
+						val carrying = gestureCarried >= 0
+						val producerIndex = if (carrying) gestureCarried else if (gestureFromInput) over else gestureIndex
+						val consumerIndex = if (carrying) over else if (gestureFromInput) gestureIndex else over
+						val producerSlot = when {
+							carrying -> gestureCarriedSlot
+							gestureFromInput -> if (overPort?.second == false) landedSlot else -1
+							else -> gestureSlot
+						}
+						val consumerSlot = when {
+							carrying -> if (overPort?.second == true) landedSlot else -1
+							gestureFromInput -> gestureSlot
+							else -> if (overPort?.second == true) landedSlot else -1
+						}
+						producerIndex != consumerIndex &&
+							editor.canConnect(flat[producerIndex].node, producerSlot, flat[consumerIndex].node, consumerSlot)
 					}
 					fillLine(
 						guiGraphics,
@@ -1230,6 +1255,8 @@ fun <T> NodeTreeView(
 							// the far end of the wire is whatever was feeding it, not this node.
 							val held = if (!port.second) null else editing.producerAt(flat[port.first].node, port.third)
 							gestureCarried = held?.let { carried -> flat.indexOfFirst { key(it.node) == key(carried) } } ?: -1
+							gestureCarriedSlot =
+								if (held == null) 0 else editing.producerOutput(flat[port.first].node, port.third)
 							event.consume()
 						}
 						hit >= 0 -> {
@@ -1286,18 +1313,27 @@ fun <T> NodeTreeView(
 								if (producerIndex != consumerIndex) {
 									val producer = flat[producerIndex].node
 									val consumer = flat[consumerIndex].node
-									val slot = when {
-										landed != null && landed.second -> landed.third
-										!carrying && gestureFromInput -> gestureSlot
-										else -> -1
+									// A nodule landed on names that end's port; landing on the node
+									// body names none and leaves it to the editor to place.
+									val landedSlot = if (landed?.first == target) landed.third else -1
+									val producerSlot = when {
+										carrying -> gestureCarriedSlot
+										gestureFromInput -> if (landed?.second == false) landedSlot else -1
+										else -> gestureSlot
 									}
-									if (editing.canConnect(producer, consumer)) {
+									val consumerSlot = when {
+										carrying -> if (landed?.second == true) landedSlot else -1
+										gestureFromInput -> gestureSlot
+										else -> if (landed?.second == true) landedSlot else -1
+									}
+									if (editing.canConnect(producer, producerSlot, consumer, consumerSlot)) {
 										if (carrying) editing.onDisconnect(flat[index].node, gestureSlot)
-										editing.onConnect(producer, consumer, slot)
+										editing.onConnect(producer, producerSlot, consumer, consumerSlot)
 									}
 								}
 							}
 							gestureCarried = -1
+							gestureCarriedSlot = 0
 						}
 						// A press that never travelled is a click, whichever button made it.
 						mode == GraphGesture.MOVE && !gestureMoved ->
