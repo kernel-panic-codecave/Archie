@@ -35,8 +35,8 @@ abstract class AttachmentRegistry(modId: String)
 	 * [sync] and [itemComponent] each do and don't cover.
 	 *
 	 * @param sync Reactively push updates to tracking players on every [ArchieDataAttachment.set]/
-	 *   [ArchieDataAttachment.remove] - Entity/BlockEntity on both loaders, ServerLevel on NeoForge
-	 *   only.
+	 *   [ArchieDataAttachment.remove] - Entity/BlockEntity on both loaders. It does nothing at all
+	 *   for a ServerLevel holder, on either loader; see [ArchieDataAttachment].
 	 * @param copyOnDeath Preserve the value across a player's death/respawn. Entity/BlockEntity
 	 *   holders only; meaningless (and untested by Archie) for `itemComponent`-only attachments.
 	 * @param itemComponent Additionally back this attachment with a vanilla `DataComponentType`,

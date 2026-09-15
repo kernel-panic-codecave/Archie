@@ -26,10 +26,13 @@ import kotlin.reflect.KProperty
  * What's supported depends on the platform and on whether the attachment was declared with
  * `itemComponent = true`:
  * - **Entity / BlockEntity**: a NeoForge attachment / Fabric `AttachmentTarget`, on both platforms.
- * - **ServerLevel**: NeoForge only. Fabric's `updateTarget` dispatch has no `Level`/`ServerLevel`
- *   case at all, so even where the underlying `get`/`set`/`has` calls happen to succeed there,
- *   `sync = true` will silently never push an update. Don't rely on world-level attachments if
- *   you need Fabric parity.
+ * - **ServerLevel**: stored and persisted on both platforms - NeoForge's `Level` extends
+ *   `AttachmentHolder`, and Fabric's data-attachment API mixes `AttachmentTarget` into it - but
+ *   **`sync = true` does nothing**, on either. Common Storage Lib's `updateTarget` dispatch
+ *   handles `Entity` and `BlockEntity` and has no `Level` case on either loader, so a set or
+ *   remove against a level never pushes anything to clients. Server-side state on a level is
+ *   fine; if a client needs to see it, send it yourself - through the menu that displays it, or
+ *   your own packet.
  * - **ItemStack**: only if declared with `itemComponent = true` (backed by a vanilla
  *   [net.minecraft.core.component.DataComponentType] instead of an attachment). Calling any
  *   method here against an `ItemStack` for an attachment that *wasn't* declared with
