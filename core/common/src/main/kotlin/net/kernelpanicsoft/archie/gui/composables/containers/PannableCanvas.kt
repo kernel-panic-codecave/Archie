@@ -29,6 +29,7 @@ import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.util.extension.blitTinted
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.Util
 import net.minecraft.resources.ResourceLocation
 
 /**
@@ -123,15 +124,10 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  * number/pan-math, not any particular rendering of it); [NodeTreeView] is the one consumer that
  * currently does anything with it.
  *
- * @param backgroundTexture When given, tiled across the whole viewport and panned alongside
- *   [content] (the same "infinite paper" backdrop Thaumonomicon-style guide/skill-tree screens use,
- *   analogous to vanilla's own repeating dirt background) - a plain, unpanned background belongs on
- *   [modifier] instead (e.g. via [Panel]/[Surface]), since a texture given here specifically moves.
- * @param backgroundTextureSize [backgroundTexture]'s own tile size in pixels (it's sampled with
- *   wrapping, so it must actually tile at this size - 32 matches vanilla's `options_background`).
- * @param backgroundTint Packed ARGB tint applied to [backgroundTexture] - `-1` draws it unmodified.
- * @param backgroundParallax How fast [backgroundTexture] pans relative to [content] - `1f` is
- *   exact lockstep, below that trails behind (a parallax depth cue), `0f` pins it in place.
+ * @param backgroundLayers The backdrop, drawn back to front and tiled across the whole viewport -
+ *   the same "infinite paper" behind Thaumonomicon-style guide/skill-tree screens, and with several
+ *   layers the depth those screens only imply. See [CanvasLayer]. A plain, unmoving background
+ *   belongs on [modifier] instead (e.g. via [Panel]/[Surface]); a layer given here moves.
  * @param panelTexture/[panelVariant] A themed [Surface] frame drawn over the whole viewport (see
  *   [Surface]'s own `drawOverContent`), wrapping every [PannableCanvas] in a bordered panel by
  *   default. [modifier] applies to this outer frame. Pass `panelVariant = null` to opt out.
@@ -139,14 +135,43 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  *   edge, so its own corners don't peek through the border's transparent rounded corners. Ignored
  *   when [panelVariant] is `null`. Defaults to this theme's own nine-slice border thickness.
  */
+/**
+ * One layer of a [PannableCanvas]'s backdrop: a tiling texture, how fast it moves, and what it is
+ * tinted.
+ *
+ * Several of these stacked are how a canvas gets depth. Each moves at its own [parallax] rate, so a
+ * distant layer trails a near one as the canvas is panned; each may also [driftX]/[driftY] on its
+ * own, which is what a starfield needs - stars move because they are stars, not only because the
+ * player dragged something.
+ *
+ * @property texture tiled across the whole viewport, sampled with wrapping.
+ * @property tileSize [texture]'s own tile size in pixels; it must actually tile at this size (32
+ *   matches vanilla's `options_background`).
+ * @property tint packed ARGB applied to [texture]. Its **alpha is how this layer blends over the
+ *   ones behind it**, so a stack of layers is composited by tinting rather than by any separate
+ *   opacity. `-1` draws the texture unmodified and fully opaque, which for any layer but the first
+ *   means hiding everything below it.
+ * @property parallax how fast this layer moves relative to the content - `1f` is exact lockstep,
+ *   below that trails behind, `0f` pins it to the viewport, and above `1f` runs ahead of the
+ *   content the way something between the viewer and the page would.
+ * @property driftX how fast this layer slides right on its own, in pixels per second, regardless of
+ *   panning. Negative slides left.
+ * @property driftY as [driftX], downward.
+ */
+data class CanvasLayer(
+	val texture: ResourceLocation,
+	val tileSize: Int = 32,
+	val tint: Int = -1,
+	val parallax: Float = 1f,
+	val driftX: Float = 0f,
+	val driftY: Float = 0f,
+)
+
 @Composable
 fun PannableCanvas(
 	modifier: Modifier = Modifier,
 	state: PannableCanvasState = rememberPannableCanvasState(),
-	backgroundTexture: ResourceLocation? = null,
-	backgroundTextureSize: Int = 32,
-	backgroundTint: Int = -1,
-	backgroundParallax: Float = 1f,
+	backgroundLayers: List<CanvasLayer> = emptyList(),
 	panelTexture: String = "surface",
 	panelVariant: String? = "inset_transparent",
 	panelContentPadding: Int = 2,
@@ -205,48 +230,37 @@ fun PannableCanvas(
 					state.viewportWidth = node.width
 					state.viewportHeight = node.height
 					guiGraphics.enableScissor(x, y, x + node.width, y + node.height)
-					if (backgroundTexture != null)
+					// Back to front, each over the last. A tint carrying an alpha is what lets a
+					// layer show what is behind it, so the order is the whole of the compositing.
+					val elapsed = Util.getMillis() / 1000.0
+					for (layer in backgroundLayers)
 					{
-						val uOffset =
-							Math.floorMod(-(state.panX * backgroundParallax).toInt(), backgroundTextureSize)
-								.toFloat()
-						val vOffset =
-							Math.floorMod(-(state.panY * backgroundParallax).toInt(), backgroundTextureSize)
-								.toFloat()
-						if (backgroundTint == -1)
+						val size = layer.tileSize.coerceAtLeast(1)
+						// In doubles, and wrapped only at the end: a drift is pixels per second
+						// against a clock that has been running since the game started, and folding
+						// that into a float would have the slowest layers stepping rather than
+						// sliding after an hour.
+						val u = Math.floorMod(
+							(-(state.panX * layer.parallax).toDouble() - layer.driftX * elapsed).toLong(),
+							size.toLong(),
+						).toFloat()
+						val v = Math.floorMod(
+							(-(state.panY * layer.parallax).toDouble() - layer.driftY * elapsed).toLong(),
+							size.toLong(),
+						).toFloat()
+						if (layer.tint == -1)
 						{
-							guiGraphics.blit(
-								backgroundTexture,
-								x,
-								y,
-								uOffset,
-								vOffset,
-								node.width,
-								node.height,
-								backgroundTextureSize,
-								backgroundTextureSize
-							)
+							guiGraphics.blit(layer.texture, x, y, u, v, node.width, node.height, size, size)
 						}
 						else
 						{
-							val red = ((backgroundTint ushr 16) and 0xFF) / 255f
-							val green = ((backgroundTint ushr 8) and 0xFF) / 255f
-							val blue = (backgroundTint and 0xFF) / 255f
-							val alpha = ((backgroundTint ushr 24) and 0xFF) / 255f
+							val red = ((layer.tint ushr 16) and 0xFF) / 255f
+							val green = ((layer.tint ushr 8) and 0xFF) / 255f
+							val blue = (layer.tint and 0xFF) / 255f
+							val alpha = ((layer.tint ushr 24) and 0xFF) / 255f
 							guiGraphics.blitTinted(
-								backgroundTexture,
-								x,
-								y,
-								uOffset,
-								vOffset,
-								node.width,
-								node.height,
-								backgroundTextureSize,
-								backgroundTextureSize,
-								red,
-								green,
-								blue,
-								alpha,
+								layer.texture, x, y, u, v, node.width, node.height, size, size,
+								red, green, blue, alpha,
 							)
 						}
 					}

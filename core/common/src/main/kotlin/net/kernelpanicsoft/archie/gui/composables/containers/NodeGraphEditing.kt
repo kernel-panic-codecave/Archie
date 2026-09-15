@@ -7,6 +7,39 @@ package net.kernelpanicsoft.archie.gui.composables.containers
 data class NodeOffset(val x: Int, val y: Int)
 
 /**
+ * The shape a connection nodule is drawn as.
+ *
+ * A graph whose wires mean more than one thing needs its ports to say which is which before one is
+ * grabbed: a player should be able to see that a port carries control rather than a value without
+ * reading a tooltip or pulling on it and being refused.
+ */
+enum class PortShape {
+	/** A filled square. The plain one, and what a graph that makes no distinction shows everywhere. */
+	SQUARE,
+
+	/** A filled circle. */
+	CIRCLE,
+
+	/** A square stood on its corner. */
+	DIAMOND,
+
+	/** A circle with its middle left out, on the same footprint as [CIRCLE]. */
+	RING,
+
+	/**
+	 * A triangle lying on its side, pointing the way the graph flows.
+	 *
+	 * Which way that is comes from the view's own [RootAlignment], not from the port: every
+	 * triangle on a canvas points the same way, so they read as the direction of travel rather than
+	 * as each port's private opinion.
+	 */
+	TRIANGLE,
+}
+
+/** What a connection nodule is drawn in unless [NodeGraphEditing.portColor] says otherwise. */
+const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
+
+/**
  * Turns a [NodeTreeView] from a picture of a graph into an editor of one.
  *
  * Everything here is optional and independent: a view given only [onBackgroundClick] gains a
@@ -43,6 +76,10 @@ data class NodeOffset(val x: Int, val y: Int)
  *   a constant, a value picked from elsewhere - should show.
  * @property hasOutput whether a node produces a value anything else can read, and so whether its
  *   output side shows a nodule at all. An output node is the end of the graph and has none.
+ * @property portShape what shape to draw a given nodule as - see [PortShape]. Asked per port, so
+ *   one node can show a control port and a value port side by side.
+ * @property portColor what colour to draw a given nodule in, packed ARGB. For a graph whose ports
+ *   carry types worth telling apart at a glance; defaults to [DEFAULT_PORT_COLOR] everywhere.
  * @property canConnect whether [onConnect] would accept this pair, asked while a connection is
  *   being dragged so the view can show it will not take. `producer` is the node that would feed
  *   `consumer`.
@@ -66,6 +103,8 @@ class NodeGraphEditing<T>(
 	val ports: Boolean = false,
 	val inputCount: (T) -> Int = { 1 },
 	val hasOutput: (T) -> Boolean = { true },
+	val portShape: (node: T, input: Boolean, slot: Int) -> PortShape = { _, _, _ -> PortShape.SQUARE },
+	val portColor: (node: T, input: Boolean, slot: Int) -> Int = { _, _, _ -> DEFAULT_PORT_COLOR },
 	val producerAt: (consumer: T, inputIndex: Int) -> T? = { _, _ -> null },
 	val onDisconnect: (consumer: T, inputIndex: Int) -> Unit = { _, _ -> },
 	val canConnect: (producer: T, consumer: T) -> Boolean = { _, _ -> true },

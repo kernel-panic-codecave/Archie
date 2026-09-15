@@ -16,6 +16,7 @@ import net.kernelpanicsoft.archie.gui.Slots
 import net.kernelpanicsoft.archie.gui.blockentity.observeProperty
 import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.composables.basic.Text
+import net.kernelpanicsoft.archie.gui.composables.containers.CanvasLayer
 import net.kernelpanicsoft.archie.gui.composables.containers.Collapsible
 import net.kernelpanicsoft.archie.gui.composables.containers.ConnectorAnimation
 import net.kernelpanicsoft.archie.gui.composables.containers.ConnectorDirection
@@ -417,10 +418,30 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 				}
 			},
 			nodeAnimation = { node -> animationFor(node) },
-			backgroundTexture = ResourceLocation.withDefaultNamespace("textures/block/dirt.png"),
-			backgroundTextureSize = 16,
-			backgroundTint = 0xFFAAAAAA.toInt(),
-			backgroundParallax = 0.5f,
+			// Three layers of one backdrop: a starfield that drifts on its own far behind, the
+			// same field again nearer and faster, and the paper the tree is drawn on over both.
+			backgroundLayers = listOf(
+				CanvasLayer(
+					texture = ResourceLocation.withDefaultNamespace("textures/environment/end_sky.png"),
+					tileSize = 128,
+					parallax = 0.1f,
+					driftX = 2f,
+				),
+				CanvasLayer(
+					texture = ResourceLocation.withDefaultNamespace("textures/environment/end_sky.png"),
+					tileSize = 128,
+					tint = 0x90FFFFFF.toInt(),
+					parallax = 0.3f,
+					driftX = 6f,
+					driftY = -1f,
+				),
+				CanvasLayer(
+					texture = ResourceLocation.withDefaultNamespace("textures/block/dirt.png"),
+					tileSize = 16,
+					tint = 0x60AAAAAA,
+					parallax = 0.5f,
+				),
+			),
 			modifier = Modifier.size(contentWidth, 130),
 		) { node ->
 			NodeFrame(

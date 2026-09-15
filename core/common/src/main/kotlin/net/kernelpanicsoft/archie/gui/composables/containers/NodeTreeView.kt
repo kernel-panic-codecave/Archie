@@ -804,7 +804,7 @@ private fun ZoomedBox(zoom: Float, animation: NodeAnimation, visible: Boolean, c
  * @param onVisibilityChanged Called whenever a node already admitted by [visible] scrolls into or
  *   out of the current pan/zoom viewport - a screen-space fact, unrelated to tree membership.
  * @param state Exposed so a caller can reset/center the pan/zoom itself.
- * @param backgroundParallax/[backgroundTint]/[panelTexture]/[panelVariant]/[panelContentPadding]
+ * @param backgroundLayers/[panelTexture]/[panelVariant]/[panelContentPadding]
  *   Forwarded straight to [PannableCanvas]'s own parameters of the same names.
  */
 @Composable
@@ -829,10 +829,7 @@ fun <T> NodeTreeView(
 	visible: (T) -> Boolean = { true },
 	onVisibilityChanged: (T, Boolean) -> Unit = { _, _ -> },
 	state: PannableCanvasState = rememberPannableCanvasState(),
-	backgroundTexture: ResourceLocation? = null,
-	backgroundTextureSize: Int = 32,
-	backgroundTint: Int = -1,
-	backgroundParallax: Float = 1f,
+	backgroundLayers: List<CanvasLayer> = emptyList(),
 	panelTexture: String = "surface",
 	panelVariant: String? = "inset_transparent",
 	panelContentPadding: Int = 2,
@@ -1003,10 +1000,7 @@ fun <T> NodeTreeView(
 	PannableCanvas(
 		modifier = modifier,
 		state = state,
-		backgroundTexture = backgroundTexture,
-		backgroundTextureSize = backgroundTextureSize,
-		backgroundTint = backgroundTint,
-		backgroundParallax = backgroundParallax,
+		backgroundLayers = backgroundLayers,
 		panelTexture = panelTexture,
 		panelVariant = panelVariant,
 		panelContentPadding = panelContentPadding,
@@ -1173,15 +1167,25 @@ fun <T> NodeTreeView(
 					val radius = maxOf(1, (PORT_RADIUS * zoom).roundToInt())
 
 					if (editor.ports) {
+						// One direction for every triangle on the canvas: the way this graph flows,
+						// which is the side its children are laid out on - see [PortShape.TRIANGLE].
+						val flowRight = rootAlignment == RootAlignment.END
 						for (i in flat.indices) {
 							if (!visible(flat[i].node)) continue
+							val node = flat[i].node
 							for (slot in 0 until inputPorts(i)) {
 								val c = portCenter(i, true, slot)
-								fillJointDot(guiGraphics, (x + c[0]).toFloat(), (y + c[1]).toFloat(), (radius * 2).toFloat(), PORT_COLOR)
+								drawPort(
+									guiGraphics, x + c[0], y + c[1], radius, flowRight,
+									editor.portShape(node, true, slot), editor.portColor(node, true, slot),
+								)
 							}
 							if (hasOutputPort(i)) {
 								val c = portCenter(i, false)
-								fillJointDot(guiGraphics, (x + c[0]).toFloat(), (y + c[1]).toFloat(), (radius * 2).toFloat(), PORT_COLOR)
+								drawPort(
+									guiGraphics, x + c[0], y + c[1], radius, flowRight,
+									editor.portShape(node, false, 0), editor.portColor(node, false, 0),
+								)
 							}
 						}
 					}
@@ -1342,11 +1346,62 @@ private const val TIDY_INK = 0xFFB8C4D0.toInt()
 
 private const val TIDY_INK_HOVERED = 0xFFFFFFFF.toInt()
 
+/**
+ * Draws one connection nodule as [shape], centred on ([cx],[cy]) with a half-width of [radius].
+ *
+ * Every shape is drawn by scanning rows and filling a span, rather than by blitting a sprite per
+ * shape: a nodule is four pixels across at rest and its radius follows the canvas zoom, so a sprite
+ * would have to be authored at one size and resampled at every other.
+ */
+private fun drawPort(
+	guiGraphics: GuiGraphics,
+	cx: Int,
+	cy: Int,
+	radius: Int,
+	flowRight: Boolean,
+	shape: PortShape,
+	color: Int,
+) {
+	val r = maxOf(1, radius)
+	when (shape) {
+		PortShape.SQUARE -> guiGraphics.fill(cx - r, cy - r, cx + r, cy + r, color)
+
+		PortShape.CIRCLE -> for (dy in -r..r) {
+			val half = sqrt((r * r - dy * dy).toFloat()).roundToInt()
+			if (half > 0) guiGraphics.fill(cx - half, cy + dy, cx + half, cy + dy + 1, color)
+		}
+
+		PortShape.DIAMOND -> for (dy in -r..r) {
+			val half = r - abs(dy)
+			if (half > 0) guiGraphics.fill(cx - half, cy + dy, cx + half, cy + dy + 1, color)
+		}
+
+		// Hollowed by leaving out what a circle one pixel smaller would have covered, so the ring
+		// keeps a filled circle's footprint rather than growing to make room for its own hole.
+		PortShape.RING -> for (dy in -r..r) {
+			val outer = sqrt((r * r - dy * dy).toFloat()).roundToInt()
+			if (outer <= 0) continue
+			val inner = sqrt(maxOf(0f, ((r - 1) * (r - 1) - dy * dy).toFloat())).roundToInt()
+			if (inner <= 0) {
+				guiGraphics.fill(cx - outer, cy + dy, cx + outer, cy + dy + 1, color)
+			} else {
+				guiGraphics.fill(cx - outer, cy + dy, cx - inner, cy + dy + 1, color)
+				guiGraphics.fill(cx + inner, cy + dy, cx + outer, cy + dy + 1, color)
+			}
+		}
+
+		// Widest at the back and a point at the front, so it reads as an arrowhead at four pixels.
+		PortShape.TRIANGLE -> for (dy in -r..r) {
+			val depth = r - abs(dy)
+			if (depth <= 0) continue
+			if (flowRight) guiGraphics.fill(cx - r, cy + dy, cx - r + depth * 2, cy + dy + 1, color)
+			else guiGraphics.fill(cx + r - depth * 2, cy + dy, cx + r, cy + dy + 1, color)
+		}
+	}
+}
+
 /** A connection nodule's own radius in content pixels, before zoom. */
 private const val PORT_RADIUS = 2
-
-/** What a connection nodule is drawn in - bright enough to read against any node frame. */
-private const val PORT_COLOR = 0xFFB8C4D0.toInt()
 
 /** The colour of a connection being pulled but not yet let go. */
 private const val PENDING_LINE_COLOR = 0xFFE8EEF5.toInt()

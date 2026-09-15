@@ -173,7 +173,7 @@ fun <K : Any, V, B : NodeBuilder<K, V, B>> rememberTree(factory: (K) -> B, block
  *
  * @param roots The [TreeRegistry] [tree] returned.
  * @param visible See [NodeTreeView]'s own `visible` parameter.
- * @param backgroundParallax/[backgroundTint]/[panelTexture]/[panelVariant]/[panelContentPadding]
+ * @param backgroundLayers/[panelTexture]/[panelVariant]/[panelContentPadding]
  *   Forwarded straight to the general [NodeTreeView] overload's own parameters of the same names.
  */
 @Composable
@@ -193,10 +193,7 @@ fun <K : Any, V, B : NodeBuilder<K, V, B>> NodeTreeView(
     visible: (TreeNode<K, V>) -> Boolean = { true },
     onVisibilityChanged: (TreeNode<K, V>, Boolean) -> Unit = { _, _ -> },
     state: PannableCanvasState = rememberPannableCanvasState(),
-    backgroundTexture: ResourceLocation? = null,
-    backgroundTextureSize: Int = 32,
-    backgroundTint: Int = -1,
-    backgroundParallax: Float = 1f,
+	backgroundLayers: List<CanvasLayer> = emptyList(),
     panelTexture: String = "surface",
     panelVariant: String? = "inset_transparent",
     panelContentPadding: Int = 5,
@@ -221,10 +218,7 @@ fun <K : Any, V, B : NodeBuilder<K, V, B>> NodeTreeView(
     visible = visible,
     onVisibilityChanged = { node, isVisible -> onVisibilityChanged(node, isVisible) },
     state = state,
-    backgroundTexture = backgroundTexture,
-    backgroundTextureSize = backgroundTextureSize,
-    backgroundTint = backgroundTint,
-    backgroundParallax = backgroundParallax,
+		backgroundLayers = backgroundLayers,
     panelTexture = panelTexture,
     panelVariant = panelVariant,
     panelContentPadding = panelContentPadding,
