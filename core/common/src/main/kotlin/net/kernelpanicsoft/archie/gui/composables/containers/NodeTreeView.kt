@@ -739,15 +739,26 @@ private fun tintFor(animation: NodeAnimation): Int = when (animation) {
  * GPU-scaling that child's rendering to fill the larger box - [NodeTreeView]'s own per-node zoom.
  * Wraps [content] in [Tinted] for [animation] ([tintFor]); [visible] false forces the tint fully
  * transparent while [content] still measures/lays out at its real size.
+ *
+ * A minimum asked of this box is asked of the child in the child's own units, so a caller that needs
+ * a node a given size on screen gets a node that is actually that size rather than a scaled-up box
+ * with the old frame rattling around inside it.
  */
 @Composable
 private fun ZoomedBox(zoom: Float, animation: NodeAnimation, visible: Boolean, content: @Composable () -> Unit) {
 	val measurePolicy = remember(zoom) {
-		MeasurePolicy { _, measurables, _ ->
-			val placeable = measurables.firstOrNull()?.measure(Constraints(minWidth = 0, maxWidth = Int.MAX_VALUE, minHeight = 0, maxHeight = Int.MAX_VALUE))
-			val naturalWidth = placeable?.width ?: 0
-			val naturalHeight = placeable?.height ?: 0
-			MeasureResult((naturalWidth * zoom).roundToInt(), (naturalHeight * zoom).roundToInt()) {
+		MeasurePolicy { _, measurables, constraints ->
+			val placeable = measurables.firstOrNull()?.measure(
+				Constraints(
+					minWidth = ceil(constraints.minWidth / zoom).toInt(),
+					maxWidth = Int.MAX_VALUE,
+					minHeight = ceil(constraints.minHeight / zoom).toInt(),
+					maxHeight = Int.MAX_VALUE,
+				),
+			)
+			val width = maxOf(((placeable?.width ?: 0) * zoom).roundToInt(), constraints.minWidth)
+			val height = maxOf(((placeable?.height ?: 0) * zoom).roundToInt(), constraints.minHeight)
+			MeasureResult(width, height) {
 				placeable?.placeAt(0, 0)
 			}
 		}
@@ -1418,12 +1429,13 @@ private const val TIDY_INK = 0xFFB8C4D0.toInt()
 private const val TIDY_INK_HOVERED = 0xFFFFFFFF.toInt()
 
 /**
- * How much room [node]'s port labels need: extra width beside its content, and a height it cannot
- * go below.
+ * The size [node] has to be for its own nodule labels to have somewhere to go: a width, and a height
+ * it cannot go below, both in screen pixels.
  *
- * The width is both sides' widest label, since a node has ports down each edge and the content sits
- * between them. The height is one line per port on the busier side - ports are spread evenly down an
- * edge, so a node too short for its own count puts their labels on top of each other.
+ * The width leaves the longer of the two sides' names on *both* sides, because the frame centres its
+ * content - room enough for the left names alone would still put the right ones over the content.
+ * The height counts one line per gap rather than per nodule: nodules divide an edge into one more
+ * part than there are of them ([portCenter]), and it is those parts that have to be a line tall.
  */
 private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): Pair<Int, Int> {
 	val font = Minecraft.getInstance().font
@@ -1435,10 +1447,10 @@ private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): 
 		.mapNotNull { editor.portLabel(node, input, it) }
 		.maxOfOrNull { font.width(it) } ?: 0
 
-	val sides = widest(inputs, true) + widest(outputs, false)
-	if (sides == 0) return 0 to 0
-	val width = ((sides + PORT_LABEL_GAP * 2) * scale).roundToInt()
-	val height = (maxOf(inputs, outputs) * font.lineHeight * scale).roundToInt()
+	val longest = maxOf(widest(inputs, true), widest(outputs, false))
+	if (longest == 0) return 0 to 0
+	val width = ((longest + PORT_LABEL_GAP * 2) * 2 * scale).roundToInt()
+	val height = ((maxOf(inputs, outputs) + 1) * (font.lineHeight + PORT_LABEL_GAP) * scale).roundToInt()
 	return width to height
 }
 
