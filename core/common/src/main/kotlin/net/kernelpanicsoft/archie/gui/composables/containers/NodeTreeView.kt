@@ -20,7 +20,9 @@ import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.util.extension.invoke
 import net.kernelpanicsoft.archie.gui.util.extension.pose
+import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.network.chat.Component
 import net.minecraft.client.renderer.RenderType
 import net.minecraft.resources.ResourceLocation
 import org.joml.AxisAngle4f
@@ -1182,11 +1184,16 @@ fun <T> NodeTreeView(
 						for (i in flat.indices) {
 							if (!visible(flat[i].node)) continue
 							val node = flat[i].node
+							val inputsOnLeft = rootAlignment == RootAlignment.END
 							for (slot in 0 until inputPorts(i)) {
 								val c = portCenter(i, true, slot)
 								drawPort(
 									guiGraphics, x + c[0], y + c[1], radius, flowRight,
 									editor.portShape(node, true, slot), editor.portColor(node, true, slot),
+								)
+								drawPortLabel(
+									guiGraphics, editor.portLabel(node, true, slot),
+									x + c[0], y + c[1], radius, inward = inputsOnLeft, zoom = zoom,
 								)
 							}
 							for (slot in 0 until outputPorts(i)) {
@@ -1194,6 +1201,10 @@ fun <T> NodeTreeView(
 								drawPort(
 									guiGraphics, x + c[0], y + c[1], radius, flowRight,
 									editor.portShape(node, false, slot), editor.portColor(node, false, slot),
+								)
+								drawPortLabel(
+									guiGraphics, editor.portLabel(node, false, slot),
+									x + c[0], y + c[1], radius, inward = !inputsOnLeft, zoom = zoom,
 								)
 							}
 						}
@@ -1383,6 +1394,35 @@ private const val TIDY_INK = 0xFFB8C4D0.toInt()
 private const val TIDY_INK_HOVERED = 0xFFFFFFFF.toInt()
 
 /**
+ * Writes [label] beside the nodule at ([cx],[cy]), on the node's own side of it.
+ *
+ * Inward rather than outward, because outward is where the wires are: a label out there would be
+ * crossed by every connection the port carries. Drawn at the canvas's own zoom, so it grows and
+ * shrinks with the node it belongs to rather than staying one size over a graph that is being
+ * zoomed away from.
+ */
+private fun drawPortLabel(
+	guiGraphics: GuiGraphics,
+	label: Component?,
+	cx: Int,
+	cy: Int,
+	radius: Int,
+	inward: Boolean,
+	zoom: Float,
+) {
+	if (label == null) return
+	val font = Minecraft.getInstance().font
+	val gap = radius + 2
+	guiGraphics.pose().pushPose()
+	guiGraphics.pose().scale(zoom, zoom, 1f)
+	val width = font.width(label)
+	val left = if (inward) (cx + gap) / zoom else (cx - gap) / zoom - width
+	val top = cy / zoom - font.lineHeight / 2f
+	guiGraphics.drawString(font, label, left.roundToInt(), top.roundToInt(), PORT_LABEL_INK, false)
+	guiGraphics.pose().popPose()
+}
+
+/**
  * Draws one connection nodule as [shape], centred on ([cx],[cy]) with a half-width of [radius].
  *
  * Every shape is drawn by scanning rows and filling a span, rather than by blitting a sprite per
@@ -1435,6 +1475,9 @@ private fun drawPort(
 		}
 	}
 }
+
+/** What a nodule's own label is written in - dimmer than the node's title, which it must not compete with. */
+private const val PORT_LABEL_INK = 0xFF9AA4B0.toInt()
 
 /** A connection nodule's own radius in content pixels, before zoom. */
 private const val PORT_RADIUS = 2

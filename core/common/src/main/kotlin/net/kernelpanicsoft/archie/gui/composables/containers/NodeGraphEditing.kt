@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.archie.gui.composables.containers
 
+import net.minecraft.network.chat.Component
+
 /**
  * A node's own place on the canvas, in content pixels before zoom - see
  * [NodeGraphEditing.positionOf].
@@ -83,6 +85,9 @@ const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
  *   up keeps hold of that end; a graph whose nodes produce one thing never needs to answer.
  * @property portShape what shape to draw a given nodule as - see [PortShape]. Asked per port, so
  *   one node can show a control port and a value port side by side.
+ * @property portLabel what to write beside a given nodule, or `null` for one that needs no saying.
+ *   Drawn inside the node's own edge, so a node with several ports says which is which without a
+ *   player having to pull on one to find out. A node with one obvious port is better without.
  * @property portColor what colour to draw a given nodule in, packed ARGB. For a graph whose ports
  *   carry types worth telling apart at a glance; defaults to [DEFAULT_PORT_COLOR] everywhere.
  * @property canConnect whether [onConnect] would accept this pairing, asked while a connection is
@@ -112,6 +117,7 @@ class NodeGraphEditing<T>(
 	val outputCount: (T) -> Int = { 1 },
 	val portShape: (node: T, input: Boolean, slot: Int) -> PortShape = { _, _, _ -> PortShape.SQUARE },
 	val portColor: (node: T, input: Boolean, slot: Int) -> Int = { _, _, _ -> DEFAULT_PORT_COLOR },
+	val portLabel: (node: T, input: Boolean, slot: Int) -> Component? = { _, _, _ -> null },
 	val producerAt: (consumer: T, inputIndex: Int) -> T? = { _, _ -> null },
 	val producerOutput: (consumer: T, inputIndex: Int) -> Int = { _, _ -> 0 },
 	val onDisconnect: (consumer: T, inputIndex: Int) -> Unit = { _, _ -> },
