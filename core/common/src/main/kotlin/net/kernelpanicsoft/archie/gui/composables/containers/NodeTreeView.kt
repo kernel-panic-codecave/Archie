@@ -1429,17 +1429,42 @@ private const val TIDY_INK = 0xFFB8C4D0.toInt()
 private const val TIDY_INK_HOVERED = 0xFFFFFFFF.toInt()
 
 /**
- * The size [node] has to be for its own nodule labels to have somewhere to go: a width, and a height
- * it cannot go below, both in screen pixels.
+ * How much wider than its own content a node has to be for a nodule label to fit beside it, in
+ * screen pixels.
  *
- * The width leaves the longer of the two sides' names on *both* sides, because the frame centres its
- * content - room enough for the left names alone would still put the right ones over the content.
- * The height counts one line per gap rather than per nodule: nodules divide an edge into one more
- * part than there are of them ([portCenter]), and it is those parts that have to be a line tall.
+ * A label starts [portRadius] + [PORT_LABEL_GAP] screen pixels from the nodule and runs
+ * [longestLabel] × [labelScale] from there - the radius is the nodule itself, drawn at the canvas's
+ * scale rather than the label's, which is why it cannot simply be folded into the scaled width. The
+ * answer is doubled because a node's frame centres what it holds, so room for the longer of the two
+ * sides has to be left on both or the shorter side's names still land on the content.
+ *
+ * @param longestLabel the widest label on either side, in unscaled font pixels
+ * @param portRadius the nodule's own drawn radius, in screen pixels
+ * @param labelScale what a label is drawn at against the font's own size
+ */
+fun resolveNodeLabelRoom(longestLabel: Int, portRadius: Int, labelScale: Float): Int =
+	if (longestLabel <= 0) 0 else ((portRadius + PORT_LABEL_GAP + longestLabel * labelScale) * 2).roundToInt()
+
+/**
+ * How tall a node has to be for [ports] nodule labels down one edge to clear each other, in screen
+ * pixels.
+ *
+ * Nodules divide an edge into one more part than there are of them (see the placement in
+ * [NodeTreeView]), and it is those parts, not the nodules, that have to be a line tall.
+ *
+ * @param ports how many nodules the busier of the two edges carries
+ * @param lineHeight the font's own line height, unscaled
+ * @param labelScale what a label is drawn at against the font's own size
+ */
+fun resolveNodeLabelHeight(ports: Int, lineHeight: Int, labelScale: Float): Int =
+	if (ports <= 0) 0 else ((ports + 1) * (lineHeight * labelScale + PORT_LABEL_GAP)).roundToInt()
+
+/**
+ * The size [node] has to be for its own nodule labels to have somewhere to go: extra width beside
+ * its content, and a height it cannot go below, both in screen pixels.
  */
 private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): Pair<Int, Int> {
 	val font = Minecraft.getInstance().font
-	val scale = zoom * PORT_LABEL_SCALE
 	val inputs = editor.inputCount(node).coerceAtLeast(0)
 	val outputs = editor.outputCount(node).coerceAtLeast(0)
 
@@ -1449,9 +1474,9 @@ private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): 
 
 	val longest = maxOf(widest(inputs, true), widest(outputs, false))
 	if (longest == 0) return 0 to 0
-	val width = ((longest + PORT_LABEL_GAP * 2) * 2 * scale).roundToInt()
-	val height = ((maxOf(inputs, outputs) + 1) * (font.lineHeight + PORT_LABEL_GAP) * scale).roundToInt()
-	return width to height
+	val radius = maxOf(1, (PORT_RADIUS * zoom).roundToInt())
+	return resolveNodeLabelRoom(longest, radius, zoom * PORT_LABEL_SCALE) to
+		resolveNodeLabelHeight(maxOf(inputs, outputs), font.lineHeight, zoom * PORT_LABEL_SCALE)
 }
 
 /**
