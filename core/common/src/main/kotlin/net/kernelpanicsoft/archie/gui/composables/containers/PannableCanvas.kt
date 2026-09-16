@@ -32,6 +32,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.Util
 import net.minecraft.resources.ResourceLocation
+import kotlin.math.roundToInt
 
 /**
  * Mutable pan/zoom state for a [PannableCanvas] - create via [rememberPannableCanvasState] to
@@ -175,7 +176,80 @@ data class CanvasLayer(
 	val driftY: Float = 0f,
 	val rotation: Float = 0f,
 	val blend: BlitBlend = BlitBlend.ALPHA,
-)
+) {
+	companion object {
+		/**
+		 * The end portal's own backdrop, as canvas layers: the void, and fifteen starfields summed
+		 * over it.
+		 *
+		 * Taken from the shader vanilla draws that effect with
+		 * (`assets/minecraft/shaders/core/rendertype_end_portal.fsh`) rather than approximated -
+		 * its colour table, its per-layer scale, and its per-layer rotation, so a canvas using this
+		 * reads as that effect and not as something resembling it. The two departures are both
+		 * because this is a pannable canvas and that is a block face: the drift is expressed per
+		 * second rather than against the shader's own clock, and the layers are given a parallax
+		 * spread so panning across them reads as depth. Pass `parallax = 0f` for neither.
+		 *
+		 * Sixteen blits. Cheap for a screen, and not something to put behind a world.
+		 *
+		 * @param parallax how much the nearest layer trails the content; the rest are spread below
+		 *   it. `0f` pins the whole stack to the viewport, which is what the portal itself does.
+		 */
+		fun endPortal(parallax: Float = 0.45f): List<CanvasLayer> = buildList {
+			// The void first, laid down plainly - the shader seeds its own colour with one sample of
+			// this before the loop it then adds into.
+			add(
+				CanvasLayer(
+					texture = END_SKY,
+					tileSize = 128,
+					tint = 0xFF000000.toInt() or END_PORTAL_COLORS[0],
+					parallax = parallax * 0.1f,
+				),
+			)
+			for (layer in 1..END_PORTAL_LAYERS) {
+				// The shader's own scale, inverted: it scales the *sampling*, so a larger number
+				// there covers more texture and draws smaller stars - which here is a shorter tile.
+				val scale = (4.5f - layer / 4f) * 2f
+				add(
+					CanvasLayer(
+						texture = END_PORTAL,
+						tileSize = (END_PORTAL_TILE / scale).roundToInt().coerceAtLeast(8),
+						tint = 0xFF000000.toInt() or END_PORTAL_COLORS[layer - 1],
+						parallax = parallax * (0.1f + 0.9f * layer / END_PORTAL_LAYERS),
+						driftY = -(2f + layer / 1.5f) * 1.5f,
+						rotation = (layer * layer * 4321f + layer * 9f) * 2f,
+						blend = BlitBlend.ADDITIVE,
+					),
+				)
+			}
+		}
+
+		/** The void behind the portal - vanilla's `Sampler0`. */
+		val END_SKY: ResourceLocation = ResourceLocation.withDefaultNamespace("textures/environment/end_sky.png")
+
+		/** The starfield the portal is stacked out of - vanilla's `Sampler1`, black but for its stars. */
+		val END_PORTAL: ResourceLocation = ResourceLocation.withDefaultNamespace("textures/entity/end_portal.png")
+
+		/** How many starfields the portal stacks - vanilla's own `EndPortalLayers` at full detail. */
+		const val END_PORTAL_LAYERS = 15
+
+		/** What [END_PORTAL] is sampled at when the shader's own scale is `1`. */
+		private const val END_PORTAL_TILE = 2048f
+
+		/**
+		 * The portal's per-layer colours, packed RGB, in the shader's own order.
+		 *
+		 * Each is multiplied into that layer's sample and added, so they are far darker than they
+		 * look: the brightness comes from fifteen of them summing, not from any one.
+		 */
+		private val END_PORTAL_COLORS = intArrayOf(
+			0x06191C, 0x031817, 0x071A1A, 0x0C1C1D,
+			0x111E19, 0x101620, 0x161D2A, 0x192717,
+			0x1B2132, 0x191C30, 0x222326, 0x123E3C,
+			0x322437, 0x0C5052, 0x34634D, 0x1550A9,
+		)
+	}
+}
 
 @Composable
 fun PannableCanvas(

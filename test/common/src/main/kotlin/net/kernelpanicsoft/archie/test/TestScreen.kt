@@ -17,7 +17,6 @@ import net.kernelpanicsoft.archie.gui.blockentity.observeProperty
 import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.composables.basic.Text
 import net.kernelpanicsoft.archie.gui.composables.containers.CanvasLayer
-import net.kernelpanicsoft.archie.gui.util.extension.BlitBlend
 import net.kernelpanicsoft.archie.gui.composables.containers.Collapsible
 import net.kernelpanicsoft.archie.gui.composables.containers.ConnectorAnimation
 import net.kernelpanicsoft.archie.gui.composables.containers.ConnectorDirection
@@ -419,38 +418,7 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 				}
 			},
 			nodeAnimation = { node -> animationFor(node) },
-			// The end portal's own trick, on a canvas: one starfield stacked at several sizes and
-			// angles, each drifting at its own rate and *added* rather than laid over - sixteen dim
-			// layers summing into a bright one is where that effect's depth comes from.
-			backgroundLayers = buildList {
-				// The void behind it all, sampled once - the way the shader seeds its own colour
-				// with one plain sample before the loop it then adds into.
-				add(
-					CanvasLayer(
-						texture = ResourceLocation.withDefaultNamespace("textures/environment/end_sky.png"),
-						tileSize = 128,
-						tint = 0xFF3A3A4A.toInt(),
-						parallax = 0.05f,
-					),
-				)
-				// And the stars over it: one texture at several sizes and angles, each drifting at
-				// its own rate and *added* rather than laid over. Its background is black, which
-				// adds nothing, so only the stars accumulate.
-				val stars = ResourceLocation.withDefaultNamespace("textures/entity/end_portal.png")
-				for (layer in 1..5) {
-					add(
-						CanvasLayer(
-							texture = stars,
-							tileSize = 320 - layer * 45,
-							tint = (0x50 + layer * 0x16 shl 24) or 0x9BB6FF,
-							parallax = 0.05f + layer * 0.08f,
-							driftY = -(1f + layer * 1.6f),
-							rotation = layer * layer * 43f + layer * 9f,
-							blend = BlitBlend.ADDITIVE,
-						),
-					)
-				}
-			},
+			backgroundLayers = CanvasLayer.endPortal(),
 			modifier = Modifier.size(contentWidth, 130),
 		) { node ->
 			NodeFrame(
