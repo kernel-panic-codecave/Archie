@@ -3,9 +3,9 @@ package net.kernelpanicsoft.archie.gui.composables.containers
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.mojang.blaze3d.systems.RenderSystem
-import net.kernelpanicsoft.archie.gui.layout.Alignment
-import net.kernelpanicsoft.archie.gui.layout.BoxMeasurePolicy
 import net.kernelpanicsoft.archie.gui.layout.Layout
+import net.kernelpanicsoft.archie.gui.layout.MeasurePolicy
+import net.kernelpanicsoft.archie.gui.layout.MeasureResult
 import net.kernelpanicsoft.archie.gui.layout.Renderer
 import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 import net.kernelpanicsoft.archie.gui.nodes.UINode
@@ -77,7 +77,18 @@ private fun multiplyArgb(a: Int, b: Int): Int {
  */
 @Composable
 fun Tinted(tint: () -> Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-	val measurePolicy = remember { BoxMeasurePolicy(Alignment.TopStart) }
+	// Layout-transparent on purpose: what it is given, its child is given, and it is whatever its
+	// child turns out to be. A box policy would answer a minimum itself and hand its child none,
+	// which for a wrapper that only changes colour would mean a parent's sizing quietly stopping
+	// here instead of reaching the thing that draws.
+	val measurePolicy = remember {
+		MeasurePolicy { _, measurables, constraints ->
+			val placeables = measurables.map { it.measure(constraints) }
+			val width = maxOf(placeables.maxOfOrNull { it.width } ?: 0, constraints.minWidth)
+			val height = maxOf(placeables.maxOfOrNull { it.height } ?: 0, constraints.minHeight)
+			MeasureResult(width, height) { placeables.forEach { it.placeAt(0, 0) } }
+		}
+	}
 	Layout(
 		name = "Tinted",
 		measurePolicy = measurePolicy,
