@@ -26,7 +26,8 @@ import net.kernelpanicsoft.archie.gui.modifiers.input.onDrag
 import net.kernelpanicsoft.archie.gui.modifiers.input.onScroll
 import net.kernelpanicsoft.archie.gui.modifiers.onGloballyPositioned
 import net.kernelpanicsoft.archie.gui.nodes.UINode
-import net.kernelpanicsoft.archie.gui.util.extension.blitTinted
+import net.kernelpanicsoft.archie.gui.util.extension.BlitBlend
+import net.kernelpanicsoft.archie.gui.util.extension.blitTiled
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.Util
@@ -145,12 +146,19 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  * player dragged something.
  *
  * @property texture tiled across the whole viewport, sampled with wrapping.
- * @property tileSize [texture]'s own tile size in pixels; it must actually tile at this size (32
- *   matches vanilla's `options_background`).
- * @property tint packed ARGB applied to [texture]. Its **alpha is how this layer blends over the
- *   ones behind it**, so a stack of layers is composited by tinting rather than by any separate
- *   opacity. `-1` draws the texture unmodified and fully opaque, which for any layer but the first
- *   means hiding everything below it.
+ * @property tint packed ARGB applied to [texture]. Its **alpha is how much of this layer reaches
+ *   the screen**, so a stack is composited by tinting rather than by any separate opacity. `-1`
+ *   draws the texture unmodified and fully opaque, which for an [BlitBlend.ALPHA] layer above the
+ *   first means hiding everything below it.
+ * @property blend how this layer combines with the ones under it. [BlitBlend.ADDITIVE] is what a
+ *   starfield wants - several dim layers summing into a bright one - and is how vanilla's own end
+ *   portal gets its depth out of one texture.
+ * @property rotation how far this layer's texture is turned, clockwise in degrees. The drawn area
+ *   does not move; what shows through it turns. Layers at different angles stop a stack of one
+ *   texture reading as the same picture at several sizes.
+ * @property tileSize also this layer's **scale**: the texture is sampled with wrapping at this
+ *   period, so a larger value draws it bigger and a smaller one repeats it more often. Stacking one
+ *   texture at several sizes is half of what makes a backdrop read as deep.
  * @property parallax how fast this layer moves relative to the content - `1f` is exact lockstep,
  *   below that trails behind, `0f` pins it to the viewport, and above `1f` runs ahead of the
  *   content the way something between the viewer and the page would.
@@ -165,6 +173,8 @@ data class CanvasLayer(
 	val parallax: Float = 1f,
 	val driftX: Float = 0f,
 	val driftY: Float = 0f,
+	val rotation: Float = 0f,
+	val blend: BlitBlend = BlitBlend.ALPHA,
 )
 
 @Composable
@@ -248,21 +258,14 @@ fun PannableCanvas(
 							(-(state.panY * layer.parallax).toDouble() - layer.driftY * elapsed).toLong(),
 							size.toLong(),
 						).toFloat()
-						if (layer.tint == -1)
-						{
-							guiGraphics.blit(layer.texture, x, y, u, v, node.width, node.height, size, size)
-						}
-						else
-						{
-							val red = ((layer.tint ushr 16) and 0xFF) / 255f
-							val green = ((layer.tint ushr 8) and 0xFF) / 255f
-							val blue = (layer.tint and 0xFF) / 255f
-							val alpha = ((layer.tint ushr 24) and 0xFF) / 255f
-							guiGraphics.blitTinted(
-								layer.texture, x, y, u, v, node.width, node.height, size, size,
-								red, green, blue, alpha,
-							)
-						}
+						val red = ((layer.tint ushr 16) and 0xFF) / 255f
+						val green = ((layer.tint ushr 8) and 0xFF) / 255f
+						val blue = (layer.tint and 0xFF) / 255f
+						val alpha = ((layer.tint ushr 24) and 0xFF) / 255f
+						guiGraphics.blitTiled(
+							layer.texture, x, y, u, v, node.width, node.height, size, size,
+							red, green, blue, alpha, layer.rotation, layer.blend,
+						)
 					}
 				}
 

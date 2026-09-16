@@ -9,6 +9,7 @@ All notable changes to Archie are documented here, generated automatically from 
 - **gui:** make the node view an editor, and let the canvas fill the screen ([07eeb48](https://github.com/kernel-panic-codecave/Archie/commit/07eeb48290133fc3de41cfb17287768feb0b5396)) - KernelPanic
 - **gui:** an editable node graph, a full-screen canvas, and room from the recipe viewers ([02f8f3c](https://github.com/kernel-panic-codecave/Archie/commit/02f8f3cd0f7c548d5988c7fb8a78bff83e0187ac)) - KernelPanic
 - **gui:** shaped ports, and a backdrop of stacked layers ([14d5be5](https://github.com/kernel-panic-codecave/Archie/commit/14d5be5b0218d7d9054a8191bbf853dbb25bc8e5)) - KernelPanic
+- **gui:** a node's outputs are ports too ([52435b3](https://github.com/kernel-panic-codecave/Archie/commit/52435b329dd6d857c9dd858432d9cb8cc3d0a70b)) - KernelPanic
 
 ### Documentation
 

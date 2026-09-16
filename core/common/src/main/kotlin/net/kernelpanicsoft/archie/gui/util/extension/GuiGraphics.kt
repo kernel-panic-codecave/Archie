@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.archie.gui.util.extension
 
+import com.mojang.blaze3d.platform.GlStateManager.DestFactor
+import com.mojang.blaze3d.platform.GlStateManager.SourceFactor
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.BufferUploader
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
@@ -16,6 +18,8 @@ import net.minecraft.client.renderer.RenderType
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling
 import net.minecraft.resources.ResourceLocation
+import kotlin.math.cos
+import kotlin.math.sin
 
 private fun ResourceLocation.isAtlasSprite(): Boolean =
     !path.startsWith("textures/") && !path.endsWith(".png")
@@ -219,6 +223,79 @@ private fun GuiGraphics.blitTinted(state: SimpleThemeState, x: Int, y: Int, red:
         state.v.toFloat() / state.textureSize.height, (state.v + state.vHeight).toFloat() / state.textureSize.height,
         red, green, blue, alpha,
     )
+}
+
+/**
+ * How a blit combines with what is already on the screen.
+ *
+ * The distinction matters wherever several images are stacked to make one picture: [ALPHA] hides
+ * what is behind each layer in proportion to its own opacity, which is right for panels and plates,
+ * while [ADDITIVE] accumulates - sixteen dim starfields summed are a bright one, where sixteen
+ * alpha-blended ones are the last one drawn. Vanilla's own end portal is the second kind.
+ */
+enum class BlitBlend {
+	/** Source alpha over destination - the ordinary one. */
+	ALPHA,
+
+	/** Source added to destination, scaled by its own alpha. Never darkens what is behind it. */
+	ADDITIVE,
+}
+
+/**
+ * Tiled blit with the texture's sampling rotated about the middle of the drawn area, and a choice
+ * of how it combines with the screen.
+ *
+ * The rotation turns what is *sampled*, not the quad: the drawn rectangle stays axis-aligned and
+ * fills the same space, and the texture inside it turns. That is what lets one texture be stacked
+ * several times over itself without every layer reading as the same picture at a different size -
+ * which is exactly how the end portal gets its depth out of a single starfield.
+ *
+ * @param degrees clockwise, about the centre of the sampled region.
+ */
+fun GuiGraphics.blitTiled(
+	atlasLocation: ResourceLocation, x: Int, y: Int, uOffset: Float, vOffset: Float,
+	width: Int, height: Int, textureWidth: Int, textureHeight: Int,
+	red: Float, green: Float, blue: Float, alpha: Float,
+	degrees: Float = 0f,
+	blend: BlitBlend = BlitBlend.ALPHA,
+) {
+	val minU = uOffset / textureWidth
+	val maxU = (uOffset + width) / textureWidth
+	val minV = vOffset / textureHeight
+	val maxV = (vOffset + height) / textureHeight
+	val centerU = (minU + maxU) / 2f
+	val centerV = (minV + maxV) / 2f
+	val radians = Math.toRadians(degrees.toDouble())
+	val cos = cos(radians).toFloat()
+	val sin = sin(radians).toFloat()
+
+	// Turned about the middle of the sampled region, so the drawn rectangle is unmoved and only
+	// what shows through it turns. Wrapping does the rest: a rotated corner samples off the tile
+	// and comes back round.
+	fun turn(u: Float, v: Float): FloatArray {
+		val du = u - centerU
+		val dv = v - centerV
+		return floatArrayOf(centerU + du * cos - dv * sin, centerV + du * sin + dv * cos)
+	}
+
+	val topLeft = turn(minU, minV)
+	val bottomLeft = turn(minU, maxV)
+	val bottomRight = turn(maxU, maxV)
+	val topRight = turn(maxU, minV)
+
+	RenderSystem.setShaderTexture(0, atlasLocation)
+	RenderSystem.setShader(GameRenderer::getPositionTexColorShader)
+	RenderSystem.enableBlend()
+	if (blend == BlitBlend.ADDITIVE) RenderSystem.blendFunc(SourceFactor.SRC_ALPHA, DestFactor.ONE)
+	val matrix = pose().last().pose()
+	val buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR)
+	buffer.addVertex(matrix, x.toFloat(), y.toFloat(), 0f).setUv(topLeft[0], topLeft[1]).setColor(red, green, blue, alpha)
+	buffer.addVertex(matrix, x.toFloat(), (y + height).toFloat(), 0f).setUv(bottomLeft[0], bottomLeft[1]).setColor(red, green, blue, alpha)
+	buffer.addVertex(matrix, (x + width).toFloat(), (y + height).toFloat(), 0f).setUv(bottomRight[0], bottomRight[1]).setColor(red, green, blue, alpha)
+	buffer.addVertex(matrix, (x + width).toFloat(), y.toFloat(), 0f).setUv(topRight[0], topRight[1]).setColor(red, green, blue, alpha)
+	BufferUploader.drawWithShader(buffer.buildOrThrow())
+	if (blend == BlitBlend.ADDITIVE) RenderSystem.defaultBlendFunc()
+	RenderSystem.disableBlend()
 }
 
 /** Tinted counterpart to vanilla's own untinted `blit(ResourceLocation, x,y, uOffset,vOffset, width,height, textureWidth,textureHeight)` overload. */
