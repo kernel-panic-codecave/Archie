@@ -854,9 +854,33 @@ fun <T> NodeTreeView(
 	// the layout below has to be rebuilt when it does.
 	val placements = editing?.let { editor -> flat.map { editor.positionOf(it.node) } }
 
-	val measurePolicy = remember(flat, rows, columnGap, rowGap, zoom, rootAlignment, placements) {
+	// What each node's own port labels need of it, in screen pixels. Read every recomposition like
+	// [placements], and as a list of pairs so that an unchanged graph compares equal and the layout
+	// below is not rebuilt for nothing.
+	val portRoom = editing
+		?.takeIf { it.ports }
+		?.let { editor -> flat.map { portRoomFor(editor, it.node, zoom) } }
+		?: flat.map { 0 to 0 }
+
+	val measurePolicy = remember(flat, rows, columnGap, rowGap, zoom, rootAlignment, placements, portRoom) {
 		MeasurePolicy { _, measurables, _ ->
-			val sizes = measurables.map { it.measure(Constraints(minWidth = 0, maxWidth = Int.MAX_VALUE, minHeight = 0, maxHeight = Int.MAX_VALUE)) }
+			val loose = Constraints(minWidth = 0, maxWidth = Int.MAX_VALUE, minHeight = 0, maxHeight = Int.MAX_VALUE)
+			// Measured twice on purpose: what the labels need is known up front, but how much room
+			// to leave *beside* the content is not until the content has said how wide it is. A node
+			// has to grow to hold its own port names - labels drawn over a node sized without them
+			// land on each other and on whatever it draws.
+			val natural = measurables.map { it.measure(loose) }
+			val sizes = measurables.mapIndexed { i, measurable ->
+				val (extraWidth, neededHeight) = portRoom.getOrElse(i) { 0 to 0 }
+				measurable.measure(
+					Constraints(
+						minWidth = natural[i].width + extraWidth,
+						maxWidth = Int.MAX_VALUE,
+						minHeight = maxOf(natural[i].height, neededHeight),
+						maxHeight = Int.MAX_VALUE,
+					),
+				)
+			}
 			val scaledColumnGap = (columnGap * zoom).roundToInt()
 			val scaledRowGap = (rowGap * zoom).roundToInt()
 
@@ -1394,6 +1418,31 @@ private const val TIDY_INK = 0xFFB8C4D0.toInt()
 private const val TIDY_INK_HOVERED = 0xFFFFFFFF.toInt()
 
 /**
+ * How much room [node]'s port labels need: extra width beside its content, and a height it cannot
+ * go below.
+ *
+ * The width is both sides' widest label, since a node has ports down each edge and the content sits
+ * between them. The height is one line per port on the busier side - ports are spread evenly down an
+ * edge, so a node too short for its own count puts their labels on top of each other.
+ */
+private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): Pair<Int, Int> {
+	val font = Minecraft.getInstance().font
+	val scale = zoom * PORT_LABEL_SCALE
+	val inputs = editor.inputCount(node).coerceAtLeast(0)
+	val outputs = editor.outputCount(node).coerceAtLeast(0)
+
+	fun widest(count: Int, input: Boolean): Int = (0 until count)
+		.mapNotNull { editor.portLabel(node, input, it) }
+		.maxOfOrNull { font.width(it) } ?: 0
+
+	val sides = widest(inputs, true) + widest(outputs, false)
+	if (sides == 0) return 0 to 0
+	val width = ((sides + PORT_LABEL_GAP * 2) * scale).roundToInt()
+	val height = (maxOf(inputs, outputs) * font.lineHeight * scale).roundToInt()
+	return width to height
+}
+
+/**
  * Writes [label] beside the nodule at ([cx],[cy]), on the node's own side of it.
  *
  * Inward rather than outward, because outward is where the wires are: a label out there would be
@@ -1412,12 +1461,13 @@ private fun drawPortLabel(
 ) {
 	if (label == null) return
 	val font = Minecraft.getInstance().font
-	val gap = radius + 2
+	val scale = zoom * PORT_LABEL_SCALE
+	val gap = radius + PORT_LABEL_GAP
 	guiGraphics.pose().pushPose()
-	guiGraphics.pose().scale(zoom, zoom, 1f)
+	guiGraphics.pose().scale(scale, scale, 1f)
 	val width = font.width(label)
-	val left = if (inward) (cx + gap) / zoom else (cx - gap) / zoom - width
-	val top = cy / zoom - font.lineHeight / 2f
+	val left = if (inward) (cx + gap) / scale else (cx - gap) / scale - width
+	val top = cy / scale - font.lineHeight / 2f
 	guiGraphics.drawString(font, label, left.roundToInt(), top.roundToInt(), PORT_LABEL_INK, false)
 	guiGraphics.pose().popPose()
 }
@@ -1478,6 +1528,17 @@ private fun drawPort(
 
 /** What a nodule's own label is written in - dimmer than the node's title, which it must not compete with. */
 private const val PORT_LABEL_INK = 0xFF9AA4B0.toInt()
+
+/**
+ * How large a nodule's label is drawn against the node's own text.
+ *
+ * Half. A port name is a note about one socket, not a second title, and a node with four of them
+ * would otherwise be mostly labels.
+ */
+private const val PORT_LABEL_SCALE = 0.5f
+
+/** How far a nodule's label sits from the nodule, in label pixels. */
+private const val PORT_LABEL_GAP = 2
 
 /** A connection nodule's own radius in content pixels, before zoom. */
 private const val PORT_RADIUS = 2

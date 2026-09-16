@@ -12,6 +12,7 @@ All notable changes to Archie are documented here, generated automatically from 
 - **gui:** a node's outputs are ports too ([52435b3](https://github.com/kernel-panic-codecave/Archie/commit/52435b329dd6d857c9dd858432d9cb8cc3d0a70b)) - KernelPanic
 - **gui:** canvas layers turn, and can add rather than cover ([5d80ead](https://github.com/kernel-panic-codecave/Archie/commit/5d80eadc2c7e8cb6e73e1cb39127632d420b3713)) - KernelPanic
 - **gui:** canvas layers turn, add, and come with the end portal's own ([2bbaa0f](https://github.com/kernel-panic-codecave/Archie/commit/2bbaa0f65bf1f653aadf005a3680960fe4aa6cd0)) - KernelPanic
+- **gui:** a nodule can say what it is ([5f9d8a3](https://github.com/kernel-panic-codecave/Archie/commit/5f9d8a3d105083d307ec4bc2ca17724d5cf1a4f4)) - KernelPanic
 
 ### Documentation
 
