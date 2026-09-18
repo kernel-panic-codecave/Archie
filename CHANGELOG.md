@@ -2,7 +2,7 @@
 
 All notable changes to Archie are documented here, generated automatically from merged pull requests and direct commits following [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [0.1.0-alpha1] - 2026-09-15
+## [0.1.0-alpha1] - 2026-09-16
 
 ### Features
 
@@ -13,6 +13,13 @@ All notable changes to Archie are documented here, generated automatically from 
 - **gui:** canvas layers turn, and can add rather than cover ([5d80ead](https://github.com/kernel-panic-codecave/Archie/commit/5d80eadc2c7e8cb6e73e1cb39127632d420b3713)) - KernelPanic
 - **gui:** canvas layers turn, add, and come with the end portal's own ([2bbaa0f](https://github.com/kernel-panic-codecave/Archie/commit/2bbaa0f65bf1f653aadf005a3680960fe4aa6cd0)) - KernelPanic
 - **gui:** a nodule can say what it is ([5f9d8a3](https://github.com/kernel-panic-codecave/Archie/commit/5f9d8a3d105083d307ec4bc2ca17724d5cf1a4f4)) - KernelPanic
+
+### Bug Fixes
+
+- **gui:** a node makes room for its nodules' names ([c52c998](https://github.com/kernel-panic-codecave/Archie/commit/c52c998276d936d3e2098e8a0fc391074732cf6d)) - KernelPanic
+- **gui:** the room a node is given reaches the node ([64232a5](https://github.com/kernel-panic-codecave/Archie/commit/64232a5726aa6f0bbcc3b94a07a37cb80a54028d)) - KernelPanic
+- **gui:** a tint changes the colour, not the size ([00e20d9](https://github.com/kernel-panic-codecave/Archie/commit/00e20d9665482a03e3ed14ecfdc14d781fd566f4)) - KernelPanic
+- **gui:** a nodule's label is measured the way it is drawn ([072d510](https://github.com/kernel-panic-codecave/Archie/commit/072d5107185db0b7af9afa8c27cb6d531e9a1f38)) - KernelPanic
 
 ### Documentation
 

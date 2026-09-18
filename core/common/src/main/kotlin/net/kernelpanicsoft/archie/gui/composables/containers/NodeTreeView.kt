@@ -999,21 +999,25 @@ fun <T> NodeTreeView(
 	}
 
 	/**
-	 * Which of [consumerIndex]'s operands [producerIndex] feeds, or `-1` when the caller has not said
-	 * how to tell - see [NodeGraphEditing.producerAt].
+	 * Every one of [consumerIndex]'s operands that [producerIndex] feeds, empty when the caller has
+	 * not said how to tell - see [NodeGraphEditing.producerAt].
+	 *
+	 * All of them, because one node may feed another more than once - both operands of a sum from
+	 * the same source, say - and those are separate wires into separate sockets. Reporting only the
+	 * first drew one connector for the pair and left the rest of the wiring invisible: the graph
+	 * says one thing and the canvas another, and the missing wire looks like an edit that failed.
 	 *
 	 * Asked of the editor rather than read off the child list, because a child list has no room for
 	 * an operand nobody filled in: dropping those shifts every later child up an index, so the
 	 * second operand of a half-wired node would be drawn as the first.
 	 */
-	fun slotOf(consumerIndex: Int, producerIndex: Int): Int {
-		val editor = editing ?: return -1
+	fun slotsOf(consumerIndex: Int, producerIndex: Int): List<Int> {
+		val editor = editing ?: return emptyList()
 		val consumer = flat[consumerIndex].node
 		val producerKey = key(flat[producerIndex].node)
-		for (slot in 0 until inputPorts(consumerIndex)) {
-			if (editor.producerAt(consumer, slot)?.let { key(it) } == producerKey) return slot
+		return (0 until inputPorts(consumerIndex)).filter { slot ->
+			editor.producerAt(consumer, slot)?.let { key(it) } == producerKey
 		}
-		return -1
 	}
 
 	/** The nodule under a content-space point as `node index, isInput, slot`, or `null`. */
@@ -1131,56 +1135,60 @@ fun <T> NodeTreeView(
 							val parentPos = positioned[parentIndex]
 							val parentLeft = x + parentPos[0]
 							val parentRight = parentLeft + parentPos[2]
-							// The nodule this child is actually wired into, not the parent's middle -
-							// a two-operand node has two separate sockets and a connector that
-							// ignored which one it landed in would say the graph does something it
-							// does not.
-							val parentSlot = slotOf(parentIndex, i)
-							val parentCenterY =
-								if (parentSlot < 0) y + parentPos[1] + parentPos[3] / 2
-								else y + portCenter(parentIndex, true, parentSlot)[1]
-							// And the nodule it leaves by, for a node whose outputs mean different
-							// things - a connector drawn from the middle of one of those would say
-							// the graph does something it does not, exactly as the parent end would.
-							val childSlot =
-								if (parentSlot < 0) -1 else editing?.producerOutput?.invoke(flat[parentIndex].node, parentSlot) ?: -1
-							val childCenterY =
-								if (childSlot < 0) childMiddleY else y + portCenter(i, false, childSlot)[1]
-							val childFacesRight = childLeft <= parentLeft
-							val childEdgeX = if (childFacesRight) childRight else childLeft
-							val parentEdgeX = if (childFacesRight) parentLeft else parentRight
-							val minDepth = minOf(flatNode.depth, flat[parentIndex].depth)
-							val maxDepth = maxOf(flatNode.depth, flat[parentIndex].depth)
-							val clearanceFloor = maxOf(childCenterY, parentCenterY)
-							val detour = crossingBlocked(minDepth, maxDepth, minOf(childCenterY, parentCenterY), clearanceFloor)
-							val clearanceY = if (detour) detourClearanceY(minDepth, maxDepth, clearanceFloor) else clearanceFloor
-							val points = pointsFor(childEdgeX, childCenterY, parentEdgeX, parentCenterY, halfGap, detour, clearanceY)
-							val orientedPoints = if (direction == ConnectorDirection.PARENT_TO_CHILD) points.reversed() else points
-							val childVisible = visible(flatNode.node)
-							val parentVisible = visible(flat[parentIndex].node)
-							if (showNodeHints && (!childVisible || !parentVisible)) {
-								if (childVisible) {
-									drawWavyStub(
-										guiGraphics,
-										childEdgeX.toFloat(), childCenterY.toFloat(),
-										(parentEdgeX - childEdgeX).toFloat(), (parentCenterY - childCenterY).toFloat(),
-										halfGap, thickness, color, wavePhase,
-									)
-								}
-								if (parentVisible) {
-									drawWavyStub(
-										guiGraphics,
-										parentEdgeX.toFloat(), parentCenterY.toFloat(),
-										(childEdgeX - parentEdgeX).toFloat(), (childCenterY - parentCenterY).toFloat(),
-										halfGap, thickness, color, wavePhase,
-									)
-								}
-							} else {
-								val animPhase = if (chosenAnimation == ConnectorAnimation.FLOWING) flowPhase else 0f
-								if (shape == ConnectorShape.SPLINE) {
-									drawSplinePolyline(guiGraphics, orientedPoints, thickness, color, chosenStyle, chosenAnimation, animPhase, cornerRadius)
+							// One connector per nodule this child feeds, not one for the pair: a node wired
+							// into two of another's operands is two wires, and drawing it once would leave the
+							// second looking like it had never been made.
+							for (parentSlot in slotsOf(parentIndex, i).ifEmpty { listOf(-1) }) {
+								// The nodule this child is actually wired into, not the parent's middle -
+								// a two-operand node has two separate sockets and a connector that
+								// ignored which one it landed in would say the graph does something it
+								// does not.
+								val parentCenterY =
+									if (parentSlot < 0) y + parentPos[1] + parentPos[3] / 2
+									else y + portCenter(parentIndex, true, parentSlot)[1]
+								// And the nodule it leaves by, for a node whose outputs mean different
+								// things - a connector drawn from the middle of one of those would say
+								// the graph does something it does not, exactly as the parent end would.
+								val childSlot =
+									if (parentSlot < 0) -1 else editing?.producerOutput?.invoke(flat[parentIndex].node, parentSlot) ?: -1
+								val childCenterY =
+									if (childSlot < 0) childMiddleY else y + portCenter(i, false, childSlot)[1]
+								val childFacesRight = childLeft <= parentLeft
+								val childEdgeX = if (childFacesRight) childRight else childLeft
+								val parentEdgeX = if (childFacesRight) parentLeft else parentRight
+								val minDepth = minOf(flatNode.depth, flat[parentIndex].depth)
+								val maxDepth = maxOf(flatNode.depth, flat[parentIndex].depth)
+								val clearanceFloor = maxOf(childCenterY, parentCenterY)
+								val detour = crossingBlocked(minDepth, maxDepth, minOf(childCenterY, parentCenterY), clearanceFloor)
+								val clearanceY = if (detour) detourClearanceY(minDepth, maxDepth, clearanceFloor) else clearanceFloor
+								val points = pointsFor(childEdgeX, childCenterY, parentEdgeX, parentCenterY, halfGap, detour, clearanceY)
+								val orientedPoints = if (direction == ConnectorDirection.PARENT_TO_CHILD) points.reversed() else points
+								val childVisible = visible(flatNode.node)
+								val parentVisible = visible(flat[parentIndex].node)
+								if (showNodeHints && (!childVisible || !parentVisible)) {
+									if (childVisible) {
+										drawWavyStub(
+											guiGraphics,
+											childEdgeX.toFloat(), childCenterY.toFloat(),
+											(parentEdgeX - childEdgeX).toFloat(), (parentCenterY - childCenterY).toFloat(),
+											halfGap, thickness, color, wavePhase,
+										)
+									}
+									if (parentVisible) {
+										drawWavyStub(
+											guiGraphics,
+											parentEdgeX.toFloat(), parentCenterY.toFloat(),
+											(childEdgeX - parentEdgeX).toFloat(), (childCenterY - parentCenterY).toFloat(),
+											halfGap, thickness, color, wavePhase,
+										)
+									}
 								} else {
-									drawPolyline(guiGraphics, orientedPoints, thickness, color, chosenStyle, chosenAnimation, animPhase)
+									val animPhase = if (chosenAnimation == ConnectorAnimation.FLOWING) flowPhase else 0f
+									if (shape == ConnectorShape.SPLINE) {
+										drawSplinePolyline(guiGraphics, orientedPoints, thickness, color, chosenStyle, chosenAnimation, animPhase, cornerRadius)
+									} else {
+										drawPolyline(guiGraphics, orientedPoints, thickness, color, chosenStyle, chosenAnimation, animPhase)
+									}
 								}
 							}
 						}
