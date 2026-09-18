@@ -14,6 +14,7 @@ import net.kernelpanicsoft.archie.gui.modifiers.input.MouseButton
 import net.kernelpanicsoft.archie.gui.modifiers.input.PointerEventType
 import net.kernelpanicsoft.archie.gui.modifiers.input.onPointerEvent
 import kotlin.math.abs
+import kotlin.math.cos
 import net.kernelpanicsoft.archie.gui.layout.Alignment
 import net.kernelpanicsoft.archie.gui.layout.Layout
 import net.kernelpanicsoft.archie.gui.layout.MeasurePolicy
@@ -33,6 +34,7 @@ import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.Util
 import net.minecraft.resources.ResourceLocation
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Mutable pan/zoom state for a [PannableCanvas] - create via [rememberPannableCanvasState] to
@@ -138,6 +140,70 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  *   when [panelVariant] is `null`. Defaults to this theme's own nine-slice border thickness.
  */
 /**
+ * Where [layer] samples from: how far its texture is shifted, wrapped into one tile.
+ *
+ * In doubles, and wrapped only at the end - a drift is pixels per second against a clock that has
+ * been running since the game started, and folding that into a float would have the slowest layers
+ * stepping rather than sliding after an hour.
+ *
+ * An offset is applied in the texture's own space while what is drawn through it has already been
+ * turned, so a turned layer's motion follows its own angle. [ParallaxStyle.ORTHOGONAL] turns the
+ * pan by the same amount first, at which point the two cancel and panning moves the layer square to
+ * the screen. Only the pan: a drift is the layer's own movement and keeps the layer's own axes.
+ * Turned before wrapping, since turning mixes the two axes and only the result is periodic.
+ *
+ * @param panX how far the canvas has been panned, in pixels.
+ * @param panY as [panX], vertically.
+ * @param seconds how long the drift has been running.
+ * @return the `u` and `v` offsets, each within one tile.
+ */
+fun resolveLayerOffset(layer: CanvasLayer, panX: Int, panY: Int, seconds: Double): FloatArray {
+	val size = layer.tileSize.coerceAtLeast(1)
+	val panU = -(panX * layer.parallax).toDouble()
+	val panV = -(panY * layer.parallax).toDouble()
+	// Only the pan is turned. A drift is the layer's own movement and belongs to the layer's own
+	// axes - a starfield rises the way it is angled - while panning is the viewer moving, which an
+	// orthogonal layer answers squarely however it happens to be turned.
+	val turned = layer.parallaxStyle == ParallaxStyle.ORTHOGONAL && layer.rotation != 0f
+	val radians = if (turned) Math.toRadians(layer.rotation.toDouble()) else 0.0
+	val alongU = if (turned) panU * cos(radians) - panV * sin(radians) else panU
+	val alongV = if (turned) panU * sin(radians) + panV * cos(radians) else panV
+	return floatArrayOf(
+		Math.floorMod((alongU - layer.driftX * seconds).toLong(), size.toLong()).toFloat(),
+		Math.floorMod((alongV - layer.driftY * seconds).toLong(), size.toLong()).toFloat(),
+	)
+}
+
+/**
+ * Which way a [CanvasLayer] moves when the canvas is panned.
+ *
+ * Only matters for a layer that is also turned ([CanvasLayer.rotation]). The offset a pan produces
+ * is applied in the texture's own space, while what is drawn through it has been turned - so by
+ * default a layer's motion is turned with it.
+ */
+enum class ParallaxStyle {
+	/**
+	 * The layer moves along its own axes, so a turned layer slides at an angle to the pan.
+	 *
+	 * What a stack of one texture at several angles wants: each layer drifting its own way is half
+	 * of why the stack reads as depth rather than as one picture repeated.
+	 */
+	RELATIVE,
+
+	/**
+	 * Panning moves the layer with the camera whatever angle it is drawn at.
+	 *
+	 * The pan is turned to match the sampling before it is applied, so the two cancel: the texture
+	 * stays turned and follows the viewport squarely. For a backdrop whose pattern should be angled
+	 * but which should not appear to slide sideways when the canvas is dragged straight.
+	 *
+	 * [CanvasLayer.driftX]/[CanvasLayer.driftY] are unaffected either way - a drift is the layer's
+	 * own movement, and a turned layer drifts the way it is turned.
+	 */
+	ORTHOGONAL,
+}
+
+/**
  * One layer of a [PannableCanvas]'s backdrop: a tiling texture, how fast it moves, and what it is
  * tinted.
  *
@@ -166,6 +232,9 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  * @property driftX how fast this layer slides right on its own, in pixels per second, regardless of
  *   panning. Negative slides left.
  * @property driftY as [driftX], downward.
+ * @property parallaxStyle whether *panning* moves this layer along its own angle or the screen's -
+ *   see [ParallaxStyle]. Never affects [driftX]/[driftY], which are the layer's own movement and
+ *   always follow the angle it is drawn at.
  */
 data class CanvasLayer(
 	val texture: ResourceLocation,
@@ -176,6 +245,7 @@ data class CanvasLayer(
 	val driftY: Float = 0f,
 	val rotation: Float = 0f,
 	val blend: BlitBlend = BlitBlend.ALPHA,
+	val parallaxStyle: ParallaxStyle = ParallaxStyle.RELATIVE,
 ) {
 	companion object {
 		/**
@@ -189,6 +259,11 @@ data class CanvasLayer(
 		 * because this is a pannable canvas and that is a block face: the drift is expressed per
 		 * second rather than against the shader's own clock, and the layers are given a parallax
 		 * spread so panning across them reads as depth. Pass `parallax = 0f` for neither.
+		 *
+		 * Every starfield pans [ParallaxStyle.ORTHOGONAL]ly: the angles are there to stop one
+		 * texture reading as itself repeated, and dragging the canvas should not send the stack
+		 * sliding fifteen different ways. Each layer still rises along its own angle, which is the
+		 * drift, and is what the effect is made of.
 		 *
 		 * Sixteen blits. Cheap for a screen, and not something to put behind a world.
 		 *
@@ -219,6 +294,10 @@ data class CanvasLayer(
 						driftY = -(2f + layer / 1.5f) * 1.5f,
 						rotation = (layer * layer * 4321f + layer * 9f) * 2f,
 						blend = BlitBlend.ADDITIVE,
+						// The angles are here so one starfield does not read as itself repeated;
+						// they should not also send the stack fifteen ways when the canvas is
+						// dragged. The rise is the drift, and keeps each layer's own angle.
+						parallaxStyle = ParallaxStyle.ORTHOGONAL,
 					),
 				)
 			}
@@ -320,18 +399,9 @@ fun PannableCanvas(
 					for (layer in backgroundLayers)
 					{
 						val size = layer.tileSize.coerceAtLeast(1)
-						// In doubles, and wrapped only at the end: a drift is pixels per second
-						// against a clock that has been running since the game started, and folding
-						// that into a float would have the slowest layers stepping rather than
-						// sliding after an hour.
-						val u = Math.floorMod(
-							(-(state.panX * layer.parallax).toDouble() - layer.driftX * elapsed).toLong(),
-							size.toLong(),
-						).toFloat()
-						val v = Math.floorMod(
-							(-(state.panY * layer.parallax).toDouble() - layer.driftY * elapsed).toLong(),
-							size.toLong(),
-						).toFloat()
+						val offset = resolveLayerOffset(layer, state.panX, state.panY, elapsed)
+						val u = offset[0]
+						val v = offset[1]
 						val red = ((layer.tint ushr 16) and 0xFF) / 255f
 						val green = ((layer.tint ushr 8) and 0xFF) / 255f
 						val blue = (layer.tint and 0xFF) / 255f
