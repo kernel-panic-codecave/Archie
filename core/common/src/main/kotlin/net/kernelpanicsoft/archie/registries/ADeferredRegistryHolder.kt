@@ -70,17 +70,17 @@ abstract class ADeferredRegistryHolder<T> private constructor(
 	}
 
 	/** Registers an entry under [id] (namespaced under [mod]) and records it in [map]. */
-	protected fun <R : T> register(id: String, supplier: () -> R): RegistrySupplier<R>
+	protected fun <R : T> register(id: String, supplier: (ResourceLocation) -> R): RegistrySupplier<R>
 	{
-		val ret = registry.register(id, supplier)
+		val ret = registry.register(id) { supplier(mod % id) }
 		map[ret.id] = ret
 		return ret
 	}
 
 	/** Registers an entry under the fully-qualified [id] and records it in [map]. */
-	protected fun <R : T> register(id: ResourceLocation, supplier: () -> R): RegistrySupplier<R>
+	protected fun <R : T> register(id: ResourceLocation, supplier: (ResourceLocation) -> R): RegistrySupplier<R>
 	{
-		val ret = registry.register(id, supplier)
+		val ret = registry.register(id) { supplier(id) }
 		map[ret.id] = ret
 		return ret
 	}
