@@ -120,7 +120,7 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
          */
         private const val LABEL_LAYER_OFFSET = 450f
 
-        /** Vanilla's own label grey, `4210752` - see `AbstractContainerScreen.renderLabels`. */
+        /** Vanilla's own label grey, `4210752` - what [labelColor] falls back to. */
         private const val LABEL_COLOR = 0x404040
 
         /**
@@ -467,16 +467,33 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
     }
 
     /**
+     * What the two labels are written in.
+     *
+     * Follows whatever theme this screen's own content declared - see
+     * [net.kernelpanicsoft.archie.gui.layer.LayerStackManager.rootTheme] - falling back to
+     * vanilla's grey for a screen that declares none. A theme is what decides ink everywhere else,
+     * and these two labels are the only text on a screen that vanilla draws rather than the
+     * composition, so left on a constant they are the only text a dark theme cannot reach: grey on
+     * dark stone, which reads as no title at all.
+     *
+     * Override to restyle either label past that.
+     */
+    protected open val labelColor: Int
+        get() = layerManager.rootTheme?.lightTextColor?.let {
+            (it.red shl 16) or (it.green shl 8) or it.blue
+        } ?: LABEL_COLOR
+
+    /**
      * Draws the screen's own title. Vanilla's own [renderLabels] body, split in two so the two
      * labels can be drawn at different depths - override to restyle or suppress it.
      */
     protected open fun renderTitleLabel(guiGraphics: GuiGraphics) {
-        guiGraphics.drawString(font, title, titleLabelX, titleLabelY, LABEL_COLOR, false)
+        guiGraphics.drawString(font, title, titleLabelX, titleLabelY, labelColor, false)
     }
 
     /** The `"Inventory"` label. See [renderTitleLabel]; positioned by [PlayerSlots], not by this screen. */
     protected open fun renderInventoryLabel(guiGraphics: GuiGraphics) {
-        guiGraphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, LABEL_COLOR, false)
+        guiGraphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, labelColor, false)
     }
 
     /** [renderInventoryLabel] in the Z band of the layer at [layerDepth] - see [render]'s use of it. */
