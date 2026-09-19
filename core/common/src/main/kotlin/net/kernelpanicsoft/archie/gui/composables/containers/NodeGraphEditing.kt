@@ -86,6 +86,10 @@ const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
  * @property portShape what shape to draw a given nodule as - see [PortShape]. Asked per port, so
  *   one node can show a control port and a value port side by side.
  * @property portLabel what to write beside a given nodule, or `null` for one that needs no saying.
+ * @property portTooltip what to show while the pointer rests on a given nodule, or `null` for one
+ *   with nothing to add. Shown rather than written beside it because it is read on demand: a graph
+ *   whose every nodule carried its own running commentary would be unreadable at a glance, and a
+ *   label that grew and shrank with what it said would move the node it is attached to.
  *   Drawn inside the node's own edge, so a node with several ports says which is which without a
  *   player having to pull on one to find out. A node with one obvious port is better without.
  * @property portColor what colour to draw a given nodule in, packed ARGB. For a graph whose ports
@@ -118,6 +122,7 @@ class NodeGraphEditing<T>(
 	val portShape: (node: T, input: Boolean, slot: Int) -> PortShape = { _, _, _ -> PortShape.SQUARE },
 	val portColor: (node: T, input: Boolean, slot: Int) -> Int = { _, _, _ -> DEFAULT_PORT_COLOR },
 	val portLabel: (node: T, input: Boolean, slot: Int) -> Component? = { _, _, _ -> null },
+	val portTooltip: (node: T, input: Boolean, slot: Int) -> Component? = { _, _, _ -> null },
 	val producerAt: (consumer: T, inputIndex: Int) -> T? = { _, _ -> null },
 	val producerOutput: (consumer: T, inputIndex: Int) -> Int = { _, _ -> 0 },
 	val onDisconnect: (consumer: T, inputIndex: Int) -> Unit = { _, _ -> },

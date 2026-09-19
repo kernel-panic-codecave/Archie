@@ -1253,6 +1253,21 @@ fun <T> NodeTreeView(
 						}
 					}
 
+					// What the nodule under the pointer has to say, drawn last so it sits over the
+					// graph rather than under the next node along. Only while nothing is being
+					// dragged: a tooltip following a connection being pulled would cover the very
+					// nodules the gesture is aiming between.
+					if (gesture == GraphGesture.NONE) {
+						portAt(loosePointX, loosePointY)?.let { (index, input, slot) ->
+							editor.portTooltip(flat[index].node, input, slot)?.let { text ->
+								guiGraphics.renderTooltip(
+									Minecraft.getInstance().font, text,
+									x + loosePointX, y + loosePointY,
+								)
+							}
+						}
+					}
+
 					if (gesture != GraphGesture.CONNECT || gestureIndex !in flat.indices) return
 					val from = if (gestureCarried >= 0) portCenter(gestureCarried, false, gestureCarriedSlot)
 						else portCenter(gestureIndex, gestureFromInput, gestureSlot)
