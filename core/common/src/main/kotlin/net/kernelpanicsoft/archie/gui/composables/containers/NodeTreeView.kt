@@ -1259,9 +1259,10 @@ fun <T> NodeTreeView(
 					// nodules the gesture is aiming between.
 					if (gesture == GraphGesture.NONE) {
 						portAt(loosePointX, loosePointY)?.let { (index, input, slot) ->
-							editor.portTooltip(flat[index].node, input, slot)?.let { text ->
-								guiGraphics.renderTooltip(
-									Minecraft.getInstance().font, text,
+							val lines = editor.portTooltip(flat[index].node, input, slot)
+							if (lines.isNotEmpty()) {
+								guiGraphics.renderComponentTooltip(
+									Minecraft.getInstance().font, lines,
 									x + loosePointX, y + loosePointY,
 								)
 							}

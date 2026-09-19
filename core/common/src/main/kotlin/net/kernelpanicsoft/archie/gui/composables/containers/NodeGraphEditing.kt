@@ -86,8 +86,9 @@ const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
  * @property portShape what shape to draw a given nodule as - see [PortShape]. Asked per port, so
  *   one node can show a control port and a value port side by side.
  * @property portLabel what to write beside a given nodule, or `null` for one that needs no saying.
- * @property portTooltip what to show while the pointer rests on a given nodule, or `null` for one
- *   with nothing to add. Shown rather than written beside it because it is read on demand: a graph
+ * @property portTooltip the lines to show while the pointer rests on a given nodule, empty for one
+ *   with nothing to add. A list rather than one component carrying line feeds, because a tooltip
+ *   lays out the lines it is given and a `\n` inside one of them is drawn as a character. Shown rather than written beside it because it is read on demand: a graph
  *   whose every nodule carried its own running commentary would be unreadable at a glance, and a
  *   label that grew and shrank with what it said would move the node it is attached to.
  *   Drawn inside the node's own edge, so a node with several ports says which is which without a
@@ -122,7 +123,7 @@ class NodeGraphEditing<T>(
 	val portShape: (node: T, input: Boolean, slot: Int) -> PortShape = { _, _, _ -> PortShape.SQUARE },
 	val portColor: (node: T, input: Boolean, slot: Int) -> Int = { _, _, _ -> DEFAULT_PORT_COLOR },
 	val portLabel: (node: T, input: Boolean, slot: Int) -> Component? = { _, _, _ -> null },
-	val portTooltip: (node: T, input: Boolean, slot: Int) -> Component? = { _, _, _ -> null },
+	val portTooltip: (node: T, input: Boolean, slot: Int) -> List<Component> = { _, _, _ -> emptyList() },
 	val producerAt: (consumer: T, inputIndex: Int) -> T? = { _, _ -> null },
 	val producerOutput: (consumer: T, inputIndex: Int) -> Int = { _, _ -> 0 },
 	val onDisconnect: (consumer: T, inputIndex: Int) -> Unit = { _, _ -> },
