@@ -995,7 +995,12 @@ fun <T> NodeTreeView(
 		val onLeft = if (input) childrenOnLeft else !childrenOnLeft
 		val x = if (onLeft) p[0] else p[0] + p[2]
 		val count = (if (input) inputPorts(i) else outputPorts(i)).coerceAtLeast(1)
-		return intArrayOf(x, p[1] + p[3] * (slot + 1) / (count + 1))
+		// The top of a node can be spoken for - see [NodeGraphEditing.portInset]. Scaled here
+		// rather than by the caller, which reports it in the node's own pixels and knows nothing
+		// about how far the canvas is zoomed.
+		val inset = (((editing?.portInset?.invoke(flat[i].node) ?: 0) * zoom).roundToInt()).coerceIn(0, p[3])
+		val span = p[3] - inset
+		return intArrayOf(x, p[1] + inset + span * (slot + 1) / (count + 1))
 	}
 
 	/**
@@ -1496,11 +1501,14 @@ private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): 
 		.mapNotNull { editor.portLabel(node, input, it) }
 		.maxOfOrNull { font.width(it) } ?: 0
 
+	// Whatever the top of the node is reserving is not room the ports have, so a node carrying an
+	// inset has to be that much taller before its labels have anywhere to go.
+	val inset = ((editor.portInset(node)) * zoom).roundToInt().coerceAtLeast(0)
 	val longest = maxOf(widest(inputs, true), widest(outputs, false))
-	if (longest == 0) return 0 to 0
+	if (longest == 0) return 0 to inset
 	val radius = maxOf(1, (PORT_RADIUS * zoom).roundToInt())
 	return resolveNodeLabelRoom(longest, radius, zoom * PORT_LABEL_SCALE) to
-		resolveNodeLabelHeight(maxOf(inputs, outputs), font.lineHeight, zoom * PORT_LABEL_SCALE)
+		(resolveNodeLabelHeight(maxOf(inputs, outputs), font.lineHeight, zoom * PORT_LABEL_SCALE) + inset)
 }
 
 /**

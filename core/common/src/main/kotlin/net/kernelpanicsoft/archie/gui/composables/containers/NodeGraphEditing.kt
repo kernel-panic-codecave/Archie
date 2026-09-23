@@ -105,6 +105,11 @@ const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
  *   starting a new one, so the view has to be able to ask what it just grabbed.
  * @property onDisconnect an operand's connection was pulled off - dropped on empty canvas, or moved
  *   somewhere else, in which case this fires alongside [onConnect] for the new home.
+ * @property portInset how far down a node's own edge its nodules start, in the node's own unzoomed
+ *   pixels - the canvas scales it with everything else. For a node drawing a title bar across its
+ *   full width: nodules spread over the whole edge would sit on top of it, and a title that has to
+ *   dodge them is not a title bar. Nothing above the inset carries a nodule, so the room it takes
+ *   is added to the height a node is held to rather than taken out of what its ports had.
  * @property onConnect a connection was dragged from `producer` to `consumer` and [canConnect]
  *   allowed it. Which end was grabbed decides the direction: pulling from a node's input side makes
  *   whatever it lands on the producer, and from its output side makes it the consumer. Either slot
@@ -123,6 +128,7 @@ class NodeGraphEditing<T>(
 	val portShape: (node: T, input: Boolean, slot: Int) -> PortShape = { _, _, _ -> PortShape.SQUARE },
 	val portColor: (node: T, input: Boolean, slot: Int) -> Int = { _, _, _ -> DEFAULT_PORT_COLOR },
 	val portLabel: (node: T, input: Boolean, slot: Int) -> Component? = { _, _, _ -> null },
+	val portInset: (T) -> Int = { 0 },
 	val portTooltip: (node: T, input: Boolean, slot: Int) -> List<Component> = { _, _, _ -> emptyList() },
 	val producerAt: (consumer: T, inputIndex: Int) -> T? = { _, _ -> null },
 	val producerOutput: (consumer: T, inputIndex: Int) -> Int = { _, _ -> 0 },
