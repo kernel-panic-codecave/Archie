@@ -140,6 +140,37 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  *   when [panelVariant] is `null`. Defaults to this theme's own nine-slice border thickness.
  */
 /**
+ * How big one tile of [layer] is drawn at [zoom] - see [LayerScaling].
+ *
+ * At least one pixel, since a tile of none is a division by nothing and a backdrop that vanishes.
+ */
+fun resolveLayerTileSize(layer: CanvasLayer, zoom: Float): Int {
+	val base = layer.tileSize.coerceAtLeast(1)
+	val factor = when (layer.scaling) {
+		LayerScaling.NONE -> 1f
+		LayerScaling.LINEAR -> zoom
+		LayerScaling.FRACTAL -> foldedIntoOneDoubling(zoom)
+	}
+	return (base * factor).roundToInt().coerceAtLeast(1)
+}
+
+/**
+ * [zoom] halved or doubled until it lands within one doubling of itself - `1f` up to but not
+ * including `2f`.
+ *
+ * What makes [LayerScaling.FRACTAL] cost the same at every zoom: the tile drawn is always between
+ * its own size and twice it, however far the canvas has been zoomed, and a tile that is a 2x2 of
+ * itself is the same picture at either end.
+ */
+private fun foldedIntoOneDoubling(zoom: Float): Float {
+	if (zoom <= 0f || !zoom.isFinite()) return 1f
+	var factor = zoom
+	while (factor >= 2f) factor /= 2f
+	while (factor < 1f) factor *= 2f
+	return factor
+}
+
+/**
  * Where [layer] samples from: how far its texture is shifted, wrapped into one tile.
  *
  * In doubles, and wrapped only at the end - a drift is pixels per second against a clock that has
@@ -155,10 +186,13 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  * @param panX how far the canvas has been panned, in pixels.
  * @param panY as [panX], vertically.
  * @param seconds how long the drift has been running.
+ * @param zoom what the canvas is zoomed to, which decides how big a tile is - see
+ *   [resolveLayerTileSize]. An offset wraps within one tile, so it has to be the same tile the
+ *   layer is actually drawn at or the backdrop slides against itself.
  * @return the `u` and `v` offsets, each within one tile.
  */
-fun resolveLayerOffset(layer: CanvasLayer, panX: Int, panY: Int, seconds: Double): FloatArray {
-	val size = layer.tileSize.coerceAtLeast(1)
+fun resolveLayerOffset(layer: CanvasLayer, panX: Int, panY: Int, seconds: Double, zoom: Float = 1f): FloatArray {
+	val size = resolveLayerTileSize(layer, zoom)
 	val panU = -(panX * layer.parallax).toDouble()
 	val panV = -(panY * layer.parallax).toDouble()
 	// Only the pan is turned. A drift is the layer's own movement and belongs to the layer's own
@@ -204,6 +238,46 @@ enum class ParallaxStyle {
 }
 
 /**
+ * Whether a [CanvasLayer] grows and shrinks with the canvas's zoom, and how.
+ *
+ * A backdrop is not content, so following the zoom is a choice rather than the obvious answer: a
+ * starfield is meant to be far away and should barely move, while a grid drawn to measure the thing
+ * in front of it stops measuring anything the moment the two disagree.
+ */
+enum class LayerScaling {
+	/**
+	 * The layer is drawn at its own size whatever the zoom.
+	 *
+	 * Right for anything standing in for distance - a backdrop that ignores the zoom reads as
+	 * something too far off for the zoom to reach.
+	 */
+	NONE,
+
+	/**
+	 * One tile grows exactly as the content does.
+	 *
+	 * What a grid wants over any zoom a player is likely to sit at: a square behind a node stays
+	 * the same square behind that node. Taken far enough it runs out either way - tiles become
+	 * single pixels zoomed out, or fill the viewport zoomed in - which is what [FRACTAL] is for.
+	 */
+	LINEAR,
+
+	/**
+	 * As [LINEAR], but folded back into one doubling, so it never runs out.
+	 *
+	 * Only sound where a tile is a 2x2 of itself - a plain grid is - because what is really drawn
+	 * is the tile at some power of two of its size, chosen so what is on screen is always between
+	 * one tile and two. A pattern that is its own quadrant cannot show where that choice changed,
+	 * so the layer scales with the content forever at a constant cost.
+	 *
+	 * A tile that is only roughly its own quadrant - a grid whose lines are weighted by depth, say
+	 * - will show its weights shift by one step as each doubling is crossed. Still continuous,
+	 * still cheap, but no longer invisible.
+	 */
+	FRACTAL,
+}
+
+/**
  * One layer of a [PannableCanvas]'s backdrop: a tiling texture, how fast it moves, and what it is
  * tinted.
  *
@@ -246,6 +320,7 @@ data class CanvasLayer(
 	val rotation: Float = 0f,
 	val blend: BlitBlend = BlitBlend.ALPHA,
 	val parallaxStyle: ParallaxStyle = ParallaxStyle.RELATIVE,
+	val scaling: LayerScaling = LayerScaling.NONE,
 ) {
 	companion object {
 		/**
@@ -398,8 +473,8 @@ fun PannableCanvas(
 					val elapsed = Util.getMillis() / 1000.0
 					for (layer in backgroundLayers)
 					{
-						val size = layer.tileSize.coerceAtLeast(1)
-						val offset = resolveLayerOffset(layer, state.panX, state.panY, elapsed)
+						val size = resolveLayerTileSize(layer, state.zoom)
+						val offset = resolveLayerOffset(layer, state.panX, state.panY, elapsed, state.zoom)
 						val u = offset[0]
 						val v = offset[1]
 						val red = ((layer.tint ushr 16) and 0xFF) / 255f
