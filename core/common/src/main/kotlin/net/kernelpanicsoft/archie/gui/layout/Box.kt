@@ -25,15 +25,20 @@ import net.kernelpanicsoft.archie.gui.modifiers.position.PaddingValues
  *
  * @param modifier         Modifiers applied to the outer Box node.
  * @param contentAlignment How children are positioned within the box. Default [Alignment.TopStart].
+ * @param propagateMinConstraints Whether a minimum size handed to this box is handed on to its
+ *   children, so they grow with it rather than sitting at their own natural size inside it.
  * @param content          The child composables to stack.
  */
 @Composable
 fun Box(
 	modifier: Modifier = Modifier,
 	contentAlignment: Alignment = Alignment.TopStart,
+	propagateMinConstraints: Boolean = false,
 	content: @Composable () -> Unit
 ) {
-	val measurePolicy = remember(contentAlignment) { BoxMeasurePolicy(contentAlignment) }
+	val measurePolicy = remember(contentAlignment, propagateMinConstraints) {
+		BoxMeasurePolicy(contentAlignment, propagateMinConstraints)
+	}
 	Layout(
 		name = "Box",
 		measurePolicy,
@@ -44,7 +49,8 @@ fun Box(
 
 data class BoxMeasurePolicy(
     private val alignment: Alignment,
-) : RowColumnMeasurePolicy() {
+    private val propagateMin: Boolean = false,
+) : RowColumnMeasurePolicy(propagateMinConstraints = propagateMin) {
     
     override fun placeChildren(scope: MeasureScope, measurables: List<Measurable>, placeables: List<Placeable>, width: Int, height: Int): MeasureResult {
         return MeasureResult(width, height) {

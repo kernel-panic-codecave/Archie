@@ -18,6 +18,9 @@ import net.kernelpanicsoft.archie.gui.theme.ThemeVariants
  * @param texture The themed texture/style key drawn as the panel's background. See [Surface].
  * @param variant The theme variant of [texture] to use. See [ThemeVariants].
  * @param contentPadding Padding (in pixels) inserted between the panel edge and [content].
+ * @param propagateMinConstraints Whether a minimum size handed to this panel is handed on through
+ *   its own padding to [content], so what it frames grows with it rather than sitting at its
+ *   natural size inside it.
  * @param drawOverContent Forwarded straight to [Surface]'s own parameter of the same name - see
  *   its KDoc for when a `"*_transparent"` [variant] wants this `true`.
  */
@@ -31,6 +34,7 @@ fun Panel(
 	stateName: String = TextureStates.DEFAULT,
 	contentPadding: Int = 8,
 	drawOverContent: Boolean = false,
+	propagateMinConstraints: Boolean = false,
 	content: @Composable () -> Unit,
 ) {
     val resolvedModifier = if (contentWidth != null) modifier.width(contentWidth + contentPadding*2) else modifier
@@ -41,8 +45,13 @@ fun Panel(
 	    stateName = stateName,
         contentAlignment = contentAlignment,
         drawOverContent = drawOverContent,
+        propagateMinConstraints = propagateMinConstraints,
     ) {
-        Box(modifier = Modifier.padding(contentPadding), contentAlignment = contentAlignment) {
+        Box(
+            modifier = Modifier.padding(contentPadding),
+            contentAlignment = contentAlignment,
+            propagateMinConstraints = propagateMinConstraints,
+        ) {
             content()
         }
     }

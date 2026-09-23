@@ -35,6 +35,8 @@ import net.minecraft.client.gui.GuiGraphics
  *   case), but a caller with its own non-interactive state axis (e.g. [NodeFrame]'s own
  *   obtained/unobtained) can select a different sprite per state the same way a themed widget
  *   like a button already does for its own interactive states.
+ * @param propagateMinConstraints Whether a minimum size handed to this surface is handed on to
+ *   [content], so what it frames grows with it rather than sitting at its natural size inside it.
  * @param drawOverContent  When `true`, [texture] draws after [content] instead of before, acting
  *   as an overlaid frame rather than a background - meant for a transparent-centered variant.
  */
@@ -46,9 +48,12 @@ fun Surface(
 	variant: String = ThemeVariants.DEFAULT,
 	stateName: String = TextureStates.DEFAULT,
 	drawOverContent: Boolean = false,
+	propagateMinConstraints: Boolean = false,
 	content: @Composable () -> Unit
 ) {
-	val measurePolicy = remember(contentAlignment) { BoxMeasurePolicy(contentAlignment) }
+	val measurePolicy = remember(contentAlignment, propagateMinConstraints) {
+		BoxMeasurePolicy(contentAlignment, propagateMinConstraints)
+	}
 	val theme = LocalTheme.current
 	val composableTheme = theme.getComposableTheme(texture)
 	val state = composableTheme.getState(stateName, variant)

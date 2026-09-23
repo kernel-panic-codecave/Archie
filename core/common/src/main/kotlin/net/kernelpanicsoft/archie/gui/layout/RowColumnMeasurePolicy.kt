@@ -19,10 +19,16 @@ abstract class RowColumnMeasurePolicy(
     val sumWidth: Boolean = false,
     val sumHeight: Boolean = false,
     val arrangementSpacing: Int = 0,
+    val propagateMinConstraints: Boolean = false,
 ) : MeasurePolicy {
 
     override fun measure(scope: MeasureScope, measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        var remaining = constraints.copy(minWidth = 0, minHeight = 0)
+        // A minimum is normally this layout's own to satisfy, not its children's: a column told to
+        // be a hundred wide is a hundred wide, while the things in it stay as wide as their own
+        // content. [propagateMinConstraints] hands it down instead, for the container whose whole
+        // job is to be a backdrop - a frame that has been made wider than its content wants its
+        // content to grow with it rather than float in the middle of it.
+        var remaining = if (propagateMinConstraints) constraints else constraints.copy(minWidth = 0, minHeight = 0)
         val placeables = ArrayList<Placeable>(measurables.size)
         var widthValue = 0
         var heightValue = 0
