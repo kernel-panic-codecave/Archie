@@ -140,6 +140,20 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  *   when [panelVariant] is `null`. Defaults to this theme's own nine-slice border thickness.
  */
 /**
+ * Asks [texture] to be sampled smoothly, or squarely, according to [smooth].
+ *
+ * Minecraft leaves a GUI texture on nearest sampling, which is right for art drawn at the size it
+ * was made and wrong for anything else: shrinking a grid that way keeps whichever pixels the ratio
+ * lands on and drops the rest, so lines come and go as the scale moves rather than thinning evenly.
+ *
+ * Set per draw rather than once at load, because the same texture may be wanted either way, and a
+ * texture parameter is cheap beside the blits that follow it.
+ */
+private fun smoothWhenResampled(texture: ResourceLocation, smooth: Boolean) {
+	Minecraft.getInstance().textureManager.getTexture(texture).setFilter(smooth, false)
+}
+
+/**
  * How big one tile of [layer] is drawn at [zoom] - see [LayerScaling].
  *
  * At least one pixel, since a tile of none is a division by nothing and a backdrop that vanishes.
@@ -151,7 +165,7 @@ fun resolveLayerTileSize(layer: CanvasLayer, zoom: Float): Int {
 		LayerScaling.LINEAR -> zoom
 		LayerScaling.FRACTAL -> foldedIntoOneDoubling(zoom)
 	}
-	return (base * factor).roundToInt().coerceAtLeast(1)
+	return (base * factor * layer.scale).roundToInt().coerceAtLeast(1)
 }
 
 /**
@@ -306,6 +320,10 @@ enum class LayerScaling {
  * @property driftX how fast this layer slides right on its own, in pixels per second, regardless of
  *   panning. Negative slides left.
  * @property driftY as [driftX], downward.
+ * @property scale how big a tile is drawn relative to [tileSize], before any zoom scaling. Kept
+ *   apart from [tileSize] because that is what the texture *is* - halving it to draw the layer
+ *   smaller tells this canvas the art is 16 pixels when it is 32, and the one thing that could
+ *   smooth the resampling is knowing it is happening at all.
  * @property parallaxStyle whether *panning* moves this layer along its own angle or the screen's -
  *   see [ParallaxStyle]. Never affects [driftX]/[driftY], which are the layer's own movement and
  *   always follow the angle it is drawn at.
@@ -321,6 +339,7 @@ data class CanvasLayer(
 	val blend: BlitBlend = BlitBlend.ALPHA,
 	val parallaxStyle: ParallaxStyle = ParallaxStyle.RELATIVE,
 	val scaling: LayerScaling = LayerScaling.NONE,
+	val scale: Float = 1f,
 ) {
 	companion object {
 		/**
@@ -474,6 +493,13 @@ fun PannableCanvas(
 					for (layer in backgroundLayers)
 					{
 						val size = resolveLayerTileSize(layer, state.zoom)
+						// A tile drawn at anything but its own size is being resampled, and with
+						// nearest sampling a grid's own lines are what goes missing: a one-pixel
+						// line survives or vanishes depending on where the ratio happens to put
+						// it, which is why it shimmers at some scales and not others. Asking for
+						// it smoothly costs a texture parameter and keeps every line present at
+						// every size.
+						smoothWhenResampled(layer.texture, size != layer.tileSize.coerceAtLeast(1))
 						val offset = resolveLayerOffset(layer, state.panX, state.panY, elapsed, state.zoom)
 						val u = offset[0]
 						val v = offset[1]
