@@ -979,6 +979,10 @@ fun <T> NodeTreeView(
 	/** How many output nodules node [i] shows - see [NodeGraphEditing.outputCount]. */
 	fun outputPorts(i: Int): Int = editing?.outputCount?.invoke(flat[i].node)?.coerceAtLeast(0) ?: 0
 
+	/** What is written beside node [i]'s nodule [slot], or `null` where nothing is. */
+	fun portLabel(i: Int, input: Boolean, slot: Int): Component? =
+		editing?.portLabel?.invoke(flat[i].node, input, slot)
+
 	/**
 	 * Where one of node [i]'s nodules sits, in content space.
 	 *
@@ -999,8 +1003,20 @@ fun <T> NodeTreeView(
 		// rather than by the caller, which reports it in the node's own pixels and knows nothing
 		// about how far the canvas is zoomed.
 		val inset = (((editing?.portInset?.invoke(flat[i].node) ?: 0) * zoom).roundToInt()).coerceIn(0, p[3])
+
+		// What the inset reserves is room for *names*, so only a nodule that has one is kept out of
+		// it. An unnamed nodule has nothing to collide with and is spread across the reserved strip
+		// instead, which is how a node with named values below can still carry its unnamed way in
+		// and way out up on its own title.
+		val overhead = if (inset <= 0) emptyList() else (0 until count).filter { portLabel(i, input, it) == null }
+		val below = (0 until count).filter { it !in overhead }
+		if (slot in overhead) {
+			val at = overhead.indexOf(slot)
+			return intArrayOf(x, p[1] + inset * (at + 1) / (overhead.size + 1))
+		}
+		val at = below.indexOf(slot).coerceAtLeast(0)
 		val span = p[3] - inset
-		return intArrayOf(x, p[1] + inset + span * (slot + 1) / (count + 1))
+		return intArrayOf(x, p[1] + inset + span * (at + 1) / (below.size + 1))
 	}
 
 	/**
@@ -1497,18 +1513,22 @@ private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): 
 	val inputs = editor.inputCount(node).coerceAtLeast(0)
 	val outputs = editor.outputCount(node).coerceAtLeast(0)
 
-	fun widest(count: Int, input: Boolean): Int = (0 until count)
+	fun named(count: Int, input: Boolean): List<Component> = (0 until count)
 		.mapNotNull { editor.portLabel(node, input, it) }
-		.maxOfOrNull { font.width(it) } ?: 0
+
+	fun widest(count: Int, input: Boolean): Int = named(count, input).maxOfOrNull { font.width(it) } ?: 0
 
 	// Whatever the top of the node is reserving is not room the ports have, so a node carrying an
-	// inset has to be that much taller before its labels have anywhere to go.
+	// inset has to be that much taller before its labels have anywhere to go. Counted over the
+	// nodules that carry a name rather than all of them, because the unnamed ones are up in the
+	// reserved strip and want no room of their own down here - see [Canvas.portCenter].
 	val inset = ((editor.portInset(node)) * zoom).roundToInt().coerceAtLeast(0)
 	val longest = maxOf(widest(inputs, true), widest(outputs, false))
 	if (longest == 0) return 0 to inset
+	val labelled = maxOf(named(inputs, true).size, named(outputs, false).size)
 	val radius = maxOf(1, (PORT_RADIUS * zoom).roundToInt())
 	return resolveNodeLabelRoom(longest, radius, zoom * PORT_LABEL_SCALE) to
-		(resolveNodeLabelHeight(maxOf(inputs, outputs), font.lineHeight, zoom * PORT_LABEL_SCALE) + inset)
+		(resolveNodeLabelHeight(labelled, font.lineHeight, zoom * PORT_LABEL_SCALE) + inset)
 }
 
 /**
