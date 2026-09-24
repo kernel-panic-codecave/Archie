@@ -386,25 +386,26 @@ fun GuiGraphics.drawRectOutline(
     fill(type, x + width - thickness, y + thickness, x + width, y + height - thickness, color)
 }
 
+inline operator fun <T> PoseStack.invoke(block: PoseStack.() -> T): T
+{
+    pushPose()
+    try
+    {
+        return block()
+    }
+    finally
+    {
+        popPose()
+    }
+}
+
 /**
  * Runs [block] with this [GuiGraphics]'s [PoseStack][com.mojang.blaze3d.vertex.PoseStack] pushed,
  * popping it again afterwards (including when [block] throws). Saves the manual
  * `pose().pushPose()` / `pose().popPose()` pairing renderers otherwise need around
  * translate/scale/rotate calls.
  */
-fun <T> GuiGraphics.pose(block: PoseStack.() -> T): T
-{
-    val pose = pose()
-    pose.pushPose()
-    try
-    {
-        return pose.block()
-    }
-    finally
-    {
-        pose.popPose()
-    }
-}
+inline fun <T> GuiGraphics.pose(block: PoseStack.() -> T): T = pose().invoke(block)
 
 /**
  * Runs [block] with scissoring enabled to the `[minX, minY, maxX, maxY)` rectangle, disabling

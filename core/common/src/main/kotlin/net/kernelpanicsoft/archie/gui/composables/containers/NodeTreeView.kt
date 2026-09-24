@@ -701,8 +701,21 @@ private fun drawSplinePolyline(guiGraphics: GuiGraphics, points: List<IntArray>,
  * even when the columns it crosses were empty at that height and it could simply have gone straight
  * - which is most of them, since a skipped column is usually skipped precisely because nothing in it
  * is on that path.
+ *
+ * Every measurement here is in the same space as the coordinates it is given, which is what makes a
+ * route the same shape at any zoom. [DETOUR_MARGIN] is the unscaled version of [detourMargin] and
+ * belongs to nothing that draws.
  */
-private fun pointsFor(childEdgeX: Int, childCenterY: Int, parentEdgeX: Int, parentCenterY: Int, halfGap: Int, detour: Boolean, detourClearanceY: Int): List<IntArray> {
+private fun pointsFor(
+	childEdgeX: Int,
+	childCenterY: Int,
+	parentEdgeX: Int,
+	parentCenterY: Int,
+	halfGap: Int,
+	detour: Boolean,
+	detourClearanceY: Int,
+	detourMargin: Int,
+): List<IntArray> {
 	val towardParent = if (parentEdgeX >= childEdgeX) 1 else -1
 
 	if (!detour) {
@@ -717,7 +730,7 @@ private fun pointsFor(childEdgeX: Int, childCenterY: Int, parentEdgeX: Int, pare
 
 	val detourDownX = childEdgeX + towardParent * halfGap
 	val detourUpX = parentEdgeX - towardParent * halfGap
-	val detourY = detourClearanceY + DETOUR_MARGIN
+	val detourY = detourClearanceY + detourMargin
 	return listOf(
 		intArrayOf(childEdgeX, childCenterY),
 		intArrayOf(detourDownX, childCenterY),
@@ -1119,7 +1132,16 @@ fun <T> NodeTreeView(
 
 					val flowPhase = ((System.currentTimeMillis() % FLOW_PERIOD_MS).toFloat() / FLOW_PERIOD_MS)
 					val wavePhase = ((System.currentTimeMillis() % WAVE_PERIOD_MS).toFloat() / WAVE_PERIOD_MS)
-					val halfGap = ((columnGap * zoom).roundToInt()) / 2
+					// Every measurement a route is made of, scaled the once. Whether a connector
+					// detours, and how far under the graph it goes to do it, is then a fact about
+					// the graph rather than about how closely it is being looked at - the same
+					// wiring drawn at any zoom takes the same path, only bigger or smaller.
+					//
+					// Rounded once at the end, too: halving a rounded half-gap threw away up to a
+					// pixel on top of the rounding that produced it, so the bend between two
+					// columns sat slightly differently at one zoom than another.
+					val halfGap = maxOf(1, (columnGap * zoom / 2f).roundToInt())
+					val detourMargin = maxOf(1, (DETOUR_MARGIN * zoom).roundToInt())
 					val cornerRadius = SPLINE_CORNER_RADIUS * zoom
 					fun detourClearanceY(minDepth: Int, maxDepth: Int, floor: Int): Int {
 						var clearance = floor
@@ -1143,8 +1165,8 @@ fun <T> NodeTreeView(
 						for (j in flat.indices) {
 							val depth = flat[j].depth
 							if (depth <= minDepth || depth >= maxDepth) continue
-							val top = y + positioned[j][1] - DETOUR_MARGIN
-							val bottom = y + positioned[j][1] + positioned[j][3] + DETOUR_MARGIN
+							val top = y + positioned[j][1] - detourMargin
+							val bottom = y + positioned[j][1] + positioned[j][3] + detourMargin
 							if (bottom >= bandTop && top <= bandBottom) return true
 						}
 						return false
@@ -1195,7 +1217,10 @@ fun <T> NodeTreeView(
 								val clearanceFloor = maxOf(childCenterY, parentCenterY)
 								val detour = crossingBlocked(minDepth, maxDepth, minOf(childCenterY, parentCenterY), clearanceFloor)
 								val clearanceY = if (detour) detourClearanceY(minDepth, maxDepth, clearanceFloor) else clearanceFloor
-								val points = pointsFor(childEdgeX, childCenterY, parentEdgeX, parentCenterY, halfGap, detour, clearanceY)
+								val points = pointsFor(
+									childEdgeX, childCenterY, parentEdgeX, parentCenterY,
+									halfGap, detour, clearanceY, detourMargin,
+								)
 								val orientedPoints = if (direction == ConnectorDirection.PARENT_TO_CHILD) points.reversed() else points
 								val childVisible = visible(flatNode.node)
 								val parentVisible = visible(flat[parentIndex].node)
