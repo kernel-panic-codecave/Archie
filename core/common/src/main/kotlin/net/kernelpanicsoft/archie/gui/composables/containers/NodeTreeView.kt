@@ -406,9 +406,11 @@ private operator fun FloatArray.component2() = this[1]
 /**
  * Fills a [thickness]-px-wide quad between ([x1],[y1]) and ([x2],[y2]) at whatever angle they
  * describe - [ConnectorShape.SPLINE]'s thick stroke. Pose-rotates so local +X points along the
- * segment, then fills a horizontal strip via [GuiGraphics.fill]. Canonicalizes which endpoint
- * drives the rotation (always the one pointing into the right half-plane, or straight down if
- * vertical) so the same physical segment covers the same pixels regardless of argument order.
+ * segment, scales a unit square to the segment's own length and thickness, and fills that - so the
+ * quad is exactly as long as the segment rather than as long as the nearest whole pixel, and
+ * consecutive segments meet where they actually meet. Canonicalizes which endpoint drives the
+ * rotation (always the one pointing into the right half-plane, or straight down if vertical) so the
+ * same physical segment covers the same pixels regardless of argument order.
  */
 private fun fillLine(guiGraphics: GuiGraphics, x1: Float, y1: Float, x2: Float, y2: Float, thickness: Float, color: Int) {
 	var originX = x1
@@ -425,15 +427,20 @@ private fun fillLine(guiGraphics: GuiGraphics, x1: Float, y1: Float, x2: Float, 
 		dy = -dy
 	}
 
-	val t = maxOf(1, thickness.roundToInt())
-	val half = t / 2
-	val len = maxOf(1, length.roundToInt())
 	val angle = atan2(dy, dx)
 	guiGraphics {
 		pose {
 			translate(originX.toDouble(), originY.toDouble(), 0.0)
 			mulPose(Quaternionf(AxisAngle4f(angle, 0f, 0f, 1f)))
-			fill(0, -half, len, t - half, color)
+			// Scaled rather than measured out in whole pixels. Rounding the length made each
+			// segment end somewhere other than where the next one starts, and a spline is drawn as
+			// several samples per corner - so every corner was a row of quads that did not quite
+			// meet, which is the fraying. Rounding the thickness was worse for being silent: a
+			// one-pixel stroke halves to nothing and was drawn entirely to one side of the line it
+			// was meant to be, so a curve crawled sideways as its angle changed.
+			scale(length, thickness, 1f)
+			translate(0.0, -0.5, 0.0)
+			fill(0, 0, 1, 1, color)
 		}
 	}
 }
@@ -579,15 +586,21 @@ private fun clipToLength(dense: List<FloatArray>, lengths: FloatArray, maxLength
 
 /**
  * Fills a [thickness]-px square centered on ([x],[y]) - [drawSplinePolyline]'s own joint filler,
- * covering the small gap two adjacent [fillLine] quads meeting at an angle otherwise leave at
- * their shared vertex.
+ * covering the wedge two adjacent [fillLine] quads meeting at an angle leave on the outside of the
+ * turn. Centred exactly, like the quads it sits between.
  */
 private fun fillJointDot(guiGraphics: GuiGraphics, x: Float, y: Float, thickness: Float, color: Int) {
-	val t = maxOf(1, thickness.roundToInt())
-	val half = t / 2
-	val cx = x.roundToInt()
-	val cy = y.roundToInt()
-	guiGraphics.fill(cx - half, cy - half, cx + (t - half), cy + (t - half), color)
+	guiGraphics {
+		pose {
+			// Centred where the joint actually is. Snapping it to a whole pixel put it up to half a
+			// pixel off the stroke it is patching, which is visible precisely because the thing it
+			// patches is a gap that small.
+			translate(x.toDouble(), y.toDouble(), 0.0)
+			scale(thickness, thickness, 1f)
+			translate(-0.5, -0.5, 0.0)
+			fill(0, 0, 1, 1, color)
+		}
+	}
 }
 
 /**
