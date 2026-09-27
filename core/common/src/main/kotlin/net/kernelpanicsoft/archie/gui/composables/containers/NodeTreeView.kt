@@ -412,6 +412,48 @@ private operator fun FloatArray.component2() = this[1]
  * rotation (always the one pointing into the right half-plane, or straight down if vertical) so the
  * same physical segment covers the same pixels regardless of argument order.
  */
+/**
+ * One settled connector as routed for a frame, from [child] into [parent]'s input [parentSlot] out of
+ * [child]'s output [childSlot] (`-1` for either when no port names it), with the screen-space
+ * [points] and look it is drawn with.
+ */
+private class DrawnConnector(
+	val child: Int,
+	val parent: Int,
+	val parentSlot: Int,
+	val childSlot: Int,
+	val points: List<IntArray>,
+	val thickness: Int,
+	val color: Int,
+	val style: ConnectorStyle,
+	val animation: ConnectorAnimation,
+	val animPhase: Float,
+	val spline: Boolean,
+) {
+	/** The shortest distance from screen point ([px], [py]) to this connector's route. */
+	fun distanceTo(px: Float, py: Float): Float {
+		var best = Float.MAX_VALUE
+		for (k in 0 until points.size - 1) {
+			val ax = points[k][0].toFloat()
+			val ay = points[k][1].toFloat()
+			val dx = points[k + 1][0] - ax
+			val dy = points[k + 1][1] - ay
+			val lengthSquared = dx * dx + dy * dy
+			val t = if (lengthSquared == 0f) 0f else (((px - ax) * dx + (py - ay) * dy) / lengthSquared).coerceIn(0f, 1f)
+			val ex = ax + t * dx - px
+			val ey = ay + t * dy - py
+			best = minOf(best, sqrt(ex * ex + ey * ey))
+		}
+		return best
+	}
+}
+
+/** [color] with its alpha cut to [DIMMED_ALPHA_FRACTION], for connectors behind a highlighted one. */
+private fun dimmed(color: Int): Int {
+	val alpha = ((color ushr 24) * DIMMED_ALPHA_FRACTION).toInt()
+	return (alpha shl 24) or (color and 0x00FFFFFF)
+}
+
 private fun fillLine(guiGraphics: GuiGraphics, x1: Float, y1: Float, x2: Float, y2: Float, thickness: Float, color: Int) {
 	var originX = x1
 	var originY = y1
@@ -1093,6 +1135,49 @@ fun <T> NodeTreeView(
 		return null
 	}
 
+	/**
+	 * The content-space point under a pointer at screen ([mouseX], [mouseY]) on a canvas drawn at
+	 * ([x], [y]), or `null` while a gesture is in progress or the pointer is outside the viewport -
+	 * a port scrolled out of view is not being hovered.
+	 */
+	fun hoverPoint(x: Int, y: Int, mouseX: Int, mouseY: Int): Pair<Int, Int>? {
+		if (gesture != GraphGesture.NONE) return null
+		if (mouseX < state.originX || mouseX >= state.originX + state.viewportWidth) return null
+		if (mouseY < state.originY || mouseY >= state.originY + state.viewportHeight) return null
+		return (mouseX - x) to (mouseY - y)
+	}
+
+	/**
+	 * Which of [drawn] a pointer at content-space [hover] picks out, as indices into [drawn]: every
+	 * connector ending at the hovered port, or else the one connector nearest the pointer when it is
+	 * over bare canvas and close enough to touch it. ([x], [y]) is where the canvas is drawn, the
+	 * origin [drawn]'s screen-space routes are relative to.
+	 */
+	fun highlightedConnectors(drawn: List<DrawnConnector>, hover: Pair<Int, Int>?, x: Int, y: Int): Set<Int> {
+		val (cx, cy) = hover ?: return emptySet()
+		portAt(cx, cy)?.let { (index, input, slot) ->
+			return drawn.indices.filterTo(hashSetOf()) { c ->
+				val connector = drawn[c]
+				if (input) connector.parent == index && connector.parentSlot == slot
+				else connector.child == index && (connector.childSlot == slot || connector.childSlot < 0)
+			}
+		}
+		if (nodeAt(cx, cy) >= 0) return emptySet()
+		val screenX = cx + x
+		val screenY = cy + y
+		var best = -1
+		var bestDistance = Float.MAX_VALUE
+		for ((c, connector) in drawn.withIndex()) {
+			val reach = connector.thickness / 2f + maxOf(2f, HOVER_REACH * zoom)
+			val distance = connector.distanceTo(screenX.toFloat(), screenY.toFloat())
+			if (distance <= reach && distance < bestDistance) {
+				best = c
+				bestDistance = distance
+			}
+		}
+		return if (best < 0) emptySet() else setOf(best)
+	}
+
 	PannableCanvas(
 		modifier = modifier,
 		state = state,
@@ -1180,6 +1265,7 @@ fun <T> NodeTreeView(
 						}
 						return false
 					}
+					val drawn = ArrayList<DrawnConnector>()
 					for (i in flat.indices) {
 						val flatNode = flat[i]
 						if (flatNode.parents.isEmpty() && flatNode.hiddenParentCount == 0) continue
@@ -1255,11 +1341,10 @@ fun <T> NodeTreeView(
 									val animation = connectorAnimationAt?.invoke(flatNode.node, parentNode, parentSlot) ?: chosenAnimation
 									val connectorColour = connectorColorAt?.invoke(flatNode.node, parentNode, parentSlot) ?: color
 									val animPhase = if (animation == ConnectorAnimation.FLOWING) flowPhase else 0f
-									if (shape == ConnectorShape.SPLINE) {
-										drawSplinePolyline(guiGraphics, orientedPoints, thickness, connectorColour, chosenStyle, animation, animPhase, cornerRadius)
-									} else {
-										drawPolyline(guiGraphics, orientedPoints, thickness, connectorColour, chosenStyle, animation, animPhase)
-									}
+									drawn += DrawnConnector(
+										i, parentIndex, parentSlot, childSlot, orientedPoints, thickness,
+										connectorColour, chosenStyle, animation, animPhase, shape == ConnectorShape.SPLINE,
+									)
 								}
 							}
 						}
@@ -1277,6 +1362,29 @@ fun <T> NodeTreeView(
 								)
 							}
 						}
+					}
+
+					val highlighted = highlightedConnectors(drawn, hoverPoint(x, y, mouseX, mouseY), x, y)
+					fun draw(connector: DrawnConnector, thickness: Int, color: Int, style: ConnectorStyle, animation: ConnectorAnimation) {
+						if (connector.spline) {
+							drawSplinePolyline(guiGraphics, connector.points, thickness, color, style, animation, connector.animPhase, cornerRadius)
+						} else {
+							drawPolyline(guiGraphics, connector.points, thickness, color, style, animation, connector.animPhase)
+						}
+					}
+					for ((index, connector) in drawn.withIndex()) {
+						if (index in highlighted) continue
+						val color = if (highlighted.isEmpty()) connector.color else dimmed(connector.color)
+						draw(connector, connector.thickness, color, connector.style, connector.animation)
+					}
+					val halo = maxOf(1, zoom.roundToInt())
+					for (index in highlighted) {
+						val connector = drawn[index]
+						draw(connector, connector.thickness + 2 * halo, HIGHLIGHT_HALO_COLOR, ConnectorStyle.SOLID, ConnectorAnimation.NONE)
+					}
+					for (index in highlighted) {
+						val connector = drawn[index]
+						draw(connector, connector.thickness, connector.color, connector.style, connector.animation)
 					}
 				}
 
@@ -1328,14 +1436,11 @@ fun <T> NodeTreeView(
 					// graph rather than under the next node along. Only while nothing is being
 					// dragged: a tooltip following a connection being pulled would cover the very
 					// nodules the gesture is aiming between.
-					if (gesture == GraphGesture.NONE) {
-						portAt(loosePointX, loosePointY)?.let { (index, input, slot) ->
+					hoverPoint(x, y, mouseX, mouseY)?.let { (cx, cy) ->
+						portAt(cx, cy)?.let { (index, input, slot) ->
 							val lines = editor.portTooltip(flat[index].node, input, slot)
 							if (lines.isNotEmpty()) {
-								guiGraphics.renderComponentTooltip(
-									Minecraft.getInstance().font, lines,
-									x + loosePointX, y + loosePointY,
-								)
+								guiGraphics.renderComponentTooltip(Minecraft.getInstance().font, lines, mouseX, mouseY)
 							}
 						}
 					}
@@ -1687,3 +1792,12 @@ private const val PENDING_LINE_COLOR = 0xFFE8EEF5.toInt()
 
 /** [PENDING_LINE_COLOR] for a pairing [NodeGraphEditing.canConnect] would refuse. */
 private const val REFUSED_LINE_COLOR = 0xFFD64545.toInt()
+
+/** The outline drawn around a hovered connector's route. */
+private const val HIGHLIGHT_HALO_COLOR = 0xFFE8EEF5.toInt()
+
+/** How much of its alpha a connector keeps while another one is highlighted. */
+private const val DIMMED_ALPHA_FRACTION = 0.3f
+
+/** How far from a connector, in content pixels before zoom, the pointer still counts as on it. */
+private const val HOVER_REACH = 2f

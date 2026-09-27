@@ -51,8 +51,8 @@ object TabTextures
 
 private const val SELECTED_ELEVATION_PX = 2
 private const val DEFAULT_ICON_SPACING = 4
-private const val DEFAULT_CONTENT_SPACING = 6
-private const val DEFAULT_CONTENT_WIDTH = 9 * 18
+internal const val DEFAULT_CONTENT_SPACING = 6
+internal const val DEFAULT_CONTENT_WIDTH = 9 * 18
 
 /**
  * Declarative tab bar modeled after the vanilla Create World screen tabs.
@@ -153,6 +153,7 @@ fun TabContainer(
     scrollState: ScrollableState? = null,
     contentSpacing: Int = DEFAULT_CONTENT_SPACING,
     contentWrapper: @Composable ((@Composable (() -> Unit)) -> Unit)? = null,
+    elevateSelected: Boolean = false,
     tabTexture: String = TabTextures.GAME,
     builder: TabContainerScope.() -> Unit,
 ) {
@@ -171,7 +172,8 @@ fun TabContainer(
         scrollable = scrollable,
         scrollState = scrollState,
         contentSpacing = contentSpacing,
-        tabTexture = tabTexture,
+        elevateSelected = elevateSelected,
+        tabTexture = tabTexture
     )
 }
 
@@ -191,12 +193,15 @@ fun TabPanel(
     tabSpacing: Int = 2,
     scrollable: Boolean = true,
     scrollState: ScrollableState? = null,
+    contentSpacing: Int = DEFAULT_CONTENT_SPACING,
     contentWrapper: @Composable ((@Composable (() -> Unit)) -> Unit)? = null,
+    elevateSelected: Boolean = true,
+    tabTexture: String = TabTextures.GAME,
     builder: TabContainerScope.() -> Unit,
 ) {
-    val scope = remember { TabContainerScope(contentWrapper = contentWrapper ?: { content ->
+    val scope = remember { TabContainerScope(contentWrapper = { content ->
         Panel(modifier = Modifier.offset(y = -12)) {
-            content()
+            contentWrapper?.invoke { content() } ?: content()
         }
     }) }
     scope.reset()
@@ -212,8 +217,9 @@ fun TabPanel(
         tabSpacing = tabSpacing,
         scrollable = scrollable,
         scrollState = scrollState,
-        tabTexture = TabTextures.GAME,
-        elevateSelected = true,
+        contentSpacing = contentSpacing,
+        elevateSelected = elevateSelected,
+        tabTexture = tabTexture
     )
 }
 

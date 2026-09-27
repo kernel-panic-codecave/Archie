@@ -1,8 +1,10 @@
 package net.kernelpanicsoft.archie.gui.composables.containers
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import net.kernelpanicsoft.archie.gui.LocalContainerScreen
 import net.kernelpanicsoft.archie.gui.PlayerSlots
+import net.kernelpanicsoft.archie.gui.layout.Alignment
 import net.kernelpanicsoft.archie.gui.layout.Box
 import net.kernelpanicsoft.archie.gui.layout.Column
 import net.kernelpanicsoft.archie.gui.modifiers.Modifier
@@ -11,8 +13,6 @@ import net.kernelpanicsoft.archie.gui.modifiers.position.offset
 import net.kernelpanicsoft.archie.gui.modifiers.position.padding
 import net.kernelpanicsoft.archie.gui.modifiers.width
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
-
-private const val DEFAULT_CONTENT_WIDTH = 9 * 18
 
 /**
  * The gap between a container's own contents and the player inventory below them, in pixels -
@@ -72,7 +72,7 @@ fun ContainerPanel(
             // Player inventory section. Its label position is reported by [PlayerSlots] itself,
             // not from here: the row may be claimed by a layer drawn above this screen, and the
             // label has to follow it there.
-            Box(modifier = Modifier.padding(top = PLAYER_INVENTORY_GAP)) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(top = PLAYER_INVENTORY_GAP).width(contentWidth)) {
                 // Player inventory slots (3×9 main inventory + 1×9 hotbar)
                 PlayerSlots()
             }
@@ -92,17 +92,39 @@ fun ContainerPanel(
 fun TabContainerPanel(
     contentWidth: Int = DEFAULT_CONTENT_WIDTH,
     modifier: Modifier = Modifier,
-    builder: TabContainerScope.() -> Unit
+    state: TabContainerState? = null,
+    onTabSelected: (TabSpec) -> Unit = {},
+    tabSpacing: Int = 2,
+    scrollable: Boolean = true,
+    scrollState: ScrollableState? = null,
+    contentSpacing: Int = DEFAULT_CONTENT_SPACING,
+    contentWrapper: @Composable ((@Composable (() -> Unit)) -> Unit)? = null,
+    elevateSelected: Boolean = true,
+    tabTexture: String = TabTextures.GAME,
+    builder: TabContainerScope.() -> Unit,
 ) {
-    TabPanel(
+    val scope = remember { TabContainerScope(contentWrapper = { content ->
+        ContainerPanel(
+            contentWidth = contentWidth,
+            modifier = Modifier.offset(y = -12),
+            content = { contentWrapper?.invoke { content() } ?: content() },
+        )
+    }) }
+    scope.reset()
+    scope.builder()
+    val tabs = scope.build()
+    val resolvedState = state ?: rememberTabContainerState(tabs)
+
+    TabContainer(
+        tabs = tabs,
+        state = resolvedState,
         modifier = modifier.width(contentWidth + 16),
-        contentWrapper = { content ->
-            ContainerPanel(
-                contentWidth = contentWidth,
-                modifier = Modifier.offset(y = -12),
-                content = content,
-            )
-        },
-        builder = builder
+        onTabSelected = onTabSelected,
+        tabSpacing = tabSpacing,
+        scrollable = scrollable,
+        scrollState = scrollState,
+        contentSpacing = contentSpacing,
+        elevateSelected = elevateSelected,
+        tabTexture = tabTexture
     )
 }
