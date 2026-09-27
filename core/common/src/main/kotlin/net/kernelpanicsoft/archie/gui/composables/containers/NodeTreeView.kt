@@ -832,6 +832,13 @@ private fun ZoomedBox(zoom: Float, animation: NodeAnimation, visible: Boolean, c
  *   rejected by [visible].
  * @param connectorColor/[connectorThickness] Per-node color/thickness for that node's connector.
  * @param connectorAnimation Per-node [ConnectorAnimation], layered on top of [connectorStyle].
+ * @param connectorAnimationAt Per-connector [ConnectorAnimation], given the node a connector leaves,
+ *   the node it enters and the socket it enters by (`-1` where no socket is named). Takes precedence
+ *   over [connectorAnimation] when given. For a node whose connectors do not all mean the same thing
+ *   at once - one that leaves by one of several ways out, say, where only the way it actually left by
+ *   is carrying anything, and the per-node answer would light every one of them.
+ * @param connectorColorAt Per-connector colour, on the same terms as [connectorAnimationAt]; takes
+ *   precedence over [connectorColor] when given.
  * @param connectorShape Per-node [ConnectorShape] - the connector's path shape, orthogonal to
  *   [connectorStyle]/[connectorAnimation].
  * @param connectorDirection Per-node [ConnectorDirection] - which end the arrowhead/flow lands on.
@@ -858,6 +865,8 @@ fun <T> NodeTreeView(
 	connectorColor: (T) -> Int = { DEFAULT_LINE_COLOR },
 	connectorThickness: (T) -> Int = { DEFAULT_LINE_THICKNESS },
 	connectorAnimation: (T) -> ConnectorAnimation = { ConnectorAnimation.NONE },
+	connectorAnimationAt: ((child: T, parent: T, parentSlot: Int) -> ConnectorAnimation)? = null,
+	connectorColorAt: ((child: T, parent: T, parentSlot: Int) -> Int)? = null,
 	connectorShape: (T) -> ConnectorShape = { ConnectorShape.ELBOW },
 	connectorDirection: (T) -> ConnectorDirection = { ConnectorDirection.CHILD_TO_PARENT },
 	nodeAnimation: (T) -> NodeAnimation = { NodeAnimation.NONE },
@@ -1242,11 +1251,14 @@ fun <T> NodeTreeView(
 										)
 									}
 								} else {
-									val animPhase = if (chosenAnimation == ConnectorAnimation.FLOWING) flowPhase else 0f
+									val parentNode = flat[parentIndex].node
+									val animation = connectorAnimationAt?.invoke(flatNode.node, parentNode, parentSlot) ?: chosenAnimation
+									val connectorColour = connectorColorAt?.invoke(flatNode.node, parentNode, parentSlot) ?: color
+									val animPhase = if (animation == ConnectorAnimation.FLOWING) flowPhase else 0f
 									if (shape == ConnectorShape.SPLINE) {
-										drawSplinePolyline(guiGraphics, orientedPoints, thickness, color, chosenStyle, chosenAnimation, animPhase, cornerRadius)
+										drawSplinePolyline(guiGraphics, orientedPoints, thickness, connectorColour, chosenStyle, animation, animPhase, cornerRadius)
 									} else {
-										drawPolyline(guiGraphics, orientedPoints, thickness, color, chosenStyle, chosenAnimation, animPhase)
+										drawPolyline(guiGraphics, orientedPoints, thickness, connectorColour, chosenStyle, animation, animPhase)
 									}
 								}
 							}
