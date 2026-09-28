@@ -20,6 +20,8 @@ import net.kernelpanicsoft.archie.gui.layout.Arrangement
 import net.kernelpanicsoft.archie.gui.layout.BoxMeasurePolicy
 import net.kernelpanicsoft.archie.gui.layout.Column
 import net.kernelpanicsoft.archie.gui.layout.Layout
+import net.kernelpanicsoft.archie.gui.layout.MeasureResult
+import net.kernelpanicsoft.archie.gui.layout.MeasurePolicy
 import net.kernelpanicsoft.archie.gui.layout.Renderer
 import net.kernelpanicsoft.archie.gui.layout.Row
 import net.kernelpanicsoft.archie.gui.layout.dp
@@ -54,6 +56,9 @@ private const val DEFAULT_ICON_SPACING = 4
 internal const val DEFAULT_CONTENT_SPACING = 6
 internal const val DEFAULT_CONTENT_WIDTH = 9 * 18
 
+/** How far [TabPanel]'s panel is drawn up over its own tab row, so the selected tab joins it. */
+private const val TAB_PANEL_OVERLAP = 12
+
 /**
  * Declarative tab bar modeled after the vanilla Create World screen tabs.
  *
@@ -65,6 +70,13 @@ internal const val DEFAULT_CONTENT_WIDTH = 9 * 18
  * @param scrollable  When true, wraps the tab row in a horizontal [Scrollable] viewport.
  * @param scrollState Optional externally managed [ScrollableState] (only used when [scrollable]).
  * @param contentSpacing Vertical spacing between the tab row and the selected tab content, in pixels.
+ * @param contentOverlap How far the selected tab's content is drawn up over the tab row, in pixels.
+ *   Taken out of the container's measured height as well, so a centred container is centred on what
+ *   is actually drawn.
+ *
+ * A [scrollable] tab row is only as wide as the selected tab's content, and scrolls when its tabs do
+ * not fit - rather than taking all the width it is offered, which would make the container as wide
+ * as whatever holds it.
  */
 @Composable
 fun TabContainer(
@@ -78,6 +90,7 @@ fun TabContainer(
     contentSpacing: Int = DEFAULT_CONTENT_SPACING,
     elevateSelected: Boolean = false,
     tabTexture: String = TabTextures.GAME,
+    contentOverlap: Int = 0,
 ) {
     state.ensureSelection(tabs)
 
@@ -114,9 +127,10 @@ fun TabContainer(
         }
     }
 
-    Column(
+    TabColumn(
+        spacing = contentSpacing - contentOverlap,
+        boundRow = scrollable,
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(contentSpacing.dp),
     ) {
         if (scrollable) {
             Scrollable(
@@ -133,6 +147,36 @@ fun TabContainer(
             content()
         }
     }
+}
+
+/**
+ * The tab row above the selected tab's content, [spacing] apart - negative to draw the content up
+ * over the row.
+ *
+ * Measures the content first so a [boundRow] - a scrolling row, which would otherwise fill all the
+ * width it is offered - can be held to the content's width. An unbounded row keeps its natural width.
+ */
+@Composable
+private fun TabColumn(spacing: Int, boundRow: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    Layout(
+        name = "TabColumn",
+        measurePolicy = MeasurePolicy { _, measurables, constraints ->
+            val loose = constraints.copy(minWidth = 0, minHeight = 0)
+            val body = measurables.getOrNull(1)?.measure(loose)
+            val rowMax = if (boundRow && body != null) maxOf(body.width, constraints.minWidth).coerceAtMost(constraints.maxWidth)
+                else constraints.maxWidth
+            val row = measurables.firstOrNull()?.measure(loose.copy(maxWidth = rowMax))
+            val width = maxOf(constraints.minWidth, row?.width ?: 0, body?.width ?: 0)
+            val bodyTop = (row?.height ?: 0) + if (body != null && row != null) spacing else 0
+            val height = maxOf(constraints.minHeight, bodyTop + (body?.height ?: 0), row?.height ?: 0)
+            MeasureResult(width, height) {
+                row?.placeAt(0, 0)
+                body?.placeAt(0, bodyTop)
+            }
+        },
+        modifier = modifier,
+        content = content,
+    )
 }
 
 /**
@@ -181,8 +225,8 @@ fun TabContainer(
  * A [TabContainer] whose selected tab content is wrapped in a [Panel] by default, elevated
  * (drawn above neighboring tabs) when selected. Used by [TabContainerPanel].
  *
- * @param contentWrapper Wraps each tab's content; defaults to a [Panel] offset to sit flush
- *   under the tab row.
+ * @param contentWrapper Wraps each tab's content inside the [Panel], which is drawn up over the tab
+ *   row so the selected tab joins it - see [TabContainer]'s `contentOverlap`.
  * @param builder Declares the tabs, in order, via [TabContainerScope.tab].
  */
 @Composable
@@ -200,7 +244,7 @@ fun TabPanel(
     builder: TabContainerScope.() -> Unit,
 ) {
     val scope = remember { TabContainerScope(contentWrapper = { content ->
-        Panel(modifier = Modifier.offset(y = -12)) {
+        Panel {
             contentWrapper?.invoke { content() } ?: content()
         }
     }) }
@@ -219,7 +263,8 @@ fun TabPanel(
         scrollState = scrollState,
         contentSpacing = contentSpacing,
         elevateSelected = elevateSelected,
-        tabTexture = tabTexture
+        tabTexture = tabTexture,
+        contentOverlap = TAB_PANEL_OVERLAP,
     )
 }
 
