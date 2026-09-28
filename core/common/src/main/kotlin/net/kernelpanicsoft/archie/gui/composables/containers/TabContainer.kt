@@ -56,8 +56,8 @@ private const val DEFAULT_ICON_SPACING = 4
 internal const val DEFAULT_CONTENT_SPACING = 6
 internal const val DEFAULT_CONTENT_WIDTH = 9 * 18
 
-/** How far [TabPanel]'s panel is drawn up over its own tab row, so the selected tab joins it. */
-private const val TAB_PANEL_OVERLAP = 12
+/** How far [TabPanel]'s and [TabContainerPanel]'s panel is drawn up over the tab row, so the selected tab joins it. */
+internal const val TAB_PANEL_OVERLAP = 12
 
 /**
  * Declarative tab bar modeled after the vanilla Create World screen tabs.
@@ -73,6 +73,9 @@ private const val TAB_PANEL_OVERLAP = 12
  * @param contentOverlap How far the selected tab's content is drawn up over the tab row, in pixels.
  *   Taken out of the container's measured height as well, so a centred container is centred on what
  *   is actually drawn.
+ * @param onContentTop told, each time the container is measured, how far below its own top the
+ *   selected tab's content starts - for lining something up beside the content rather than beside
+ *   the tabs.
  *
  * A [scrollable] tab row is only as wide as the selected tab's content, and scrolls when its tabs do
  * not fit - rather than taking all the width it is offered, which would make the container as wide
@@ -91,6 +94,7 @@ fun TabContainer(
     elevateSelected: Boolean = false,
     tabTexture: String = TabTextures.GAME,
     contentOverlap: Int = 0,
+    onContentTop: ((Int) -> Unit)? = null,
 ) {
     state.ensureSelection(tabs)
 
@@ -131,6 +135,7 @@ fun TabContainer(
         spacing = contentSpacing - contentOverlap,
         boundRow = scrollable,
         modifier = modifier,
+        onContentTop = onContentTop,
     ) {
         if (scrollable) {
             Scrollable(
@@ -155,9 +160,16 @@ fun TabContainer(
  *
  * Measures the content first so a [boundRow] - a scrolling row, which would otherwise fill all the
  * width it is offered - can be held to the content's width. An unbounded row keeps its natural width.
+ * [onContentTop] is told where the content lands.
  */
 @Composable
-private fun TabColumn(spacing: Int, boundRow: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+private fun TabColumn(
+    spacing: Int,
+    boundRow: Boolean,
+    modifier: Modifier,
+    onContentTop: ((Int) -> Unit)?,
+    content: @Composable () -> Unit,
+) {
     Layout(
         name = "TabColumn",
         measurePolicy = MeasurePolicy { _, measurables, constraints ->
@@ -169,6 +181,7 @@ private fun TabColumn(spacing: Int, boundRow: Boolean, modifier: Modifier, conte
             val width = maxOf(constraints.minWidth, row?.width ?: 0, body?.width ?: 0)
             val bodyTop = (row?.height ?: 0) + if (body != null && row != null) spacing else 0
             val height = maxOf(constraints.minHeight, bodyTop + (body?.height ?: 0), row?.height ?: 0)
+            onContentTop?.invoke(bodyTop)
             MeasureResult(width, height) {
                 row?.placeAt(0, 0)
                 body?.placeAt(0, bodyTop)

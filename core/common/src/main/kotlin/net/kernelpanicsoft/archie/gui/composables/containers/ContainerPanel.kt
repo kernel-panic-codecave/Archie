@@ -86,6 +86,8 @@ fun ContainerPanel(
  *
  * @param contentWidth Width of the panel's content area, in pixels. Defaults to 9 slots wide.
  * @param modifier     Additional modifiers applied to the outer [TabPanel].
+ * @param onContentTop told how far below this container's own top its panel starts - see
+ *   [TabContainer]'s `onContentTop`.
  * @param builder      Declares the tabs; see [TabContainerScope].
  */
 @Composable
@@ -101,12 +103,12 @@ fun TabContainerPanel(
     contentWrapper: @Composable ((@Composable (() -> Unit)) -> Unit)? = null,
     elevateSelected: Boolean = true,
     tabTexture: String = TabTextures.GAME,
+    onContentTop: ((Int) -> Unit)? = null,
     builder: TabContainerScope.() -> Unit,
 ) {
     val scope = remember { TabContainerScope(contentWrapper = { content ->
         ContainerPanel(
             contentWidth = contentWidth,
-            modifier = Modifier.offset(y = -12),
             content = { contentWrapper?.invoke { content() } ?: content() },
         )
     }) }
@@ -125,6 +127,8 @@ fun TabContainerPanel(
         scrollState = scrollState,
         contentSpacing = contentSpacing,
         elevateSelected = elevateSelected,
-        tabTexture = tabTexture
+        tabTexture = tabTexture,
+        contentOverlap = TAB_PANEL_OVERLAP,
+        onContentTop = onContentTop,
     )
 }
