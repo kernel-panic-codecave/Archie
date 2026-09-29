@@ -3,6 +3,8 @@
 package net.kernelpanicsoft.archie.networking
 
 import dev.architectury.networking.NetworkManager
+import dev.architectury.networking.transformers.PacketTransformer
+import dev.architectury.networking.transformers.SplitPacketTransformer
 import dev.architectury.utils.Env
 import dev.architectury.utils.EnvExecutor
 import dev.architectury.utils.GameInstance
@@ -125,6 +127,17 @@ open class NetworkChannel(private val id: ResourceLocation) {
     }
 
     /**
+     * Registers each of [packets] as server-bound, handled by its own
+     * [ServerboundPacket.handleOnServer] - the common case, with no handler to write per packet.
+     *
+     * @throws IllegalArgumentException if any is not a data class, lacks a serializer, or is already registered.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun serverbound(vararg packets: KClass<out ServerboundPacket>) {
+        for (klass in packets) serverbound(klass as KClass<ServerboundPacket>) { packet, context -> packet.handleOnServer(context) }
+    }
+
+    /**
      * Registers a server-bound packet type and its handler, inferring the packet class from the
      * reified type parameter [T] instead of requiring `T::class` to be passed explicitly.
      *
@@ -185,6 +198,17 @@ open class NetworkChannel(private val id: ResourceLocation) {
         val serializer = klass.serializerOrNull()
             ?: throw IllegalArgumentException("Data class doesn't have a serializer. Did you forget to add @Serializable?")
         clientbound(klass, serializer, handler)
+    }
+
+    /**
+     * Registers each of [packets] as client-bound, handled by its own
+     * [ClientboundPacket.handleOnClient] - the common case, with no handler to write per packet.
+     *
+     * @throws IllegalArgumentException if any is not a data class, lacks a serializer, or is already registered.
+     */
+    @Suppress("UNCHECKED_CAST")
+    fun clientbound(vararg packets: KClass<out ClientboundPacket>) {
+        for (klass in packets) clientbound(klass as KClass<ClientboundPacket>) { packet, context -> packet.handleOnClient(context) }
     }
 
     /**
@@ -391,16 +415,20 @@ open class NetworkChannel(private val id: ResourceLocation) {
      *
      * Must be called once during mod initialization (before any packets are sent or received).
      * Both [serverbound] and [clientbound] handlers should be registered before calling this.
+     *
+     * Both directions go through Architectury's [SplitPacketTransformer], so a packet larger than
+     * the game allows in one piece - vanilla refuses a serverbound payload over 32 KiB - is split on
+     * the way out and joined again on the way in.
      */
     fun register() {
         EnvExecutor.runInEnv(Env.SERVER) {
             Runnable {
-                NetworkManager.registerS2CPayloadType(serverPacketId, PayloadCodec)
+                NetworkManager.registerS2CPayloadType(serverPacketId, PayloadCodec, transformers())
             }
         }
         EnvExecutor.runInEnv(Env.CLIENT) {
             Runnable {
-                NetworkManager.registerReceiver(NetworkManager.Side.S2C, serverPacketId, PayloadCodec) { payload, ctx ->
+                NetworkManager.registerReceiver(NetworkManager.Side.S2C, serverPacketId, PayloadCodec, transformers()) { payload, ctx ->
                     decodeDispatchData(
                         payload = payload,
                         handlers = clientboundHandlers,
@@ -411,7 +439,7 @@ open class NetworkChannel(private val id: ResourceLocation) {
             }
         }
 
-        NetworkManager.registerReceiver(NetworkManager.Side.C2S, clientPacketId, PayloadCodec) { payload, ctx ->
+        NetworkManager.registerReceiver(NetworkManager.Side.C2S, clientPacketId, PayloadCodec, transformers()) { payload, ctx ->
             decodeDispatchData(
                 payload = payload,
                 handlers = serverboundHandlers,
@@ -420,4 +448,7 @@ open class NetworkChannel(private val id: ResourceLocation) {
             )
         }
     }
+
+    /** What every payload of this channel passes through - see [register]. */
+    private fun transformers(): List<PacketTransformer> = listOf(SplitPacketTransformer())
 }
