@@ -886,6 +886,10 @@ private fun ZoomedBox(zoom: Float, animation: NodeAnimation, visible: Boolean, c
  *   [connectorStyle]/[connectorAnimation].
  * @param connectorDirection Per-node [ConnectorDirection] - which end the arrowhead/flow lands on.
  * @param nodeAnimation Per-node [NodeAnimation] tinting that node's own `content` directly.
+ * @param nodeHalo Per-node light drawn around a node, beneath it, as packed ARGB - `0` alpha for
+ *   none. Asked every frame, so a caller can fade one out from a moment of its own choosing: a
+ *   node flashing once as something happens to it, where [nodeAnimation] pulses for as long as it
+ *   is asked to.
  * @param rootAlignment Which side of the drawn forest every tree's root sits on.
  * @param visible A node this rejects is still fully discovered/measured/laid out, so the forest's
  *   shape never shifts depending on what's hidden - see [layoutForest]. Its `content` never draws,
@@ -916,6 +920,7 @@ fun <T> NodeTreeView(
 	connectorShape: (T) -> ConnectorShape = { ConnectorShape.ELBOW },
 	connectorDirection: (T) -> ConnectorDirection = { ConnectorDirection.CHILD_TO_PARENT },
 	nodeAnimation: (T) -> NodeAnimation = { NodeAnimation.NONE },
+	nodeHalo: ((T) -> Int)? = null,
 	rootAlignment: RootAlignment = RootAlignment.START,
 	dedupe: Boolean = false,
 	showNodeHints: Boolean = true,
@@ -1364,6 +1369,18 @@ fun <T> NodeTreeView(
 				override fun render(node: UINode, x: Int, y: Int, guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
 					if (positioned.size != flat.size) return
 
+					// Beneath everything else, so a halo reads as light around a node rather than as
+					// a box laid over it.
+					if (nodeHalo != null) for (i in flat.indices) {
+						if (!visible(flat[i].node)) continue
+						val halo = nodeHalo(flat[i].node)
+						if (halo ushr 24 == 0) continue
+						val p = positioned[i]
+						val fill = (((halo ushr 24) * HALO_FILL_ALPHA).roundToInt() shl 24) or (halo and 0xFFFFFF)
+						guiGraphics.fill(x + p[0] - HALO_SPREAD, y + p[1] - HALO_SPREAD, x + p[0] + p[2] + HALO_SPREAD, y + p[1] + p[3] + HALO_SPREAD, fill)
+						guiGraphics.renderOutline(x + p[0] - HALO_SPREAD, y + p[1] - HALO_SPREAD, p[2] + HALO_SPREAD * 2, p[3] + HALO_SPREAD * 2, halo)
+					}
+
 					if (previousVisibility.size != flat.size) {
 						previousVisibility.clear()
 						repeat(flat.size) { previousVisibility += null }
@@ -1666,6 +1683,12 @@ fun <T> NodeTreeView(
 }
 
 /** What a pointer gesture over a [NodeTreeView]'s canvas is currently doing - see [NodeGraphEditing]. */
+/** How far a [NodeTreeView] node's halo reaches out past the node, in pixels. */
+private const val HALO_SPREAD = 3
+
+/** How much of a halo's own alpha its inner wash takes - the outline carries the rest. */
+private const val HALO_FILL_ALPHA = 0.4f
+
 /** The outline drawn round a selected node and a selection box, packed ARGB. */
 private const val SELECTION_COLOR = 0xFFFFD27A.toInt()
 
