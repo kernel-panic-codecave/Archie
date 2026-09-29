@@ -138,6 +138,15 @@ open class NetworkChannel(private val id: ResourceLocation) {
     }
 
     /**
+     * Registers [T] as server-bound, handled by its own [ServerboundPacket.handleOnServer].
+     *
+     * Equivalent to `serverbound(T::class)`.
+     *
+     * @throws IllegalArgumentException if [T] is not a data class, lacks a serializer, or is already registered.
+     */
+    inline fun <reified T : ServerboundPacket> serverbound() = serverbound(T::class)
+
+    /**
      * Registers a server-bound packet type and its handler, inferring the packet class from the
      * reified type parameter [T] instead of requiring `T::class` to be passed explicitly.
      *
@@ -210,6 +219,15 @@ open class NetworkChannel(private val id: ResourceLocation) {
     fun clientbound(vararg packets: KClass<out ClientboundPacket>) {
         for (klass in packets) clientbound(klass as KClass<ClientboundPacket>) { packet, context -> packet.handleOnClient(context) }
     }
+
+    /**
+     * Registers [T] as client-bound, handled by its own [ClientboundPacket.handleOnClient].
+     *
+     * Equivalent to `clientbound(T::class)`.
+     *
+     * @throws IllegalArgumentException if [T] is not a data class, lacks a serializer, or is already registered.
+     */
+    inline fun <reified T : ClientboundPacket> clientbound() = clientbound(T::class)
 
     /**
      * Registers a client-bound packet type and its handler, inferring the packet class from the
