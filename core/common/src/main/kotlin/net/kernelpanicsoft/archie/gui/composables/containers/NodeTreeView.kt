@@ -895,6 +895,9 @@ private fun ZoomedBox(zoom: Float, animation: NodeAnimation, visible: Boolean, c
  * @param state Exposed so a caller can reset/center the pan/zoom itself.
  * @param backgroundLayers/[panelTexture]/[panelVariant]/[panelContentPadding]
  *   Forwarded straight to [PannableCanvas]'s own parameters of the same names.
+ * @param gestures Input handlers for the canvas itself, after [editing]'s own - see
+ *   [PannableCanvas]'s parameter of the same name. Where hover and key handling go, so they keep
+ *   working while the canvas fills the screen.
  */
 @Composable
 fun <T> NodeTreeView(
@@ -925,6 +928,7 @@ fun <T> NodeTreeView(
 	panelVariant: String? = "inset_transparent",
 	panelContentPadding: Int = 2,
 	editing: NodeGraphEditing<T>? = null,
+	gestures: Modifier = Modifier,
 	content: @Composable (T) -> Unit,
 ) {
 	val flat = remember(roots, dedupe) { layoutForest(roots, children, parents, dedupe, key) }
@@ -1182,6 +1186,157 @@ fun <T> NodeTreeView(
 		return if (best < 0) emptySet() else setOf(best)
 	}
 
+	// On the canvas rather than on the drawn graph, which is only as big as the graph: a box has to
+	// start from empty canvas beyond the last node as readily as from between two of them.
+	val editorGestures = if (editing == null) Modifier else Modifier
+		.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
+			val cx = event.mouseX.toInt() - canvasOrigin[0]
+			val cy = event.mouseY.toInt() - canvasOrigin[1]
+			// With box selection on, the middle button is the pan, anywhere on the canvas.
+			if (editing.onBoxSelect != null && event.button == MouseButton.MIDDLE) {
+				gesture = GraphGesture.NONE
+				return@onPointerEvent
+			}
+			gestureMoved = false
+			loosePointX = cx
+			loosePointY = cy
+			val port = if (editing.ports) portAt(cx, cy) else null
+			val hit = nodeAt(cx, cy)
+			when {
+				port != null -> {
+					gesture = GraphGesture.CONNECT
+					gestureIndex = port.first
+					gestureFromInput = port.second
+					gestureSlot = port.third
+					// Grabbing a filled input takes hold of the connection already there:
+					// the far end of the wire is whatever was feeding it, not this node.
+					val held = if (!port.second) null else editing.producerAt(flat[port.first].node, port.third)
+					gestureCarried = held?.let { carried -> flat.indexOfFirst { key(it.node) == key(carried) } } ?: -1
+					gestureCarriedSlot =
+						if (held == null) 0 else editing.producerOutput(flat[port.first].node, port.third)
+					event.consume()
+				}
+				hit >= 0 -> {
+					gesture = GraphGesture.MOVE
+					gestureIndex = hit
+					event.consume()
+				}
+				editing.onBoxSelect != null && event.button == MouseButton.LEFT -> {
+					gesture = GraphGesture.BOX
+					gestureIndex = -1
+					boxStartX = cx
+					boxStartY = cy
+					event.consume()
+				}
+				// Left for the canvas beneath: an unclaimed press is a pan, or a background
+				// click if it turns out not to travel.
+				else -> gesture = GraphGesture.NONE
+			}
+		}
+		.onDrag<UINode> { _, event ->
+			if (gesture == GraphGesture.BOX) {
+				loosePointX = event.mouseX.toInt() - canvasOrigin[0]
+				loosePointY = event.mouseY.toInt() - canvasOrigin[1]
+				event.consume()
+				return@onDrag
+			}
+			if (gesture == GraphGesture.NONE || gestureIndex !in flat.indices) return@onDrag
+			gestureMoved = true
+			loosePointX = event.mouseX.toInt() - canvasOrigin[0]
+			loosePointY = event.mouseY.toInt() - canvasOrigin[1]
+			if (gesture == GraphGesture.MOVE && positioned.size == flat.size) {
+				// Reported in content pixels, undoing the zoom the layout applied - a node
+				// dragged an inch at half zoom has moved twice as far through the graph as
+				// the pointer travelled on screen.
+				// A selected node carries the rest of the selection with it.
+				val moving = if (editing.isSelected(flat[gestureIndex].node))
+					flat.indices.filter { editing.isSelected(flat[it].node) }
+				else listOf(gestureIndex)
+				for (i in moving) {
+					val p = positioned[i]
+					val x = ((p[0] + event.dragX).toFloat() / zoom).roundToInt()
+					val y = ((p[1] + event.dragY).toFloat() / zoom).roundToInt()
+					editing.onNodeMoved(flat[i].node, x, y)
+				}
+			}
+			// Either way this drag belongs to the graph, not to the pan underneath it.
+			event.consume()
+		}
+		.onPointerEvent<UINode>(PointerEventType.GLOBAL_RELEASE) { _, event ->
+			if (gesture == GraphGesture.BOX) {
+				gesture = GraphGesture.NONE
+				val endX = event.mouseX.toInt() - canvasOrigin[0]
+				val endY = event.mouseY.toInt() - canvasOrigin[1]
+				val left = minOf(boxStartX, endX)
+				val right = maxOf(boxStartX, endX)
+				val top = minOf(boxStartY, endY)
+				val bottom = maxOf(boxStartY, endY)
+				val clicked = right - left <= BOX_CLICK_SLOP && bottom - top <= BOX_CLICK_SLOP
+				val touched = if (clicked || positioned.size != flat.size) emptyMap() else flat.indices
+					.filter { i ->
+						val p = positioned[i]
+						visible(flat[i].node) && p[0] < right && p[0] + p[2] > left && p[1] < bottom && p[1] + p[3] > top
+					}
+					.associate { i ->
+						flat[i].node to NodeOffset((positioned[i][0] / zoom).roundToInt(), (positioned[i][1] / zoom).roundToInt())
+					}
+				editing.onBoxSelect?.invoke(touched)
+				return@onPointerEvent
+			}
+			val index = gestureIndex
+			val mode = gesture
+			gesture = GraphGesture.NONE
+			gestureIndex = -1
+			if (index !in flat.indices) return@onPointerEvent
+			when {
+				mode == GraphGesture.CONNECT -> {
+					val cx = event.mouseX.toInt() - canvasOrigin[0]
+					val cy = event.mouseY.toInt() - canvasOrigin[1]
+					// A port is a small target; landing anywhere on the node is enough, and
+					// which end was grabbed already says which way the connection runs.
+					val landed = portAt(cx, cy)
+					val target = landed?.first ?: nodeAt(cx, cy)
+					val carrying = gestureCarried >= 0
+
+					// A connection pulled off its operand and dropped on nothing is let go.
+					if (carrying && (target < 0 || target == index)) {
+						editing.onDisconnect(flat[index].node, gestureSlot)
+					} else if (target >= 0 && target != index) {
+						// Carrying one moves it: the far end is what was already attached,
+						// and it leaves the operand it came from.
+						val producerIndex = if (carrying) gestureCarried else if (gestureFromInput) target else index
+						val consumerIndex = if (carrying) target else if (gestureFromInput) index else target
+						if (producerIndex != consumerIndex) {
+							val producer = flat[producerIndex].node
+							val consumer = flat[consumerIndex].node
+							// A nodule landed on names that end's port; landing on the node
+							// body names none and leaves it to the editor to place.
+							val landedSlot = if (landed?.first == target) landed.third else -1
+							val producerSlot = when {
+								carrying -> gestureCarriedSlot
+								gestureFromInput -> if (landed?.second == false) landedSlot else -1
+								else -> gestureSlot
+							}
+							val consumerSlot = when {
+								carrying -> if (landed?.second == true) landedSlot else -1
+								gestureFromInput -> gestureSlot
+								else -> if (landed?.second == true) landedSlot else -1
+							}
+							if (editing.canConnect(producer, producerSlot, consumer, consumerSlot)) {
+								if (carrying) editing.onDisconnect(flat[index].node, gestureSlot)
+								editing.onConnect(producer, producerSlot, consumer, consumerSlot)
+							}
+						}
+					}
+					gestureCarried = -1
+					gestureCarriedSlot = 0
+				}
+				// A press that never travelled is a click, whichever button made it.
+				mode == GraphGesture.MOVE && !gestureMoved ->
+					editing.onNodeClick(flat[index].node, event.button, event.mouseX.toInt(), event.mouseY.toInt())
+			}
+		}
+
 	PannableCanvas(
 		modifier = modifier,
 		state = state,
@@ -1200,6 +1355,7 @@ fun <T> NodeTreeView(
 				if (nodeAt(contentX, contentY) < 0) editor.onBackgroundClick(button, screenX, screenY, contentX, contentY)
 			}
 		},
+		gestures = editorGestures.then(gestures),
 	) {
 		Layout(
 			name = "NodeTreeViewCanvas",
@@ -1501,154 +1657,7 @@ fun <T> NodeTreeView(
 				}
 			},
 			modifier = if (editing == null) Modifier else Modifier
-				.onGloballyPositioned { canvasOrigin[0] = it.x; canvasOrigin[1] = it.y }
-				.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
-					val cx = event.mouseX.toInt() - canvasOrigin[0]
-					val cy = event.mouseY.toInt() - canvasOrigin[1]
-					// With box selection on, the middle button is the pan, anywhere on the canvas.
-					if (editing.onBoxSelect != null && event.button == MouseButton.MIDDLE) {
-						gesture = GraphGesture.NONE
-						return@onPointerEvent
-					}
-					gestureMoved = false
-					loosePointX = cx
-					loosePointY = cy
-					val port = if (editing.ports) portAt(cx, cy) else null
-					val hit = nodeAt(cx, cy)
-					when {
-						port != null -> {
-							gesture = GraphGesture.CONNECT
-							gestureIndex = port.first
-							gestureFromInput = port.second
-							gestureSlot = port.third
-							// Grabbing a filled input takes hold of the connection already there:
-							// the far end of the wire is whatever was feeding it, not this node.
-							val held = if (!port.second) null else editing.producerAt(flat[port.first].node, port.third)
-							gestureCarried = held?.let { carried -> flat.indexOfFirst { key(it.node) == key(carried) } } ?: -1
-							gestureCarriedSlot =
-								if (held == null) 0 else editing.producerOutput(flat[port.first].node, port.third)
-							event.consume()
-						}
-						hit >= 0 -> {
-							gesture = GraphGesture.MOVE
-							gestureIndex = hit
-							event.consume()
-						}
-						editing.onBoxSelect != null && event.button == MouseButton.LEFT -> {
-							gesture = GraphGesture.BOX
-							gestureIndex = -1
-							boxStartX = cx
-							boxStartY = cy
-							event.consume()
-						}
-						// Left for the canvas beneath: an unclaimed press is a pan, or a background
-						// click if it turns out not to travel.
-						else -> gesture = GraphGesture.NONE
-					}
-				}
-				.onDrag<UINode> { _, event ->
-					if (gesture == GraphGesture.BOX) {
-						loosePointX = event.mouseX.toInt() - canvasOrigin[0]
-						loosePointY = event.mouseY.toInt() - canvasOrigin[1]
-						event.consume()
-						return@onDrag
-					}
-					if (gesture == GraphGesture.NONE || gestureIndex !in flat.indices) return@onDrag
-					gestureMoved = true
-					loosePointX = event.mouseX.toInt() - canvasOrigin[0]
-					loosePointY = event.mouseY.toInt() - canvasOrigin[1]
-					if (gesture == GraphGesture.MOVE && positioned.size == flat.size) {
-						// Reported in content pixels, undoing the zoom the layout applied - a node
-						// dragged an inch at half zoom has moved twice as far through the graph as
-						// the pointer travelled on screen.
-						// A selected node carries the rest of the selection with it.
-						val moving = if (editing.isSelected(flat[gestureIndex].node))
-							flat.indices.filter { editing.isSelected(flat[it].node) }
-						else listOf(gestureIndex)
-						for (i in moving) {
-							val p = positioned[i]
-							val x = ((p[0] + event.dragX).toFloat() / zoom).roundToInt()
-							val y = ((p[1] + event.dragY).toFloat() / zoom).roundToInt()
-							editing.onNodeMoved(flat[i].node, x, y)
-						}
-					}
-					// Either way this drag belongs to the graph, not to the pan underneath it.
-					event.consume()
-				}
-				.onPointerEvent<UINode>(PointerEventType.GLOBAL_RELEASE) { _, event ->
-					if (gesture == GraphGesture.BOX) {
-						gesture = GraphGesture.NONE
-						val endX = event.mouseX.toInt() - canvasOrigin[0]
-						val endY = event.mouseY.toInt() - canvasOrigin[1]
-						val left = minOf(boxStartX, endX)
-						val right = maxOf(boxStartX, endX)
-						val top = minOf(boxStartY, endY)
-						val bottom = maxOf(boxStartY, endY)
-						val clicked = right - left <= BOX_CLICK_SLOP && bottom - top <= BOX_CLICK_SLOP
-						val touched = if (clicked || positioned.size != flat.size) emptyMap() else flat.indices
-							.filter { i ->
-								val p = positioned[i]
-								visible(flat[i].node) && p[0] < right && p[0] + p[2] > left && p[1] < bottom && p[1] + p[3] > top
-							}
-							.associate { i ->
-								flat[i].node to NodeOffset((positioned[i][0] / zoom).roundToInt(), (positioned[i][1] / zoom).roundToInt())
-							}
-						editing.onBoxSelect?.invoke(touched)
-						return@onPointerEvent
-					}
-					val index = gestureIndex
-					val mode = gesture
-					gesture = GraphGesture.NONE
-					gestureIndex = -1
-					if (index !in flat.indices) return@onPointerEvent
-					when {
-						mode == GraphGesture.CONNECT -> {
-							val cx = event.mouseX.toInt() - canvasOrigin[0]
-							val cy = event.mouseY.toInt() - canvasOrigin[1]
-							// A port is a small target; landing anywhere on the node is enough, and
-							// which end was grabbed already says which way the connection runs.
-							val landed = portAt(cx, cy)
-							val target = landed?.first ?: nodeAt(cx, cy)
-							val carrying = gestureCarried >= 0
-
-							// A connection pulled off its operand and dropped on nothing is let go.
-							if (carrying && (target < 0 || target == index)) {
-								editing.onDisconnect(flat[index].node, gestureSlot)
-							} else if (target >= 0 && target != index) {
-								// Carrying one moves it: the far end is what was already attached,
-								// and it leaves the operand it came from.
-								val producerIndex = if (carrying) gestureCarried else if (gestureFromInput) target else index
-								val consumerIndex = if (carrying) target else if (gestureFromInput) index else target
-								if (producerIndex != consumerIndex) {
-									val producer = flat[producerIndex].node
-									val consumer = flat[consumerIndex].node
-									// A nodule landed on names that end's port; landing on the node
-									// body names none and leaves it to the editor to place.
-									val landedSlot = if (landed?.first == target) landed.third else -1
-									val producerSlot = when {
-										carrying -> gestureCarriedSlot
-										gestureFromInput -> if (landed?.second == false) landedSlot else -1
-										else -> gestureSlot
-									}
-									val consumerSlot = when {
-										carrying -> if (landed?.second == true) landedSlot else -1
-										gestureFromInput -> gestureSlot
-										else -> if (landed?.second == true) landedSlot else -1
-									}
-									if (editing.canConnect(producer, producerSlot, consumer, consumerSlot)) {
-										if (carrying) editing.onDisconnect(flat[index].node, gestureSlot)
-										editing.onConnect(producer, producerSlot, consumer, consumerSlot)
-									}
-								}
-							}
-							gestureCarried = -1
-							gestureCarriedSlot = 0
-						}
-						// A press that never travelled is a click, whichever button made it.
-						mode == GraphGesture.MOVE && !gestureMoved ->
-							editing.onNodeClick(flat[index].node, event.button, event.mouseX.toInt(), event.mouseY.toInt())
-					}
-				},
+				.onGloballyPositioned { canvasOrigin[0] = it.x; canvasOrigin[1] = it.y },
 			content = {
 				for (flatNode in flat) ZoomedBox(zoom, nodeAnimation(flatNode.node), visible(flatNode.node)) { content(flatNode.node) }
 			},

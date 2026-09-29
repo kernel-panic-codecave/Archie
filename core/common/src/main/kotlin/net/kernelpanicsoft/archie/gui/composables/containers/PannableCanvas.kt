@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
 import net.kernelpanicsoft.archie.gui.layer.LocalLayerManagerOrNull
@@ -138,6 +139,11 @@ fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanv
  * @param panelContentPadding How far the pannable viewport sits inset from [panelVariant]'s own
  *   edge, so its own corners don't peek through the border's transparent rounded corners. Ignored
  *   when [panelVariant] is `null`. Defaults to this theme's own nine-slice border thickness.
+ * @param gestures Input handlers for the viewport itself, run after its corner buttons and ahead
+ *   of its own pan and background click: a handler here that consumes a press or drag keeps it from
+ *   panning. Unlike [modifier], these go with the viewport when it fills the screen, so this is
+ *   where a caller's hover and key handling belong - and where anything that must reach empty
+ *   canvas does, since [content] is only as big as itself.
  */
 /**
  * Asks [texture] to be sampled smoothly, or squarely, according to [smooth].
@@ -435,8 +441,10 @@ fun PannableCanvas(
 	onBackgroundClick: ((button: Int, screenX: Int, screenY: Int, contentX: Int, contentY: Int) -> Unit)? = null,
 	fullscreenButton: Boolean = true,
 	extraButtons: List<CanvasButton> = emptyList(),
+	gestures: Modifier = Modifier,
 	content: @Composable () -> Unit,
 ) {
+	val currentGestures by rememberUpdatedState(gestures)
 	// Where the press landed, so a release can tell a click from the end of a pan - the two begin
 	// identically and only the distance travelled separates them.
 	val pressOrigin = remember { intArrayOf(0, 0) }
@@ -544,15 +552,7 @@ fun PannableCanvas(
 				// Panned-off content is scissored away; clip its input to match - see ClipToBoundsModifier.
 				.clipToBounds()
 				.onGloballyPositioned { state.originX = it.x; state.originY = it.y }
-				.onDrag<UINode> { _, event -> state.panX += event.dragX.toInt(); state.panY += event.dragY.toInt() }
-				.onScroll<UINode> { _, event ->
-					state.zoomBy(
-						(event.scrollY * PannableCanvasState.ZOOM_STEP).toFloat(),
-						event.mouseX.toInt(),
-						event.mouseY.toInt()
-					)
-				}
-				.onPointerEvent<UINode>(PointerEventType.PRESS) { canvasNode, event ->
+				.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
 					val pressX = event.mouseX.toInt()
 					val pressY = event.mouseY.toInt()
 
@@ -570,7 +570,19 @@ fun PannableCanvas(
 							return@onPointerEvent
 						}
 					}
-
+				}
+				.then(currentGestures)
+				.onDrag<UINode> { _, event -> state.panX += event.dragX.toInt(); state.panY += event.dragY.toInt() }
+				.onScroll<UINode> { _, event ->
+					state.zoomBy(
+						(event.scrollY * PannableCanvasState.ZOOM_STEP).toFloat(),
+						event.mouseX.toInt(),
+						event.mouseY.toInt()
+					)
+				}
+				.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
+					val pressX = event.mouseX.toInt()
+					val pressY = event.mouseY.toInt()
 					val handler = onBackgroundClick ?: return@onPointerEvent
 					// Only the left button pans, so every other button's press is already a complete
 					// click and there is nothing to wait for. Waiting for its release instead is what
