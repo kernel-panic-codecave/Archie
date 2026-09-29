@@ -116,36 +116,6 @@ class PannableCanvasState {
 fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanvasState() }
 
 /**
- * A fixed-size viewport ([modifier]'s own size) over a single, arbitrarily large child, panned by
- * click-dragging anywhere inside it - the same "pan around a graph" interaction the vanilla
- * advancements screen (and Thaumcraft's Thaumonomicon, and quest-book mods generally) uses, built
- * on the same [Layout]/[Renderer] primitives [Scrollable] is, minus the scrollbar/lerp animation
- * ([NodeTreeView]'s node graph pans 1:1 with the drag, not eased). Content outside the viewport is
- * clipped via a scissor, matching how [Scrollable] hides its own overflowed content.
- *
- * The scroll wheel adjusts [PannableCanvasState.zoom] by [PannableCanvasState.ZOOM_STEP] per
- * notch, anchored on the cursor (see [PannableCanvasState.zoomBy]) - [content] itself decides what
- * "zoom" actually means for whatever it draws ([PannableCanvas] only owns the shared `zoom`
- * number/pan-math, not any particular rendering of it); [NodeTreeView] is the one consumer that
- * currently does anything with it.
- *
- * @param backgroundLayers The backdrop, drawn back to front and tiled across the whole viewport -
- *   the same "infinite paper" behind Thaumonomicon-style guide/skill-tree screens, and with several
- *   layers the depth those screens only imply. See [CanvasLayer]. A plain, unmoving background
- *   belongs on [modifier] instead (e.g. via [Panel]/[Surface]); a layer given here moves.
- * @param panelTexture/[panelVariant] A themed [Surface] frame drawn over the whole viewport (see
- *   [Surface]'s own `drawOverContent`), wrapping every [PannableCanvas] in a bordered panel by
- *   default. [modifier] applies to this outer frame. Pass `panelVariant = null` to opt out.
- * @param panelContentPadding How far the pannable viewport sits inset from [panelVariant]'s own
- *   edge, so its own corners don't peek through the border's transparent rounded corners. Ignored
- *   when [panelVariant] is `null`. Defaults to this theme's own nine-slice border thickness.
- * @param gestures Input handlers for the viewport itself, run after its corner buttons and ahead
- *   of its own pan and background click: a handler here that consumes a press or drag keeps it from
- *   panning. Unlike [modifier], these go with the viewport when it fills the screen, so this is
- *   where a caller's hover and key handling belong - and where anything that must reach empty
- *   canvas does, since [content] is only as big as itself.
- */
-/**
  * Asks [texture] to be sampled smoothly, or squarely, according to [smooth].
  *
  * Minecraft leaves a GUI texture on nearest sampling, which is right for art drawn at the size it
@@ -430,6 +400,44 @@ data class CanvasLayer(
 	}
 }
 
+/**
+ * A fixed-size viewport ([modifier]'s own size) over a single, arbitrarily large child, panned by
+ * click-dragging anywhere inside it - the same "pan around a graph" interaction the vanilla
+ * advancements screen (and Thaumcraft's Thaumonomicon, and quest-book mods generally) uses, built
+ * on the same [Layout]/[Renderer] primitives [Scrollable] is, minus the scrollbar/lerp animation
+ * ([NodeTreeView]'s node graph pans 1:1 with the drag, not eased). Content outside the viewport is
+ * clipped via a scissor, matching how [Scrollable] hides its own overflowed content.
+ *
+ * The scroll wheel adjusts [PannableCanvasState.zoom] by [PannableCanvasState.ZOOM_STEP] per
+ * notch, anchored on the cursor (see [PannableCanvasState.zoomBy]) - [content] itself decides what
+ * "zoom" actually means for whatever it draws ([PannableCanvas] only owns the shared `zoom`
+ * number/pan-math, not any particular rendering of it); [NodeTreeView] is the one consumer that
+ * currently does anything with it.
+ *
+ * @param modifier Sizes and places the canvas - see [panelTexture] for what it applies to.
+ * @param state The pan, zoom and full-screen state, held by the caller so it can reset them.
+ * @param backgroundLayers The backdrop, drawn back to front and tiled across the whole viewport -
+ *   the same "infinite paper" behind Thaumonomicon-style guide/skill-tree screens, and with several
+ *   layers the depth those screens only imply. See [CanvasLayer]. A plain, unmoving background
+ *   belongs on [modifier] instead (e.g. via [Panel]/[Surface]); a layer given here moves.
+ * @param panelTexture/[panelVariant] A themed [Surface] frame drawn over the whole viewport (see
+ *   [Surface]'s own `drawOverContent`), wrapping every [PannableCanvas] in a bordered panel by
+ *   default. [modifier] applies to this outer frame. Pass `panelVariant = null` to opt out.
+ * @param panelContentPadding How far the pannable viewport sits inset from [panelVariant]'s own
+ *   edge, so its own corners don't peek through the border's transparent rounded corners. Ignored
+ *   when [panelVariant] is `null`. Defaults to this theme's own nine-slice border thickness.
+ * @param gestures Input handlers for the viewport itself, run after its corner buttons and ahead
+ *   of its own pan and background click: a handler here that consumes a press or drag keeps it from
+ *   panning. Unlike [modifier], these go with the viewport when it fills the screen, so this is
+ *   where a caller's hover and key handling belong - and where anything that must reach empty
+ *   canvas does, since [content] is only as big as itself.
+ * @param onBackgroundClick Called for a click on the canvas that nothing inside claimed: with the
+ *   button, where it landed on screen, and where in [content]'s own coordinates. A left press counts
+ *   only if it did not travel, since one that did was a pan; any other button counts on the press.
+ * @param fullscreenButton Whether the corner offers a button that fills the screen with the canvas.
+ * @param extraButtons More corner buttons, drawn beside the full-screen one - see [CanvasButton].
+ * @param content The single child being panned over, drawn at its own size.
+ */
 @Composable
 fun PannableCanvas(
 	modifier: Modifier = Modifier,
