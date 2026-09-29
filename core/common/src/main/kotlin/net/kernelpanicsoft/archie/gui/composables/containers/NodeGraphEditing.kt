@@ -115,6 +115,12 @@ const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
  *   whatever it lands on the producer, and from its output side makes it the consumer. Either slot
  *   is `-1` where the gesture named none, leaving that end to choose - a connection dropped on a
  *   node's body says which nodes to join and nothing about which ports.
+ * @property isSelected whether a node is part of the selection, which the canvas outlines. Dragging
+ *   a selected node moves every selected node by the same amount.
+ * @property onBoxSelect when given, dragging with the left button across empty canvas draws a
+ *   selection box instead of panning - the middle button pans instead - and letting go reports every
+ *   node the box touched, with where each is in content pixels. A click on empty canvas reports none,
+ *   which is how a selection is cleared. `null` leaves empty canvas to pan as before.
  */
 class NodeGraphEditing<T>(
 	val positionOf: (T) -> NodeOffset? = { null },
@@ -135,4 +141,6 @@ class NodeGraphEditing<T>(
 	val onDisconnect: (consumer: T, inputIndex: Int) -> Unit = { _, _ -> },
 	val canConnect: (producer: T, producerSlot: Int, consumer: T, consumerSlot: Int) -> Boolean = { _, _, _, _ -> true },
 	val onConnect: (producer: T, producerSlot: Int, consumer: T, consumerSlot: Int) -> Unit = { _, _, _, _ -> },
+	val isSelected: (T) -> Boolean = { false },
+	val onBoxSelect: ((Map<T, NodeOffset>) -> Unit)? = null,
 )

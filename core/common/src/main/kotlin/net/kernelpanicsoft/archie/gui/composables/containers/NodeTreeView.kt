@@ -1,5 +1,6 @@
 package net.kernelpanicsoft.archie.gui.composables.containers
 
+import net.kernelpanicsoft.archie.gui.modifiers.input.MouseButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1039,6 +1040,9 @@ fun <T> NodeTreeView(
 	var gestureMoved by remember { mutableStateOf(false) }
 	var loosePointX by remember { mutableStateOf(0) }
 	var loosePointY by remember { mutableStateOf(0) }
+	// Where a selection box was started, in content space - see [GraphGesture.BOX].
+	var boxStartX by remember { mutableStateOf(0) }
+	var boxStartY by remember { mutableStateOf(0) }
 
 	/** The index of the node under a content-space point, topmost first, or `-1`. */
 	fun nodeAt(cx: Int, cy: Int): Int {
@@ -1432,6 +1436,21 @@ fun <T> NodeTreeView(
 						}
 					}
 
+					// The selection, outlined over each node it holds, and the box being drawn.
+					for (i in flat.indices) {
+						if (!visible(flat[i].node) || !editor.isSelected(flat[i].node)) continue
+						val p = positioned[i]
+						guiGraphics.renderOutline(x + p[0] - 2, y + p[1] - 2, p[2] + 4, p[3] + 4, SELECTION_COLOR)
+					}
+					if (gesture == GraphGesture.BOX) {
+						val left = minOf(boxStartX, loosePointX)
+						val top = minOf(boxStartY, loosePointY)
+						val width = kotlin.math.abs(loosePointX - boxStartX)
+						val height = kotlin.math.abs(loosePointY - boxStartY)
+						guiGraphics.fill(x + left, y + top, x + left + width, y + top + height, SELECTION_FILL)
+						guiGraphics.renderOutline(x + left, y + top, width, height, SELECTION_COLOR)
+					}
+
 					// What the nodule under the pointer has to say, drawn last so it sits over the
 					// graph rather than under the next node along. Only while nothing is being
 					// dragged: a tooltip following a connection being pulled would cover the very
@@ -1486,6 +1505,11 @@ fun <T> NodeTreeView(
 				.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
 					val cx = event.mouseX.toInt() - canvasOrigin[0]
 					val cy = event.mouseY.toInt() - canvasOrigin[1]
+					// With box selection on, the middle button is the pan, anywhere on the canvas.
+					if (editing.onBoxSelect != null && event.button == MouseButton.MIDDLE) {
+						gesture = GraphGesture.NONE
+						return@onPointerEvent
+					}
 					gestureMoved = false
 					loosePointX = cx
 					loosePointY = cy
@@ -1510,12 +1534,25 @@ fun <T> NodeTreeView(
 							gestureIndex = hit
 							event.consume()
 						}
+						editing.onBoxSelect != null && event.button == MouseButton.LEFT -> {
+							gesture = GraphGesture.BOX
+							gestureIndex = -1
+							boxStartX = cx
+							boxStartY = cy
+							event.consume()
+						}
 						// Left for the canvas beneath: an unclaimed press is a pan, or a background
 						// click if it turns out not to travel.
 						else -> gesture = GraphGesture.NONE
 					}
 				}
 				.onDrag<UINode> { _, event ->
+					if (gesture == GraphGesture.BOX) {
+						loosePointX = event.mouseX.toInt() - canvasOrigin[0]
+						loosePointY = event.mouseY.toInt() - canvasOrigin[1]
+						event.consume()
+						return@onDrag
+					}
 					if (gesture == GraphGesture.NONE || gestureIndex !in flat.indices) return@onDrag
 					gestureMoved = true
 					loosePointX = event.mouseX.toInt() - canvasOrigin[0]
@@ -1524,15 +1561,41 @@ fun <T> NodeTreeView(
 						// Reported in content pixels, undoing the zoom the layout applied - a node
 						// dragged an inch at half zoom has moved twice as far through the graph as
 						// the pointer travelled on screen.
-						val p = positioned[gestureIndex]
-						val x = ((p[0] + event.dragX).toFloat() / zoom).roundToInt()
-						val y = ((p[1] + event.dragY).toFloat() / zoom).roundToInt()
-						editing.onNodeMoved(flat[gestureIndex].node, x, y)
+						// A selected node carries the rest of the selection with it.
+						val moving = if (editing.isSelected(flat[gestureIndex].node))
+							flat.indices.filter { editing.isSelected(flat[it].node) }
+						else listOf(gestureIndex)
+						for (i in moving) {
+							val p = positioned[i]
+							val x = ((p[0] + event.dragX).toFloat() / zoom).roundToInt()
+							val y = ((p[1] + event.dragY).toFloat() / zoom).roundToInt()
+							editing.onNodeMoved(flat[i].node, x, y)
+						}
 					}
 					// Either way this drag belongs to the graph, not to the pan underneath it.
 					event.consume()
 				}
 				.onPointerEvent<UINode>(PointerEventType.GLOBAL_RELEASE) { _, event ->
+					if (gesture == GraphGesture.BOX) {
+						gesture = GraphGesture.NONE
+						val endX = event.mouseX.toInt() - canvasOrigin[0]
+						val endY = event.mouseY.toInt() - canvasOrigin[1]
+						val left = minOf(boxStartX, endX)
+						val right = maxOf(boxStartX, endX)
+						val top = minOf(boxStartY, endY)
+						val bottom = maxOf(boxStartY, endY)
+						val clicked = right - left <= BOX_CLICK_SLOP && bottom - top <= BOX_CLICK_SLOP
+						val touched = if (clicked || positioned.size != flat.size) emptyMap() else flat.indices
+							.filter { i ->
+								val p = positioned[i]
+								visible(flat[i].node) && p[0] < right && p[0] + p[2] > left && p[1] < bottom && p[1] + p[3] > top
+							}
+							.associate { i ->
+								flat[i].node to NodeOffset((positioned[i][0] / zoom).roundToInt(), (positioned[i][1] / zoom).roundToInt())
+							}
+						editing.onBoxSelect?.invoke(touched)
+						return@onPointerEvent
+					}
 					val index = gestureIndex
 					val mode = gesture
 					gesture = GraphGesture.NONE
@@ -1594,6 +1657,15 @@ fun <T> NodeTreeView(
 }
 
 /** What a pointer gesture over a [NodeTreeView]'s canvas is currently doing - see [NodeGraphEditing]. */
+/** The outline drawn round a selected node and a selection box, packed ARGB. */
+private const val SELECTION_COLOR = 0xFFFFD27A.toInt()
+
+/** The wash inside a selection box, packed ARGB. */
+private const val SELECTION_FILL = 0x33FFD27A
+
+/** How far a box may be dragged, in pixels, and still count as a click on empty canvas. */
+private const val BOX_CLICK_SLOP = 3
+
 private enum class GraphGesture {
 	/** Nothing of the graph's; the canvas beneath is free to pan. */
 	NONE,
@@ -1603,6 +1675,9 @@ private enum class GraphGesture {
 
 	/** Pulling a connection out of a port. */
 	CONNECT,
+
+	/** Drawing a selection box across empty canvas - see [NodeGraphEditing.onBoxSelect]. */
+	BOX,
 }
 
 /**
