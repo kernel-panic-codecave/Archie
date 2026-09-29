@@ -40,12 +40,17 @@ abstract class ARecipeProvider(
 	/** On Fabric, a wrapping [RecipeProvider] needed for [ADatagenConditionsPlatform.withCondition] support; `null` elsewhere. */
 	private val fabricParent: RecipeProvider? = ADatagenConditionsPlatform.fabricRecipeProvider(this, registries)
 
+	/**
+	 * Writes every recipe and its advancement, each one's conditions given to both loaders
+	 * whichever is generating - see [CrossLoaderConditions].
+	 */
 	override fun run(cachedOutput: CachedOutput): CompletableFuture<*>
 	{
+		val output = CrossLoaderConditions.output(cachedOutput)
 		return if (fabricParent != null)
-			fabricParent.run(cachedOutput)
+			fabricParent.run(output)
 		else
-			super.run(cachedOutput)
+			super.run(output)
 	}
 
 	final override fun buildRecipes(recipeOutput: RecipeOutput)
