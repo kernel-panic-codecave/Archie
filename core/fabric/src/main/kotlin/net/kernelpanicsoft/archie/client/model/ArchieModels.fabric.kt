@@ -39,7 +39,7 @@ actual object ArchieModels {
 	}
 
 	actual fun renderTypesOf(model: BakedModel, state: BlockState, random: RandomSource): List<RenderType> =
-		listOf(ItemBlockRenderTypes.getChunkRenderType(state))
+		if (model is Adapter<*>) model.model.renderTypes(state, random, null) else listOf(ItemBlockRenderTypes.getChunkRenderType(state))
 
 	actual fun quadsOf(model: BakedModel, state: BlockState, side: Direction?, random: RandomSource, renderType: RenderType?): List<BakedQuad> =
 		if (model is Adapter<*>) model.model.quads(state, side, random, null, renderType) else model.getQuads(state, side, random)
