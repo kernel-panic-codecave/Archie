@@ -1,0 +1,6 @@
+{
+  "loader": "archie_gametest:probe",
+  "textures": {
+    "particle": "minecraft:block/dirt"
+  }
+}

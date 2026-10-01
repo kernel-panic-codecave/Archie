@@ -102,6 +102,7 @@ dependencies {
 	runtimeLibrary(libs.kotlinx.serialization.toml)
 	runtimeLibrary(libs.kotlinx.serialization.json5)
 	runtimeLibrary(compose.runtime)
+	runtimeLibrary(libs.kotlinx.coroutines.test)
 }
 
 modResources {

@@ -7,6 +7,7 @@ import net.kernelpanicsoft.archie.gametest.internal.tests.ArchieFluidHandlerTest
 import net.kernelpanicsoft.archie.gametest.internal.tests.ArchieItemHandlerTests
 import net.kernelpanicsoft.archie.gametest.internal.tests.BlockEntityNBTHolderTests
 import net.kernelpanicsoft.archie.gametest.internal.tests.BlockEntityStateManagerTests
+import net.kernelpanicsoft.archie.gametest.internal.tests.ClientModelGameTest
 import net.kernelpanicsoft.archie.gametest.internal.tests.ComposeRenderingTests
 import net.kernelpanicsoft.archie.gametest.internal.tests.InputComponentsGameTest
 import net.kernelpanicsoft.archie.gametest.internal.tests.LayoutComponentsGameTest
@@ -39,6 +40,7 @@ internal fun AGametestEvents.ArchieGameTestBuilder.archieGameTests()
 		register<InputComponentsGameTest>()
 		register<LayoutComponentsGameTest>()
 		register<NodeTreeViewGameTest>()
+		register<ClientModelGameTest>()
 		register<ModalComponentsGameTest>()
 		register<TreeSerializationGameTest>()
 	}

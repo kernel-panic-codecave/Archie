@@ -1,5 +1,7 @@
 package net.kernelpanicsoft.archie.gametest
 
+import net.kernelpanicsoft.archie.gametest.internal.tests.ModelProbes
+import net.kernelpanicsoft.archie.util.onClient
 import net.fabricmc.api.ModInitializer
 import net.kernelpanicsoft.archie.Archie
 import net.kernelpanicsoft.archie.events.gametest.AGametestEvents
@@ -22,5 +24,6 @@ object ArchieGameTestFabric : ModInitializer
 		if (!AGameTestPlatform.isGameTest) return
 		AGametestEvents += Archie.MOD
 		ArchieGameTest.init()
+		onClient { ModelProbes.register() }
 	}
 }
