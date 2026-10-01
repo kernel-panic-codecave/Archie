@@ -17,7 +17,7 @@ object ArchieModelData {
 	/** [blockEntity]'s model data: its [ModelDataSource]'s answer under [PROPERTY], or nothing. */
 	@JvmStatic
 	fun of(blockEntity: BlockEntity): ModelData {
-		val data = (blockEntity as? ModelDataSource)?.modelData() ?: return ModelData.EMPTY
+		val data = (blockEntity as? ModelDataSource<*>)?.modelData() ?: return ModelData.EMPTY
 		return ModelData.of(PROPERTY, data)
 	}
 }

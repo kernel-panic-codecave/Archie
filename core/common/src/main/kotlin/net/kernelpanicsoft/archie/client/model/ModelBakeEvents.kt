@@ -39,8 +39,8 @@ object ModelBakeEvents {
 		val context = BakeContext(models, sprites)
 		for (handler in handlers) handler(context)
 		for (entry in models.entries) {
-			val model = entry.value as? DataModel ?: continue
-			entry.setValue(ArchieModels.adapt(model))
+			val model = entry.value as? DataModel<*> ?: continue
+			entry.setValue(model.adapted())
 		}
 	}
 }

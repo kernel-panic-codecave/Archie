@@ -40,10 +40,10 @@ actual object ArchieModels {
 	actual fun renderTypesOf(model: BakedModel, state: BlockState, random: RandomSource): List<RenderType> =
 		listOf(ItemBlockRenderTypes.getChunkRenderType(state))
 
-	actual fun adapt(model: DataModel): BakedModel = Adapter(model)
+	actual fun <T : Any> adapt(model: DataModel<T>): BakedModel = Adapter(model)
 
 	/** A [DataModel] drawn through the renderer API with its block entity's render data. */
-	private class Adapter(private val model: DataModel) : BakedModel by model {
+	private class Adapter<T : Any>(private val model: DataModel<T>) : BakedModel by model {
 		override fun isVanillaAdapter(): Boolean = false
 
 		override fun emitBlockQuads(
@@ -53,7 +53,7 @@ actual object ArchieModels {
 			randomSupplier: Supplier<RandomSource>,
 			context: RenderContext,
 		) {
-			val data = blockView.getBlockEntityRenderData(pos)
+			val data = model.dataOf(blockView.getBlockEntityRenderData(pos))
 			val emitter = context.emitter
 			val finder = RendererAccess.INSTANCE.renderer?.materialFinder()
 			for (renderType in model.renderTypes(state, randomSupplier.get(), data)) {

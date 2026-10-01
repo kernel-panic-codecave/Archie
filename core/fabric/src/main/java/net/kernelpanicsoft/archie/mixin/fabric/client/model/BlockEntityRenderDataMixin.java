@@ -14,6 +14,6 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class BlockEntityRenderDataMixin {
 	/** This block entity's {@link ModelDataSource#modelData()}, or {@code null}. */
 	public Object getRenderData() {
-		return (Object) this instanceof ModelDataSource source ? source.modelData() : null;
+		return (Object) this instanceof ModelDataSource<?> source ? source.modelData() : null;
 	}
 }

@@ -64,7 +64,7 @@ internal object ModelProbes {
 	}
 
 	/** A model drawing exactly what [original] draws, noting that it was asked. */
-	class Wrapped(private val original: BakedModel) : DataModel() {
+	class Wrapped(private val original: BakedModel) : DataModel<Any>(Any::class.java) {
 		override fun quads(state: BlockState?, side: Direction?, random: RandomSource, data: Any?, renderType: RenderType?): List<BakedQuad> {
 			asked = true
 			return original.getQuads(state, side, random)

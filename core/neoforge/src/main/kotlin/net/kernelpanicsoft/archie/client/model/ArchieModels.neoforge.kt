@@ -37,15 +37,15 @@ actual object ArchieModels {
 	actual fun renderTypesOf(model: BakedModel, state: BlockState, random: RandomSource): List<RenderType> =
 		model.getRenderTypes(state, random, ModelData.EMPTY).asList()
 
-	actual fun adapt(model: DataModel): BakedModel = Adapter(model)
+	actual fun <T : Any> adapt(model: DataModel<T>): BakedModel = Adapter(model)
 
 	/** A [DataModel] answering NeoForge's model-data questions from [ArchieModelData.PROPERTY]. */
-	private class Adapter(private val model: DataModel) : BakedModel by model {
+	private class Adapter<T : Any>(private val model: DataModel<T>) : BakedModel by model {
 		override fun getQuads(state: BlockState?, side: Direction?, rand: RandomSource, data: ModelData, renderType: RenderType?): List<BakedQuad> =
-			model.quads(state, side, rand, data.get(ArchieModelData.PROPERTY), renderType)
+			model.quads(state, side, rand, model.dataOf(data.get(ArchieModelData.PROPERTY)), renderType)
 
 		override fun getRenderTypes(state: BlockState, rand: RandomSource, data: ModelData): ChunkRenderTypeSet =
-			ChunkRenderTypeSet.of(model.renderTypes(state, rand, data.get(ArchieModelData.PROPERTY)))
+			ChunkRenderTypeSet.of(model.renderTypes(state, rand, model.dataOf(data.get(ArchieModelData.PROPERTY))))
 
 		override fun getModelData(level: BlockAndTintGetter, pos: BlockPos, state: BlockState, modelData: ModelData): ModelData = modelData
 	}

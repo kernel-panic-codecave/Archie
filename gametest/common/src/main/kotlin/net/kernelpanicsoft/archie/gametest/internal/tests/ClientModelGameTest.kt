@@ -21,7 +21,7 @@ class ClientModelGameTest {
 			model to model.getQuads(Blocks.DIRT.defaultBlockState(), null, RandomSource.create()).size
 		}
 		assertTrue(ModelProbes.bakes > 0) { "Expected the bake handler to have run" }
-		assertTrue(model !is DataModel) { "Expected the data model behind its loader's adapter, found ${model.javaClass}" }
+		assertTrue(model !is DataModel<*>) { "Expected the data model behind its loader's adapter, found ${model.javaClass}" }
 		assertTrue(ModelProbes.asked) { "Expected the adapter to ask the data model for its quads, got $quads" }
 	}
 

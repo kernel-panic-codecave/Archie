@@ -31,5 +31,5 @@ expect object ArchieModels {
 
 	/** [model] behind this loader's adapter, which hands it its block entity's data. */
 	@ApiStatus.Internal
-	fun adapt(model: DataModel): BakedModel
+	fun <T : Any> adapt(model: DataModel<T>): BakedModel
 }
