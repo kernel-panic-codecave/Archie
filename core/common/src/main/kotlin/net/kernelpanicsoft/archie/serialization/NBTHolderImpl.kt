@@ -73,9 +73,17 @@ class NBTHolderImpl : NBTHolder
 
 			val delegate = object : ReadWriteProperty<Any?, T>
 			{
+					// The value last decoded or written, with the tag it was decoded from or encoded to.
+					// knbt tags are immutable, so while that same tag is the one stored the value is
+					// still its value - a load or any other write stores a different tag. One object,
+					// so a reader on another thread never pairs one tag with another's value.
+					@Volatile
+					private var decoded: Decoded<T>? = null
+
 					override fun getValue(thisRef: Any?, property: KProperty<*>): T
 					{
 						val tag = data[key]
+						decoded?.let { if (tag != null && it.tag === tag) return it.value }
 						if (tag == null)
 						{
 							val def = default()
@@ -89,7 +97,7 @@ class NBTHolderImpl : NBTHolder
 						// immediately unwrapped again.
 						return try
 						{
-							SerializationManager.nbt.decodeFromNbtTagRootless(serializer, tag)
+							SerializationManager.nbt.decodeFromNbtTagRootless(serializer, tag).also { decoded = Decoded(tag, it) }
 						}
 						catch (failure: Exception)
 						{
@@ -106,9 +114,20 @@ class NBTHolderImpl : NBTHolder
 				override fun setValue(thisRef: Any?, property: KProperty<*>, value: T)
 				{
 					if (value == null)
+					{
 						data.remove(key)
+						decoded = null
+					}
 					else
-						data[key] = SerializationManager.nbt.encodeToNbtTagRootless(serializer, value)
+					{
+						val kept = decoded?.takeIf { it.tag === data[key] && (it.value === value || it.value == value) }
+						if (kept == null)
+						{
+							val tag = SerializationManager.nbt.encodeToNbtTagRootless(serializer, value)
+							data[key] = tag
+							decoded = Decoded(tag, value)
+						}
+					}
 					if (thisRef is BlockEntity)
 					{
 						if (key in sync) {
@@ -652,3 +671,6 @@ class NBTHolderImpl : NBTHolder
 		this.data[propertyName] = SerializationManager.nbt.encodeToNbtTagRootless(serializer, value)
 	}
 }
+
+/** A field's value with the tag it was decoded from or encoded to - see [NBTHolderImpl.field]. */
+private class Decoded<T>(val tag: NbtTag, val value: T)

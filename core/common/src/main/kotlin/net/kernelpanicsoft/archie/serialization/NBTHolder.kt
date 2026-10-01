@@ -47,6 +47,10 @@ interface NBTHolder
 	/**
 	 * Declares a read-write field backed by [serializer], keyed by the delegated property's name.
 	 * [default] supplies the value used before the field has been loaded/set.
+	 *
+	 * A read decodes the stored tag only when it has changed since the last read or write, and
+	 * otherwise hands back the same object; a write of a value equal to the one held keeps the stored
+	 * tag rather than encoding it again. A value read is shared, so it is never to be mutated.
 	 */
 	fun <T> field(serializer: KSerializer<T>, default: () -> T): PropertyDelegateProvider<Any?, ReadWriteProperty<Any?, T>>
 
