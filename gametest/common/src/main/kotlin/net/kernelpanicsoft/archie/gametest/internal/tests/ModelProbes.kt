@@ -45,12 +45,20 @@ internal object ModelProbes {
 	/** Vanilla's `position_color` shader, loaded through [ArchieShaders]. */
 	lateinit var shader: ShaderHandle
 
+	/**
+	 * Registers [LOADER], on every client the gametest mod is installed on: [LOADED] ships in its jar,
+	 * and the game reads every model file it finds.
+	 */
+	fun registerLoader() {
+		ModelLoaders.register(LOADER) { _, _ -> Loaded }
+	}
+
+	/** Registers the rest, for a gametest run only. */
 	fun register() {
 		ModelBakeEvents.register { context ->
 			bakes++
 			context.replace(Blocks.DIRT) { _, model -> model?.let(::Wrapped) ?: error("Dirt has no model") }
 		}
-		ModelLoaders.register(LOADER) { _, _ -> Loaded }
 		CustomModelRegistry.register(Platform.getMod("archie_gametest"), LOADED)
 		shader = ArchieShaders.register(ResourceLocation.withDefaultNamespace("position_color"), DefaultVertexFormat.POSITION_COLOR)
 	}

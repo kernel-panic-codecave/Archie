@@ -22,6 +22,7 @@ object ArchieGameTestNeoForge
 {
 	init
 	{
+		onClient { ModelProbes.registerLoader() }
 		if (AGameTestPlatform.isGameTest)
 		{
 			AGametestEvents += Archie.MOD

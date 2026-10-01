@@ -11,8 +11,10 @@ import org.jetbrains.annotations.ApiStatus
 /** What a model drawing from its block entity needs of whichever loader is running - see [DataModel]. */
 expect object ArchieModels {
 	/**
-	 * Redraws [blockEntity]'s block from what its [ModelDataSource] answers now. Call it on the client
-	 * whenever that answer changes; a no-op on the server.
+	 * Redraws [blockEntity]'s block from what its [ModelDataSource] answers now, by rebuilding its
+	 * chunk section with the next batch rather than on the spot. Call it on the client when that
+	 * answer has changed - not on every sync, since a section marked again before its rebuild
+	 * finishes is never drawn. A no-op on the server.
 	 */
 	fun refresh(blockEntity: BlockEntity)
 

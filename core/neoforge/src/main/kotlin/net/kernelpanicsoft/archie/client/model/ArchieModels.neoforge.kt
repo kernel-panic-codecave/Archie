@@ -26,7 +26,7 @@ actual object ArchieModels {
 		if (!level.isClientSide) return
 		blockEntity.requestModelDataUpdate()
 		val state = blockEntity.blockState
-		level.sendBlockUpdated(blockEntity.blockPos, state, state, Block.UPDATE_IMMEDIATE)
+		level.sendBlockUpdated(blockEntity.blockPos, state, state, Block.UPDATE_CLIENTS)
 	}
 
 	actual fun standalone(id: ResourceLocation): BakedModel? {

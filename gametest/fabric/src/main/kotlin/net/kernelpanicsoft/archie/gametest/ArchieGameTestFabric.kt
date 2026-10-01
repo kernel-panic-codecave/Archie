@@ -21,6 +21,7 @@ object ArchieGameTestFabric : ModInitializer
 {
 	override fun onInitialize()
 	{
+		onClient { ModelProbes.registerLoader() }
 		if (!AGameTestPlatform.isGameTest) return
 		AGametestEvents += Archie.MOD
 		ArchieGameTest.init()
