@@ -334,3 +334,22 @@ transitive-accessible   field   net/minecraft/world/item/CreativeModeTabs   INGR
 transitive-accessible   field   net/minecraft/world/item/CreativeModeTabs   SPAWN_EGGS  Lnet/minecraft/resources/ResourceKey;
 transitive-accessible   field   net/minecraft/world/item/CreativeModeTabs   OP_BLOCKS   Lnet/minecraft/resources/ResourceKey;
 accessible method net/minecraft/client/gui/screens/Screen removeWidget (Lnet/minecraft/client/gui/components/events/GuiEventListener;)V
+accessible	method	net/minecraft/client/renderer/RenderType	create	(Ljava/lang/String;Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/blaze3d/vertex/VertexFormat$Mode;ILnet/minecraft/client/renderer/RenderType$CompositeState;)Lnet/minecraft/client/renderer/RenderType$CompositeRenderType;
+accessible	class	net/minecraft/client/renderer/RenderType$CompositeRenderType
+accessible	field	net/minecraft/client/renderer/RenderStateShard	NO_TRANSPARENCY	Lnet/minecraft/client/renderer/RenderStateShard$TransparencyStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	TRANSLUCENT_TRANSPARENCY	Lnet/minecraft/client/renderer/RenderStateShard$TransparencyStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	ADDITIVE_TRANSPARENCY	Lnet/minecraft/client/renderer/RenderStateShard$TransparencyStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	LIGHTNING_TRANSPARENCY	Lnet/minecraft/client/renderer/RenderStateShard$TransparencyStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	CULL	Lnet/minecraft/client/renderer/RenderStateShard$CullStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	NO_CULL	Lnet/minecraft/client/renderer/RenderStateShard$CullStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	COLOR_DEPTH_WRITE	Lnet/minecraft/client/renderer/RenderStateShard$WriteMaskStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	COLOR_WRITE	Lnet/minecraft/client/renderer/RenderStateShard$WriteMaskStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	LEQUAL_DEPTH_TEST	Lnet/minecraft/client/renderer/RenderStateShard$DepthTestStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	NO_DEPTH_TEST	Lnet/minecraft/client/renderer/RenderStateShard$DepthTestStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	LIGHTMAP	Lnet/minecraft/client/renderer/RenderStateShard$LightmapStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	NO_LIGHTMAP	Lnet/minecraft/client/renderer/RenderStateShard$LightmapStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	VIEW_OFFSET_Z_LAYERING	Lnet/minecraft/client/renderer/RenderStateShard$LayeringStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	NO_LAYERING	Lnet/minecraft/client/renderer/RenderStateShard$LayeringStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	MAIN_TARGET	Lnet/minecraft/client/renderer/RenderStateShard$OutputStateShard;
+accessible	field	net/minecraft/client/renderer/RenderStateShard	TRANSLUCENT_TARGET	Lnet/minecraft/client/renderer/RenderStateShard$OutputStateShard;
+accessible	field	net/minecraft/client/renderer/block/model/BlockModel	GSON	Lcom/google/gson/Gson;

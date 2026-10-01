@@ -7,10 +7,12 @@
   "client": [
     "threading.MinecraftClientMixin",
     "client.gui.AbstractContainerScreenItemRenderMixin",
-    "client.gui.AbstractContainerScreenSlotHighlightMixin"
+    "client.gui.AbstractContainerScreenSlotHighlightMixin",
+    "client.model.ModelManagerMixin"
   ],
   "mixins": [
-    "threading.ServerMixin"
+    "threading.ServerMixin",
+    "client.model.BlockEntityRenderDataMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -9,7 +9,8 @@
     "client.gui.AbstractContainerScreenSlotHighlightMixin"
   ],
   "mixins": [
-    "threading.ServerMixin"
+    "threading.ServerMixin",
+    "client.model.BlockEntityModelDataMixin"
   ],
   "injectors": {
     "defaultRequire": 1
