@@ -37,6 +37,9 @@ actual object ArchieModels {
 	actual fun renderTypesOf(model: BakedModel, state: BlockState, random: RandomSource): List<RenderType> =
 		model.getRenderTypes(state, random, ModelData.EMPTY).asList()
 
+	actual fun quadsOf(model: BakedModel, state: BlockState, side: Direction?, random: RandomSource, renderType: RenderType?): List<BakedQuad> =
+		model.getQuads(state, side, random, ModelData.EMPTY, renderType)
+
 	actual fun <T : Any> adapt(model: DataModel<T>): BakedModel = Adapter(model)
 
 	/** A [DataModel] answering NeoForge's model-data questions from [ArchieModelData.PROPERTY]. */

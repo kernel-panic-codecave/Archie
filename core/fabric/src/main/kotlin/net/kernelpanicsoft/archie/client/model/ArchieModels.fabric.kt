@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.renderer.v1.render.RenderContext
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.ItemBlockRenderTypes
 import net.minecraft.client.renderer.RenderType
+import net.minecraft.client.renderer.block.model.BakedQuad
 import net.minecraft.client.resources.model.BakedModel
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.ResourceLocation
@@ -40,10 +41,13 @@ actual object ArchieModels {
 	actual fun renderTypesOf(model: BakedModel, state: BlockState, random: RandomSource): List<RenderType> =
 		listOf(ItemBlockRenderTypes.getChunkRenderType(state))
 
+	actual fun quadsOf(model: BakedModel, state: BlockState, side: Direction?, random: RandomSource, renderType: RenderType?): List<BakedQuad> =
+		if (model is Adapter<*>) model.model.quads(state, side, random, null, renderType) else model.getQuads(state, side, random)
+
 	actual fun <T : Any> adapt(model: DataModel<T>): BakedModel = Adapter(model)
 
 	/** A [DataModel] drawn through the renderer API with its block entity's render data. */
-	private class Adapter<T : Any>(private val model: DataModel<T>) : BakedModel by model {
+	private class Adapter<T : Any>(val model: DataModel<T>) : BakedModel by model {
 		override fun isVanillaAdapter(): Boolean = false
 
 		override fun emitBlockQuads(

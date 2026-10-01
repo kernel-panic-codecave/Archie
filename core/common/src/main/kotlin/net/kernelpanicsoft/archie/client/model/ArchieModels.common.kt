@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.archie.client.model
 
 import net.minecraft.client.renderer.RenderType
+import net.minecraft.client.renderer.block.model.BakedQuad
+import net.minecraft.core.Direction
 import net.minecraft.client.resources.model.BakedModel
 import net.minecraft.resources.ResourceLocation
 import net.minecraft.util.RandomSource
@@ -28,6 +30,13 @@ expect object ArchieModels {
 
 	/** The chunk layers [model] draws [state] in, as this loader decides them. */
 	fun renderTypesOf(model: BakedModel, state: BlockState, random: RandomSource): List<RenderType>
+
+	/**
+	 * [model]'s quads for [state] culled against [side] (or never culled, for `null`), only those it
+	 * draws in [renderType] - every one for `null`. A model with one layer gives all its quads for
+	 * that layer; a [DataModel] answers per layer itself, with no data.
+	 */
+	fun quadsOf(model: BakedModel, state: BlockState, side: Direction?, random: RandomSource, renderType: RenderType?): List<BakedQuad>
 
 	/** [model] behind this loader's adapter, which hands it its block entity's data. */
 	@ApiStatus.Internal
