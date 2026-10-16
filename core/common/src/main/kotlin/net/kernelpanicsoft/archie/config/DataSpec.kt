@@ -1974,7 +1974,7 @@ internal fun DataSpec.commentText(id: String): String
 	val key = contents.key
 	val language = net.minecraft.locale.Language.getInstance()
 	if (language.has(key)) return component.string
-	return ConfigLang.english(key) ?: component.string
+	return ConfigLang.english(key, javaClass.classLoader) ?: component.string
 }
 
 /** Mods' own en_us.json translations, read from the classpath on demand (by the key's namespace: `x.<mod>.…`). */
@@ -1982,12 +1982,13 @@ internal object ConfigLang
 {
 	private val loaded = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
 
-	fun english(key: String): String?
+	/** [loader]: the declaring mod's (its spec's class's): another mod's resources aren't visible from Archie's. */
+	fun english(key: String, loader: ClassLoader?): String?
 	{
 		val namespace = key.split('.').getOrNull(1) ?: return null
 		val table = loaded.getOrPut(namespace) {
 			val path = "assets/$namespace/lang/en_us.json"
-			val loaders = listOfNotNull(Thread.currentThread().contextClassLoader, ConfigLang::class.java.classLoader)
+			val loaders = listOfNotNull(loader, Thread.currentThread().contextClassLoader, ConfigLang::class.java.classLoader)
 			val stream = loaders.firstNotNullOfOrNull { it.getResourceAsStream(path) } ?: return@getOrPut emptyMap()
 			stream.use { input ->
 				val json = com.google.gson.JsonParser.parseReader(java.io.InputStreamReader(input, Charsets.UTF_8)).asJsonObject
