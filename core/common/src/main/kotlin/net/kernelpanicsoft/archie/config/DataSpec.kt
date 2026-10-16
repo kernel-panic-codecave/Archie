@@ -6,6 +6,7 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.descriptors.buildClassSerialDescriptor
 import kotlinx.serialization.encoding.*
 import net.kernelpanicsoft.archie.gui.util.KColor
+import net.kernelpanicsoft.archie.gui.util.KGradient
 import net.kernelpanicsoft.archie.serialization.SerializationManager
 import net.kernelpanicsoft.archie.util.isClothConfigLoaded
 import net.kernelpanicsoft.archie.util.onClient
@@ -80,6 +81,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 	internal val registryLists: MutableMap<String, List<ResourceLocation>> = mutableMapOf()
 	internal val keycodeLists: MutableMap<String, List<CommonKeyCode>> = mutableMapOf()
 	internal val colorLists: MutableMap<String, List<KColor>> = mutableMapOf()
+	internal val gradients: MutableMap<String, KGradient> = mutableMapOf()
 	internal val intMaps: MutableMap<String, Map<String, Int>> = mutableMapOf()
 	internal val longMaps: MutableMap<String, Map<String, Long>> = mutableMapOf()
 	internal val floatMaps: MutableMap<String, Map<String, Float>> = mutableMapOf()
@@ -1101,6 +1103,47 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			delegate.gated()
 		}
 
+	/**
+	 * Declares a [KGradient] config field: colour stops along 0..1, edited on a preview bar of the gradient (click to add
+	 * a stop, drag to move one, right-click to remove one, its colour typed in hex). See [color] for the remaining
+	 * parameter semantics.
+	 */
+	protected fun gradient(
+		title: Component,
+		comment: Component? = null,
+		alpha: Boolean = false,
+		default: KGradient = KGradient.even(KColor.BLACK, KColor.WHITE),
+		resetKey: Component? = null,
+		needsRestart: Boolean = false
+	): PropertyDelegateProvider<DataSpec, ReadWriteProperty<DataSpec, KGradient>> =
+		PropertyDelegateProvider { _, property ->
+			val id = property.name.toSnakeCase()
+			if (comment != null)
+			{
+				comments[id] = comment.string
+			}
+			onClient {
+				if (isClothConfigLoaded)
+					client.gradient(id, title, comment, alpha, default, resetKey, needsRestart)
+			}
+			types[id] = FieldType.Gradient
+			gradients.putIfAbsent(id, default)
+			val delegate = object : ReadWriteProperty<DataSpec, KGradient>
+			{
+				override fun getValue(
+					thisRef: DataSpec,
+					property: KProperty<*>
+				): KGradient = gradients.getOrPut(id) { default }
+
+				override fun setValue(
+					thisRef: DataSpec,
+					property: KProperty<*>,
+					value: KGradient
+				) { gradients[id] = value.sorted() }
+			}
+			delegate.gated()
+		}
+
 	/** Declares a `List<KColor>` config field. See [color] for parameter semantics. */
 	protected fun colorList(
 		title: Component,
@@ -1583,6 +1626,9 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 									is FieldType.ColorList -> colorLists[key] =
 										decodeSerializableElement(descriptor, index, type.serializer)
 
+									is FieldType.Gradient -> gradients[key] =
+										decodeSerializableElement(descriptor, index, type.serializer)
+
 									is FieldType.IntMap -> intMaps[key] =
 										decodeSerializableElement(descriptor, index, type.serializer)
 
@@ -1789,6 +1835,13 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 							index,
 							type.serializer,
 							value.colorLists[key]!!
+						)
+
+						is FieldType.Gradient -> encodeSerializableElement(
+							descriptor,
+							index,
+							type.serializer,
+							value.gradients[key]!!
 						)
 
 						is FieldType.IntMap -> encodeSerializableElement(
