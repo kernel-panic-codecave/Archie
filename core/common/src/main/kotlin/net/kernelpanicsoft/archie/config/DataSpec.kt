@@ -59,6 +59,8 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 
 	internal val types: MutableMap<String, FieldType<*>> = linkedMapOf()
 	internal val comments: MutableMap<String, String> = mutableMapOf()
+	/** The comments as declared, resolved to text only when the file is written ([commentText]). */
+	internal val commentComponents: MutableMap<String, Component> = mutableMapOf()
 	internal val booleans: MutableMap<String, Boolean> = mutableMapOf()
 	internal val ints: MutableMap<String, Int> = mutableMapOf()
 	internal val longs: MutableMap<String, Long> = mutableMapOf()
@@ -176,7 +178,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.boolean(id, title, comment, default, resetKey)
@@ -211,7 +213,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.int(id, title, comment, default, resetKey)
@@ -246,7 +248,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.long(id, title, comment, default, resetKey)
@@ -290,7 +292,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.intSlider(id, title, comment, min, max, default, resetKey)
@@ -327,7 +329,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.longSlider(id, title, comment, min, max, default, resetKey)
@@ -362,7 +364,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.float(id, title, comment, default, resetKey)
@@ -397,7 +399,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.double(id, title, comment, default, resetKey)
@@ -432,7 +434,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.string(id, title, comment, default, resetKey)
@@ -477,7 +479,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.spec(id, title, comment, default, resetKey)
@@ -566,7 +568,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.configRef(id, title, comment, options, default, resetKey)
@@ -614,7 +616,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.registry(id, title, comment, default, registry, resetKey, subclass)
@@ -655,7 +657,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.keycode(id, title, comment, default, resetKey)
@@ -696,7 +698,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				if (isClothConfigLoaded)
@@ -740,7 +742,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.enumSelector(id, title, comment, kclass, default, resetKey)
@@ -785,7 +787,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.selector(id, title, comment, kclass, default, entries, resetKey)
@@ -820,7 +822,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.intList(id, title, comment, default, resetKey)
@@ -855,7 +857,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.longList(id, title, comment, default, resetKey)
@@ -890,7 +892,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.floatList(id, title, comment, default, resetKey)
@@ -925,7 +927,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.doubleList(id, title, comment, default, resetKey)
@@ -960,7 +962,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.stringList(id, title, comment, default, resetKey)
@@ -997,7 +999,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.specList(id, title, comment, default, factory, resetKey)
@@ -1041,7 +1043,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.registryList(id, title, comment, default, factory, registry, resetKey, subclass)
@@ -1080,7 +1082,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.keycodeList(id, title, comment, default, factory, resetKey)
@@ -1120,7 +1122,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				if (isClothConfigLoaded)
@@ -1158,7 +1160,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				if (isClothConfigLoaded)
@@ -1194,7 +1196,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.intMap(id, title, comment, default, resetKey)
@@ -1229,7 +1231,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.longMap(id, title, comment, default, resetKey)
@@ -1264,7 +1266,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.floatMap(id, title, comment, default, resetKey)
@@ -1299,7 +1301,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.doubleMap(id, title, comment, default, resetKey)
@@ -1334,7 +1336,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.stringMap(id, title, comment, default, resetKey)
@@ -1371,7 +1373,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.specMap(id, title, comment, default, factory, resetKey)
@@ -1412,7 +1414,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.registryMap(id, title, comment, default, factory, registry, resetKey, subclass)
@@ -1451,7 +1453,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			val id = property.name.toSnakeCase()
 			if (comment != null)
 			{
-				comments[id] = comment.string
+				commentComponents[id] = comment; comments[id] = comment.string
 			}
 			onClient {
 				client.keycodeMap(id, title, comment, default, factory, resetKey)
@@ -1488,7 +1490,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		val id = property.name.toSnakeCase()
 		if (comment != null)
 		{
-			comments[id] = comment.string
+			commentComponents[id] = comment; comments[id] = comment.string
 		}
 		onClient {
 			if (isClothConfigLoaded)
@@ -1531,8 +1533,9 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 							annotations = buildList {
 								if (id in comments)
 								{
-									add(TomlComment(comments[id]!!))
-									add(SerialComment(comments[id]!!))
+									val text = commentText(id)
+									add(TomlComment(text))
+									add(SerialComment(text))
 								}
 							}
 						)
@@ -1959,3 +1962,38 @@ internal fun DataSpec.wireAccessPredicate(owner: ConfigSpec) = forEachDescendant
 	spec.accessPredicate = { owner.predicate() }
 }
 
+/**
+ * The comment of field [id] as text for the config file. Comments are declared while mods are constructed, before any
+ * language is loaded (and a dedicated server never loads mods' translations), so a translatable one resolved then is
+ * its key: resolved here instead, from the current language if it has the key, else from the key's mod's own en_us.json.
+ */
+internal fun DataSpec.commentText(id: String): String
+{
+	val component = commentComponents[id] ?: return comments[id] ?: ""
+	val contents = component.contents as? net.minecraft.network.chat.contents.TranslatableContents ?: return component.string
+	val key = contents.key
+	val language = net.minecraft.locale.Language.getInstance()
+	if (language.has(key)) return component.string
+	return ConfigLang.english(key) ?: component.string
+}
+
+/** Mods' own en_us.json translations, read from the classpath on demand (by the key's namespace: `x.<mod>.…`). */
+internal object ConfigLang
+{
+	private val loaded = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()
+
+	fun english(key: String): String?
+	{
+		val namespace = key.split('.').getOrNull(1) ?: return null
+		val table = loaded.getOrPut(namespace) {
+			val path = "assets/$namespace/lang/en_us.json"
+			val loaders = listOfNotNull(Thread.currentThread().contextClassLoader, ConfigLang::class.java.classLoader)
+			val stream = loaders.firstNotNullOfOrNull { it.getResourceAsStream(path) } ?: return@getOrPut emptyMap()
+			stream.use { input ->
+				val json = com.google.gson.JsonParser.parseReader(java.io.InputStreamReader(input, Charsets.UTF_8)).asJsonObject
+				json.entrySet().associate { it.key to it.value.asString }
+			}
+		}
+		return table[key]
+	}
+}
