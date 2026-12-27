@@ -299,7 +299,15 @@ publisher {
 	}
 
 	curseID = "1029738"
-	githubRepo = "https://github.com/kernel-panic-codecave/Archie"
+	github {
+		repo("https://github.com/kernel-panic-codecave/Archie")
+		// The tag that started the release workflow, whatever it's called. Never one made here: pushing
+		// a tag is what starts that workflow, so making one would release the same version twice.
+		tag(System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" } ?: "v$releaseVersion")
+		createTag(false)
+		createRelease(true)
+		updateRelease(true)
+	}
 
 	projectVersion = "${libs.versions.minecraft.get()}-$releaseVersion"
 	displayName = "Archie-Merged-${projectVersion.get()}"
