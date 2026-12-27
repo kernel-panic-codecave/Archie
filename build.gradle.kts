@@ -31,8 +31,8 @@ val sharedProperties = kotlin.runCatching {
 	}
 }.getOrNull()
 
-// Not committed - local.properties (repo root) holds reposilite.username/reposilite.password for
-// developer machines; CI supplies REPOSILITE_USERNAME/REPOSILITE_PASSWORD env vars instead.
+// Not committed - local.properties (repo root) holds the API keys, and optionally maven_repo_dir, on
+// developer machines; CI supplies the same names in capitals as env vars instead.
 val localProperties = kotlin.runCatching {
 	val localPropsFile = rootDir.resolve("local.properties")
 	if (localPropsFile.exists()) loadProperties(localPropsFile.path) else null
@@ -128,7 +128,7 @@ subprojects {
 		"testRuntimeOnly"(rootProject.libs.junit.platform.launcher)
 	}
 
-	// One MavenPublication per module, published to kernelpanicsoft.net's Reposilite - archie-core/
+	// One MavenPublication per module, for maven.kernelpanicsoft.net (see publishMaven) - archie-core/
 	// -datagen/-gametest are real consumable libraries; archie-test is a dev playground, never
 	// published (matches fusioner/dokka's own product/test split above).
 	//
@@ -156,24 +156,11 @@ subprojects {
 						from(components["java"])
 					}
 				}
+			}
 
-				repositories {
-					mavenLocal()
-					maven {
-						name = "Reposilite"
-						val releasesUrl = "https://maven.kernelpanicsoft.net/releases"
-						val snapshotsUrl = "https://maven.kernelpanicsoft.net/snapshots"
-
-						url = uri(if (version.toString().endsWith("SNAPSHOT")) snapshotsUrl else releasesUrl)
-
-						credentials {
-							username = localProperties?.getProperty("reposilite.username")
-								?: System.getenv("REPOSILITE_USERNAME")
-							password = localProperties?.getProperty("reposilite.password")
-								?: System.getenv("REPOSILITE_PASSWORD")
-						}
-					}
-				}
+			rootProject.tasks.named<Exec>("publishMaven") {
+				dependsOn(tasks.named("publishToMavenLocal"))
+				args("${project.group.toString().replace('.', '/')}/${base.archivesName.get()}/${project.version}")
 			}
 		}
 	}
@@ -308,12 +295,10 @@ val releaseVersion = if (isSnapshot) "$baseVersion-alpha$alphaNumber" else baseV
 publisher {
 	apiKeys {
 		curseforge("curseforge_api_key".localOrEnv)
-		modrinth("modrinth_api_key".localOrEnv)
 		github("github_token".localOrEnv)
 	}
 
 	curseID = "1029738"
-	modrinthID = "archie"
 	githubRepo = "https://github.com/kernel-panic-codecave/Archie"
 
 	projectVersion = "${libs.versions.minecraft.get()}-$releaseVersion"
@@ -329,10 +314,6 @@ publisher {
 
 	curseDepends {
 		required = listOf("fabric-api", "fabric-language-kotlin", "kotlinlangforge", "architectury-api", "cloth-config")
-	}
-
-	modrinthDepends {
-		required = listOf("fabric-api", "fabric-language-kotlin", "kotlin-lang-forge", "architectury-api", "cloth-config")
 	}
 }
 
@@ -352,8 +333,18 @@ tasks {
 	assemble {
 		finalizedBy(fusejars)
 	}
+	// maven.kernelpanicsoft.net is a git repository served by GitHub Pages, so publishing to it is
+	// copying the files into a checkout and pushing: its own publish.sh does both. Every published
+	// module adds itself to the arguments (see subprojects{} above).
+	register<Exec>("publishMaven") {
+		group = "publishing"
+		description = "Publishes the modules to maven.kernelpanicsoft.net, and nothing anywhere else."
+		workingDir = rootDir.resolve("maven_repo_dir".localOrEnv ?: "../maven")
+		environment("MAVEN_LOCAL", File(repositories.mavenLocal().url).path)
+		commandLine("./publish.sh", "--push")
+	}
 	named("publish") {
-		dependsOn(publishMod)
+		dependsOn(publishMod, "publishMaven")
 	}
 	register<Exec>("publishDocs") {
 		dependsOn(getByName("embedDokkaIntoMkDocs"))
@@ -380,7 +371,11 @@ tasks {
 			"--latest-path", "build/latest-changelog.md",
 		)
 	}
-	listOf("publishCurseforge", "publishModrinth", "publishGitHub", "publishMod").forEach {
-		named(it) { dependsOn(getByName("generateChangelog")) }
+	listOf("publishCurseforge", "publishGitHub", "publishMod").forEach {
+		named(it) {
+			dependsOn(getByName("generateChangelog"))
+			// The maven can be published again after a failure; an upload to a mod site can't.
+			mustRunAfter("publishMaven")
+		}
 	}
 }

@@ -1,16 +1,18 @@
 name: release
 
-# Publishes a tagged version: the fused jar goes to CurseForge, Modrinth and a GitHub release via
+# Publishes a tagged version: the fused jar goes to CurseForge and a GitHub release via
 # `publishMod` (see the `publisher {}` block in build.gradle.kts), with the changelog it uploads
 # generated from the commits since the previous tag. `publish` depends on `publishMod`, so the run
-# also pushes the maven artifacts to Reposilite - which is what lets a consumer compile against the
+# also pushes the maven artifacts to the maven repository (served by GitHub Pages at
+# maven.kernelpanicsoft.net) - which is what lets a consumer compile against the
 # version that was just released, rather than only being able to download its jar.
 #
 # Cut a release by tagging the branch tip: `git tag v0.1.0 && git push origin v0.1.0`. A
 # `-SNAPSHOT` version in gradle.properties publishes as an alpha; anything else as a release.
 #
-# Needs CURSEFORGE_API_KEY, MODRINTH_API_KEY and REPOSILITE_USERNAME/REPOSILITE_PASSWORD as
-# repository secrets. The GitHub release uses the workflow's own token.
+# Needs CURSEFORGE_API_KEY and MAVEN_DEPLOY_KEY as repository secrets, the latter being the private
+# half of a deploy key with write access to kernel-panic-codecave/maven. The GitHub release uses the
+# workflow's own token.
 
 on:
   push:
@@ -30,6 +32,18 @@ jobs:
           # The changelog is generated from the commits since the previous tag, so the whole
           # history has to be here - a shallow clone would produce an empty one.
           fetch-depth: 0
+
+      - name: Check out the maven repository
+        uses: actions/checkout@v7
+        with:
+          repository: kernel-panic-codecave/maven
+          ssh-key: ${{ secrets.MAVEN_DEPLOY_KEY }}
+          path: build/maven
+
+      - name: Name the committer
+        run: |
+          git -C build/maven config user.name github-actions[bot]
+          git -C build/maven config user.email 41898282+github-actions[bot]@users.noreply.github.com
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -51,9 +65,7 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ github.token }}
           CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
-          MODRINTH_API_KEY: ${{ secrets.MODRINTH_API_KEY }}
-          REPOSILITE_USERNAME: ${{ secrets.REPOSILITE_USERNAME }}
-          REPOSILITE_PASSWORD: ${{ secrets.REPOSILITE_PASSWORD }}
+          MAVEN_REPO_DIR: build/maven
         # `assemble` before `publish`, not `publish` alone: fusejars is wired as a finalizer of
         # build/assemble, so publishing on its own fuses whatever loader jars a fresh checkout
         # happens to have - which is none, producing a merged jar CurseForge rejects for having no

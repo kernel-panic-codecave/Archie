@@ -1,11 +1,9 @@
-![Banner](https://cdn.modrinth.com/data/cached_images/fe4ae38fa51aedc5f0035b1eb6ee85bd16046274.png)
+![Banner](core/common/src/main/resources/assets/archie/banner.png)
 
-[![Modrinth downloads](https://badges.moddingx.org/modrinth/downloads/archie?style=flat)](https://modrinth.com/mod/archie)
 [![CurseForge downloads](https://badges.moddingx.org/curseforge/downloads/1029738?style=flat)](https://www.curseforge.com/minecraft/mc-mods/archie)
-[![MC versions](https://badges.moddingx.org/modrinth/versions/archie?style=flat)](https://modrinth.com/mod/archie)
+[![MC versions](https://badges.moddingx.org/curseforge/versions/1029738?style=flat)](https://www.curseforge.com/minecraft/mc-mods/archie)
 
-<!-- Badges from https://github.com/ModdingX/ModBadges. CurseForge takes the numeric project id,
-     Modrinth the slug. -->
+<!-- Badges from https://github.com/ModdingX/ModBadges. CurseForge takes the numeric project id. -->
 
 **Archie** is a Kotlin-first library mod for Fabric and NeoForge, built on Architectury.
 
