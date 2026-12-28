@@ -254,6 +254,10 @@ object Archie
 					title = Component.literal("Test Color List"),
 				)
 
+				val testGradient by gradient(
+					title = Component.literal("Test Gradient"),
+				)
+
 				val testIntMap by intMap(
 					title = Component.literal("Test Int Map"),
 				)

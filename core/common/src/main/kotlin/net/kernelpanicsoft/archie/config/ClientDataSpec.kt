@@ -7,6 +7,8 @@ import me.shedaniel.clothconfig2.gui.entries.SubCategoryListEntry
 import me.shedaniel.math.Color
 import net.kernelpanicsoft.archie.config.builder.*
 import net.kernelpanicsoft.archie.gui.util.KColor
+import net.kernelpanicsoft.archie.gui.util.KGradient
+import java.util.Optional
 import net.kernelpanicsoft.archie.util.toMutableEntry
 import net.minecraft.core.Registry
 import net.minecraft.network.chat.Component
@@ -962,6 +964,34 @@ class ClientDataSpec(internal val spec: DataSpec)
 				.build()
 			resetButtonKey = reset
 			ret
+		}
+	}
+
+	internal fun gradient(
+		id: String,
+		title: Component,
+		comment: Component? = null,
+		alpha: Boolean = false,
+		default: KGradient,
+		resetKey: Component? = null,
+		needsRestart: Boolean = false
+	)
+	{
+		if (comment != null)
+		{
+			comment(comment)
+		}
+		builders.add {
+			GradientEntry(
+				title,
+				spec.gradients.getOrPut(id) { default },
+				resetKey ?: resetButtonKey,
+				{ default },
+				{ spec.gradients[id] = it.sorted() },
+				{ Optional.empty() },
+				alpha,
+				needsRestart
+			)
 		}
 	}
 

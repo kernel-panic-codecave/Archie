@@ -12,6 +12,7 @@ import kotlinx.serialization.serializer
 import net.kernelpanicsoft.archie.serialization.DeferredListSerializer
 import net.kernelpanicsoft.archie.serialization.DeferredMapSerializer
 import net.kernelpanicsoft.archie.gui.util.KColor
+import net.kernelpanicsoft.archie.gui.util.KGradient
 import net.kernelpanicsoft.archie.serialization.SerializationManager
 import net.kernelpanicsoft.archie.serialization.serializers.ResourceLocationSerializer
 import net.minecraft.resources.ResourceLocation
@@ -159,6 +160,11 @@ internal sealed class FieldType<T>
 	data object ColorList : FieldType<List<KColor>>()
 	{
 		override val serializer: KSerializer<List<KColor>> = ListSerializer(KColor.serializer())
+	}
+
+	data object Gradient : FieldType<KGradient>()
+	{
+		override val serializer: KSerializer<KGradient> = KGradient.serializer()
 	}
 
 	data object IntMap : FieldType<Map<kotlin.String, kotlin.Int>>()
