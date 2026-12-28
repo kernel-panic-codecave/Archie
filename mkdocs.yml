@@ -27,7 +27,7 @@ theme:
       - navigation.instant.progress
       - navigation.instant.preview
       - navigation.path
-      # - navigation.prune
+      - navigation.prune
       - navigation.sections
       - navigation.tabs
       # - navigation.tabs.sticky
