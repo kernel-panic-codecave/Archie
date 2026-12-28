@@ -1,7 +1,7 @@
 {
   "states": {
     "default": {
-      "texture": "archie:bedrock/tab_game",
+      "texture": "archie:bedrock/tab_game_dark",
       "texture_size": {
         "width": 26,
         "height": 32
@@ -10,16 +10,16 @@
       "height": 32
     },
     "focused": {
-      "texture": "archie:bedrock/tab_game_focused"
+      "texture": "archie:bedrock/tab_game_focused_dark"
     },
     "clicked": {
-      "texture": "archie:bedrock/tab_game_selected"
+      "texture": "archie:bedrock/tab_game_selected_dark"
     },
     "clicked_and_focused": {
-      "texture": "archie:bedrock/tab_game_selected_highlighted"
+      "texture": "archie:bedrock/tab_game_selected_highlighted_dark"
     },
     "disabled": {
-      "texture": "archie:bedrock/tab_game_disabled"
+      "texture": "archie:bedrock/tab_game_disabled_dark"
     }
   }
 }

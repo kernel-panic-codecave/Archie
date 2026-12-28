@@ -1,0 +1,37 @@
+{
+  "states": {
+    "default": {
+      "texture": "archie:bedrock/node_frame_task_unobtained_dark",
+      "texture_size": {
+        "width": 26,
+        "height": 26
+      },
+      "width": 26,
+      "height": 26
+    },
+    "unobtained": {
+      "texture": "archie:bedrock/node_frame_task_unobtained_dark"
+    },
+    "obtained": {
+      "texture": "archie:bedrock/node_frame_task_obtained_dark"
+    }
+  },
+  "variants": {
+    "goal": {
+      "unobtained": {
+        "texture": "archie:bedrock/node_frame_goal_unobtained_dark"
+      },
+      "obtained": {
+        "texture": "archie:bedrock/node_frame_goal_obtained_dark"
+      }
+    },
+    "challenge": {
+      "unobtained": {
+        "texture": "archie:bedrock/node_frame_challenge_unobtained_dark"
+      },
+      "obtained": {
+        "texture": "archie:bedrock/node_frame_challenge_obtained_dark"
+      }
+    }
+  }
+}
