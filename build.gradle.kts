@@ -83,7 +83,6 @@ subprojects {
 			name = "kernelpanic snapshots"
 			url = uri("https://maven.kernelpanicsoft.net/snapshots")
 		}
-		maven("https://maven.pkg.jetbrains.space/public/p/compose/dev")
 		maven("https://maven.parchmentmc.org")
 		maven("https://maven.fabricmc.net/")
 		maven("https://maven.neoforged.net/releases/")
