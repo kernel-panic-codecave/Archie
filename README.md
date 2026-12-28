@@ -1,95 +1,102 @@
-![Banner](core/common/src/main/resources/assets/archie/banner.png)
+![Archie](core/common/src/main/resources/assets/archie/banner.png)
 
 [![CurseForge downloads](https://badges.moddingx.org/curseforge/downloads/1029738?style=flat)](https://www.curseforge.com/minecraft/mc-mods/archie)
 [![MC versions](https://badges.moddingx.org/curseforge/versions/1029738?style=flat)](https://www.curseforge.com/minecraft/mc-mods/archie)
 
 <!-- Badges from https://github.com/ModdingX/ModBadges. CurseForge takes the numeric project id. -->
 
-**Archie** is a Kotlin-first library mod for Fabric and NeoForge, built on Architectury.
+Archie is a library for writing Minecraft mods in Kotlin. It works on Fabric and NeoForge, and lets you share most of your code between them using Architectury.
 
-It carries the parts every mod ends up writing for itself — screens, config, packets, saved state,
-storage capabilities — as one set of Kotlin APIs that behave the same on both loaders.
+If you're a player, you only need Archie because another mod uses it. Install it with the mods listed under [Requirements](#requirements).
 
-Here because another mod asked for it? Install it alongside and it does its work out of sight.
+If you're a modder, it gives you:
 
----
+- GUIs written with Compose
+- saved data for block entities and items, with optional syncing to the client
+- config files with a generated settings screen
+- packets defined as Kotlin data classes
+- item, fluid and energy storage that works with each loader's own system
+- helpers for registries, data generation and GameTests
 
-## Screens are Compose
+Archie is still in development, so expect the API to change. The guides are at [docs.kernelpanicsoft.net/Archie](https://docs.kernelpanicsoft.net/Archie/).
 
-Archie runs a real Compose runtime inside Minecraft, so a screen is a function of its state and
-redraws itself when that state changes.
+## Requirements
+
+Minecraft 1.21.1, plus:
+
+| Fabric | NeoForge |
+|---|---|
+| [Architectury API](https://modrinth.com/mod/architectury-api) | [Architectury API](https://modrinth.com/mod/architectury-api) |
+| [Fabric API](https://modrinth.com/mod/fabric-api) | [KotlinLangForge](https://modrinth.com/mod/kotlin-lang-forge) |
+| [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin) | |
+
+[Cloth Config](https://modrinth.com/mod/cloth-config) is optional. You need it to open the config screens in game.
+
+## Adding it to your mod
+
+Only snapshot builds are available for now:
 
 ```kotlin
-class MyScreen(menu: MyMenu, inventory: Inventory, title: Component) :
-	ComposeContainerScreen<MyMenu>(menu, inventory, title) {
-	init { start { content() } }
+repositories {
+	maven("https://maven.kernelpanicsoft.net/snapshots")
+}
 
-	@Composable
-	fun content() {
-		var amount by remember { mutableStateOf(0) }
-		ContainerPanel(contentWidth = 18 * 9) {
-			Column(verticalArrangement = Arrangement.spacedBy(6)) {
-				Label(Component.literal("Amount: $amount"))
-				Button(onClick = { amount++ }) { Text(Component.literal("More")) }
-				Slots("input")
+dependencies {
+	// In your Fabric module. Use archie-core-neoforge or archie-core-common in the others.
+	modImplementation("net.kernelpanicsoft.archie:archie-core-fabric:0.1.0-SNAPSHOT")
+}
+```
+
+Data generation and GameTest support are separate, so they don't end up in your players' game. Add `archie-core-datagen-fabric` or `archie-core-gametest-fabric` (or the `-neoforge` versions) to your development setup if you want them.
+
+## Examples
+
+### Screens
+
+Screens are Compose functions. When the state changes, the screen updates.
+
+```kotlin
+class CounterScreen : ComposeScreen(Component.literal("Counter")) {
+	override fun init() {
+		super.init()
+		start {
+			var count by remember { mutableStateOf(0) }
+			Column {
+				Text(Component.literal("Count: $count"))
+				Button(onClick = { count++ }) { Text(Component.literal("Add one")) }
 			}
 		}
 	}
 }
 ```
 
-The widget set covers what a machine GUI needs: **Text**, **Icon**, **Texture**, **Divider**,
-**Spacer**, **ProgressBar**, **FluidTank**, **EnergyBar**; **Button**, **Checkbox**, **Switch**,
-**Radio**, **Slider**, **Dropdown**, **ColorPicker**, **TextField**; and containers from **Panel**
-and **TabContainer** through **Scrollable**, **Collapsible**, **Table**, **PannableCanvas** and a
-**NodeTreeView** for graph-shaped data. Dialogs and multi-step **Wizard** flows come as primitives
-to build from.
+There are widgets for the usual machine GUI parts, such as item slots, fluid tanks, energy bars, text fields, tabs and scrolling lists. Resource packs can change how they look. See the [GUI guide](docs/gui.md).
 
-Modifiers chain the way they do in Compose proper — `Modifier.size(...).tooltip(...).onScroll { }` —
-and layout is `Row`/`Column`/`Box` with real arrangement and alignment. Anything drawn inside a
-**layer** — a modal, a popup editor — participates fully: it takes input first, and it declares its
-own tooltip without the host screen knowing it exists.
+### Saved data
 
-Themes are data. A `ComposableTheme` names the textures and colours each widget draws with, loaded
-from resource packs, so a pack restyles every Archie screen at once and a mod ships its own look
-without forking a widget.
-
-## Menus that sync themselves
-
-`ComposeBlockContainerMenu` pairs a block entity with its screen, and `BlockEntityStateManager`
-keeps every field marked `@Sync` current on the client as it changes. Slots come from real storages
-— `ArchieItemSlot`, `ArchieFluidSlot`, and menu slots backed by Common Storage Lib — so a slot shows
-what the storage holds.
-
-## State that persists itself
-
-`NBTHolder` gives a block entity or an item stack typed, delegated fields that read and write NBT on
-their own:
+Extend `NBTBlockEntity` and declare your fields. Archie saves and loads them for you. Fields marked `@Sync` are also sent to the client.
 
 ```kotlin
-class MyBlockEntity(pos: BlockPos, state: BlockState) : NBTBlockEntity(TYPE, pos, state) {
-	@Sync var progress: Int by field(Int.serializer()) { 0 }
-	val inventory: ArchieItemStorage by itemField(9)
-	val jobs: ObservableList<Job> by listField(Job.serializer()) { emptyList() }
+class MachineBlockEntity(pos: BlockPos, state: BlockState) : NBTBlockEntity(TYPE, pos, state) {
+	@Sync
+	var progress: Int by field(Int.serializer()) { 0 }
+	val inventory by itemField(9)
 }
 ```
 
-Fields nest, so a whole sub-object round-trips as one field. `ObservableList` and `ObservableMap`
-persist every mutation made through them. `@Sync` marks what the client needs. Data attachments
-cover state belonging to something you do not own.
+See the [serialization guide](docs/serialization.md).
 
-## Config with a screen for free
+### Config
 
-A config is a Kotlin object of typed fields. Archie writes the file, generates the Cloth Config
-screen, and — for a server spec — pushes the values to each client as it joins.
+Each setting is a property. Archie writes the file and builds the settings screen from it. Server settings are saved with the world and sent to players when they join.
 
 ```kotlin
 object MyConfig : ConfigContainer(MOD) {
 	object Gameplay : ConfigSpec.Server(MOD, Component.literal("Gameplay")) {
 		object Machines : CategorySpec(Component.literal("Machines")) {
 			var speed by intSlider(
-				Component.literal("Speed"),
-				Component.literal("Ticks per operation."),
+				title = Component.literal("Speed"),
+				comment = Component.literal("Ticks per operation"),
 				min = 1, max = 200, default = 20,
 			)
 		}
@@ -97,104 +104,68 @@ object MyConfig : ConfigContainer(MOD) {
 }
 ```
 
-Fields cover booleans, numbers with or without sliders, strings, enums and arbitrary selectors,
-colours, keybinds, lists, maps, registry entries, and nested specs.
+Call `MyConfig.init()` when your mod starts, then read the value with `MyConfig.Gameplay.Machines.speed`. See the [config guide](docs/config.md).
 
-## Packets are data classes
-
-`NetworkChannel` registers `@Serializable` Kotlin classes, so a packet is its own wire format.
+### Packets
 
 ```kotlin
-object MyChannel : NetworkChannel(MOD % "main") {
-	fun init() {
-		serverbound(SetSpeedPacket::class) { packet, context -> packet.handleOnServer(context) }
-		onClient { clientbound(StatusPacket::class) { packet, _ -> packet.handleOnClient() } }
-	}
+@Serializable
+data class SetSpeed(val speed: Int)
+
+val CHANNEL = NetworkChannel(MOD % "main")
+
+// When your mod starts:
+CHANNEL.serverbound<SetSpeed> { packet, context ->
+	// runs on the server
 }
+CHANNEL.register()
+
+// From the client:
+CHANNEL.toServer(SetSpeed(20))
 ```
 
-## Storage and capabilities
+See the [networking guide](docs/networking.md).
 
-One set of item, fluid and energy storages that expose themselves to whichever capability system the
-loader has: `exposeItemStorage`, `exposeFluidStorage` and their siblings take a block entity type
-and a selector, and the platform difference ends there. Registries, creative tabs and custom model
-registration work the same way — declare once, get both loaders.
+### Storage
 
-## Datagen and GameTest
-
-Two further mods, dev-time only, never on a player's classpath:
-
-- **`archie-datagen`** — a Kotlin DSL for models, blockstates, lang, tags, recipes, loot tables and
-  advancements, with builders that read as the JSON they produce.
-- **`archie-gametest`** — a GameTest harness with assertions, a JUnit bridge, a client-side harness
-  for screens, and screenshot comparison for testing what a GUI actually draws.
-
-## Using it
+This lets pipes and other mods use your block's inventory on both loaders:
 
 ```kotlin
-repositories {
-	maven("https://maven.kernelpanicsoft.net/releases")
-	maven("https://maven.kernelpanicsoft.net/snapshots")
-}
-
-dependencies {
-	// per loader module
-	modApi("net.kernelpanicsoft.archie:archie-core-fabric:<version>")
-
-	// dev-time only
-	modCompileOnly("net.kernelpanicsoft.archie:archie-core-gametest-fabric:<version>")
-	modLocalRuntime("net.kernelpanicsoft.archie:archie-core-gametest-fabric:<version>")
-}
+MACHINE.exposeItemStorage { machine -> machine.inventory }
 ```
 
-Artifacts are `archie-core-{common,fabric,neoforge}`, with `archie-core-datagen-*` and
-`archie-core-gametest-*` alongside them.
+There are fluid and energy versions too. See the [storage guide](docs/transfer.md).
 
-Full guides live at [docs.kernelpanicsoft.net/Archie](https://docs.kernelpanicsoft.net/Archie/) and
-in [`docs/`](docs).
-
----
-
-## Requirements
-
-- Minecraft **1.21.1**
-- **Fabric** or **NeoForge**
-- [Architectury API](https://modrinth.com/mod/architectury-api),
-  [Cloth Config](https://modrinth.com/mod/cloth-config) — plus Fabric API and Fabric Language
-  Kotlin on Fabric
-
-## Status
-
-Pre-release. Everything above is built and in use by
-[Boilerplate](https://github.com/kernel-panic-codecave/Boilerplate), which is what the API is
-exercised against — so expect it to keep moving where that use finds rough edges.
-
-Bug reports and design arguments are equally welcome on the
-[issue tracker](https://github.com/kernel-panic-codecave/Archie/issues).
-
-## Building
-
-One Gradle build at the repo root. Four products - `core/` is the library, `datagen/` and
-`gametest/` are the dev-time mods above, and `test/` is a playground used to exercise Archie during
-development - each split `common`/`fabric`/`neoforge` and versioned by
-[Stonecutter](https://stonecutter.kikugie.dev/), so a project path carries the Minecraft version it
-is for:
+## Building Archie
 
 ```bash
 ./gradlew build
-./gradlew :core:fabric:1.21.1:runClient
-./gradlew :datagen:neoforge:1.21.1:runDatagen
-./gradlew :gametest:fabric:1.21.1:runGametest        # server-side suite
-./gradlew :gametest:fabric:1.21.1:runGametestClient  # client GUI harness
 ```
 
-Published artifacts keep the flat names the project paths no longer have:
-`archie-core-fabric`, `archie-core-gametest-neoforge`, and so on.
+| Folder | What's in it |
+|---|---|
+| `core` | The library |
+| `datagen` | Data generation |
+| `gametest` | GameTest support |
+| `test` | A test mod for trying things out |
 
-## Links
+Each one is split into `common`, `fabric` and `neoforge`. [Stonecutter](https://stonecutter.kikugie.dev/) adds the Minecraft version to the project path, so this starts the game on Fabric:
 
-- [Source](https://github.com/kernel-panic-codecave/Archie)
-- [Issues](https://github.com/kernel-panic-codecave/Archie/issues)
-- [Documentation](https://docs.kernelpanicsoft.net/Archie/)
+```bash
+./gradlew :core:fabric:1.21.1:runClient
+```
 
-Licensed under [GPL-3.0-or-later](LICENSE.md).
+And these run the tests, first on the server, then in the client:
+
+```bash
+./gradlew :gametest:fabric:1.21.1:runGametest
+./gradlew :gametest:fabric:1.21.1:runGametestClient
+```
+
+## Bugs and questions
+
+Please [open an issue](https://github.com/kernel-panic-codecave/Archie/issues).
+
+## License
+
+[GPL-3.0-or-later](LICENSE.md)

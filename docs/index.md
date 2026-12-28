@@ -30,19 +30,23 @@ It targets both **Fabric** and **NeoForge** via [Architectury](https://github.co
 
 ```kotlin
 repositories {
-    maven("https://maven.kernelpanicsoft.net/releases")
+    maven("https://maven.kernelpanicsoft.net/snapshots")
 }
 
 dependencies {
-    modImplementation("net.kernelpanicsoft:archie-fabric:<version>")
+    modImplementation("net.kernelpanicsoft.archie:archie-core-fabric:0.1.0-SNAPSHOT")
 }
 ```
 
 ### Gradle (NeoForge)
 
 ```kotlin
+repositories {
+    maven("https://maven.kernelpanicsoft.net/snapshots")
+}
+
 dependencies {
-    implementation("net.kernelpanicsoft:archie-neoforge:<version>")
+    modImplementation("net.kernelpanicsoft.archie:archie-core-neoforge:0.1.0-SNAPSHOT")
 }
 ```
 
