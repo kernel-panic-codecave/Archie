@@ -4,6 +4,9 @@ $dokka.linkExtension:md
 module:1.21.1
 net.kernelpanicsoft.archie
 net.kernelpanicsoft.archie.block.entity
+net.kernelpanicsoft.archie.client
+net.kernelpanicsoft.archie.client.model
+net.kernelpanicsoft.archie.client.shader
 net.kernelpanicsoft.archie.config
 net.kernelpanicsoft.archie.config.builder
 net.kernelpanicsoft.archie.config.entry
@@ -18,6 +21,7 @@ net.kernelpanicsoft.archie.gui
 net.kernelpanicsoft.archie.gui.access
 net.kernelpanicsoft.archie.gui.animation
 net.kernelpanicsoft.archie.gui.blockentity
+net.kernelpanicsoft.archie.gui.compat
 net.kernelpanicsoft.archie.gui.composables.basic
 net.kernelpanicsoft.archie.gui.composables.containers
 net.kernelpanicsoft.archie.gui.composables.input
@@ -39,6 +43,7 @@ net.kernelpanicsoft.archie.gui.util
 net.kernelpanicsoft.archie.gui.util.extension
 net.kernelpanicsoft.archie.mixin.client.gui
 net.kernelpanicsoft.archie.mixin.neoforge.client.gui
+net.kernelpanicsoft.archie.mixin.neoforge.client.model
 net.kernelpanicsoft.archie.mixin.neoforge.threading
 net.kernelpanicsoft.archie.networking
 net.kernelpanicsoft.archie.registries
