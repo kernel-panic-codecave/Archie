@@ -10,17 +10,12 @@ import net.minecraft.client.gui.screens.Screen
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Recursively dispatches [event] through the [LayoutNode] tree starting at [node].
+ * Passes an event to a node and its children, those in front first, until it's consumed.
  *
- * Children are processed in reverse z-index order (highest z first) so that the
- * topmost visible node receives the event first. Propagation stops as soon as
- * [InputEvent.isConsumed] becomes `true`.
- *
- * @param node      The root of the subtree to traverse.
- * @param event     The [InputEvent] being dispatched.
- * @param condition Optional per-node predicate; the [process] callback is only invoked
- *   when this returns `true` for a given node.
- * @param process   The callback invoked on each eligible node.
+ * @param node where to start
+ * @param event the event
+ * @param condition whether a node can get the event
+ * @param process passes the event to a node's modifiers
  */
 internal fun <T : InputEvent> Screen.processInputEvent(
     node: LayoutNode,
@@ -42,18 +37,10 @@ internal fun <T : InputEvent> Screen.processInputEvent(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Brings every node in [node]'s subtree up to date with whether the pointer is inside it,
- * firing ENTER/EXIT on exactly those whose status changed since the last call.
+ * Updates which nodes the mouse is on, and sends ENTER or EXIT to those that changed.
  *
- * Each transitioning node gets its **own** event rather than sharing one consumable event down
- * the tree. A shared event meant the first node to handle it consumed it and every other node
- * that also needed to transition was skipped - so a node could take an ENTER and never the
- * matching EXIT, leaving it hovered indefinitely. For the same reason consumption is not checked
- * between handlers on a single node: two `hoverable` modifiers layered on one node both need to
- * hear about it.
- *
- * Driven by current boundedness rather than by cursor movement, so content that moves under a
- * stationary cursor (a scroll, a filter, results arriving) reconciles correctly too.
+ * Each gets an event of its own. If they shared one, the first to consume it would keep it from the others, and they
+ * could stay hovered. It depends on where the nodes are and not on the mouse moving, so it's right after scrolling too.
  */
 internal fun reconcilePointerHover(node: LayoutNode, mouseX: Double, mouseY: Double) {
     val inside = node.isBounded(mouseX.toInt(), mouseY.toInt())
@@ -67,20 +54,16 @@ internal fun reconcilePointerHover(node: LayoutNode, mouseX: Double, mouseY: Dou
                 (el.onEvent as (UINode, PointerEvent) -> Unit)(node, event)
         }
     }
-    // Snapshot: recomposition can restructure children from the recomposer's own thread.
+    // Recomposition can change the children on another thread meanwhile.
     for (child in node.children.toList()) reconcilePointerHover(child, mouseX, mouseY)
 }
 
 /**
- * Dispatches a [PointerEvent] of [eventType] through the [node] tree.
+ * Passes a mouse event to the nodes the mouse is on.
  *
- * Only nodes that pass [condition] (default: bounded by the mouse position) receive
- * the event. Pass `global = true` to dispatch to all nodes regardless of bounds.
- *
- * @param button The [MouseButton] a press or release came from; leave it at [MouseButton.NONE]
- *   for an event no button produced.
- * @return The dispatched [PointerEvent] (check [PointerEvent.bypassSuper] to decide
- *   whether to call the vanilla screen's `super` method).
+ * @param button the [MouseButton], or [MouseButton.NONE] if the event has none
+ * @param global whether to pass it to every node instead
+ * @return the event. Check [PointerEvent.bypassSuper] before calling Minecraft's own code.
  */
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun Screen.processPointerEvent(
@@ -104,9 +87,9 @@ internal inline fun Screen.processPointerEvent(
 }
 
 /**
- * Dispatches a [ScrollEvent] through the [node] tree.
+ * Passes a scroll event to the nodes.
  *
- * @return The dispatched [ScrollEvent].
+ * @return the event
  */
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun Screen.processScrollEvent(
@@ -133,9 +116,9 @@ internal inline fun Screen.processScrollEvent(
 }
 
 /**
- * Dispatches a [DragEvent] through the [node] tree.
+ * Passes a drag event to the nodes.
  *
- * @return The dispatched [DragEvent].
+ * @return the event
  */
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun Screen.processDragEvent(
@@ -167,9 +150,9 @@ internal inline fun Screen.processDragEvent(
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Dispatches a [KeyEvent] through the [node] tree, chaining all [OnKeyEventModifier]s.
+ * Passes a key press to the nodes.
  *
- * @return The dispatched [KeyEvent].
+ * @return the event
  */
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun Screen.processKeyEvent(
@@ -189,9 +172,9 @@ internal inline fun Screen.processKeyEvent(
 }
 
 /**
- * Dispatches a [CharEvent] through the [node] tree, chaining all [OnCharTypedModifier]s.
+ * Passes a typed character to the nodes.
  *
- * @return The dispatched [CharEvent].
+ * @return the event
  */
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun Screen.processCharEvent(

@@ -51,21 +51,13 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
-/**
- * Provides the nearest [LayerStackManager] to composables inside a [net.kernelpanicsoft.archie.gui.ComposeScreen]
- * or [net.kernelpanicsoft.archie.gui.ComposeContainerScreen].
- *
- * Access via `LocalLayerManager.current` to push new overlay layers.
- */
+/** The screen's [LayerStackManager], for opening modals and other layers. */
 val LocalLayerManager = compositionLocalOf<LayerStackManager> {
     error("No LayerManager provided. Are you inside a ComposeScreen?")
 }
 
 /**
- * Like [LocalLayerManager], but `null` instead of throwing when there's no [LayerStackManager]
- * in scope - for code that wants to *opportunistically* interact with one (e.g. [net.kernelpanicsoft.archie.gui.theme.Theme]
- * publishing [LayerStackManager.rootTheme]) without requiring every caller to run inside a
- * [net.kernelpanicsoft.archie.gui.ComposeScreen].
+ * Like [LocalLayerManager], but `null` outside a [net.kernelpanicsoft.archie.gui.ComposeScreen] instead of throwing.
  */
 val LocalLayerManagerOrNull = compositionLocalOf<LayerStackManager?> { null }
 
@@ -91,24 +83,12 @@ data class ModalTransitionSpec(
 )
 
 /**
- * Manages an ordered stack of [Layer]s for a single screen.
+ * The layers of a screen: its own content at the bottom, and modals, dropdowns and tooltips on top of it. The top layer
+ * gets input first. Get it from [LocalLayerManager].
  *
- * The stack determines the rendering order (bottom to top) and input-dispatch priority
- * (top layer receives events first). Overlays such as dialogs, dropdowns, and tooltips
- * are each their own layer on top of the base screen content.
- *
- * Obtain an instance via the [LocalLayerManager] composition local.
- *
- * @param parentComposition The [CompositionContext] from the host screen, required
- *   when creating child [Composition]s for each layer.
- * @param screenLocals Wraps every layer's content in whatever `CompositionLocalProvider`
- *   the host screen needs visible screen-wide (e.g. `LocalScreen`, `LocalVanillaScreen`,
- *   [LocalLayerManager]). Each layer is its own top-level [Composition]
- *   parented directly to [parentComposition] rather than nested inside another layer's, so
- *   ordinary composition-local scoping - a `CompositionLocalProvider` wrapping only the base
- *   layer's own content, say - never reaches a later-pushed modal/dropdown/tooltip layer.
- *   [push] applies this to *every* layer it creates so all such locals stay implicitly shared
- *   across the whole stack instead of each caller needing to remember which ones to re-supply.
+ * @param parentComposition the screen's composition context
+ * @param screenLocals wraps the content of every layer, to provide the screen's composition locals. Layers are separate
+ *   compositions, so providing them in the base layer wouldn't reach the others.
  */
 class LayerStackManager(
     private val parentComposition: CompositionContext,
@@ -119,55 +99,22 @@ class LayerStackManager(
     val layers = mutableStateListOf<Layer>()
 
     /**
-     * Every [net.kernelpanicsoft.archie.gui.theme.Theme] scope currently mounted anywhere in
-     * this screen's base layer, in mount order (outermost first) - pushed/popped by
-     * [net.kernelpanicsoft.archie.gui.theme.Theme] itself via [LocalLayerManagerOrNull], so a
-     * nested `Theme {}` override sits on top of whatever it's nested inside while it's mounted,
-     * and the outer one resumes as [rootTheme] once it unmounts. See [rootTheme].
+     * The [Theme][net.kernelpanicsoft.archie.gui.theme.Theme]s in the base layer, innermost last. Each adds itself while
+     * it's part of the composition.
      */
     internal val themeStack = mutableStateListOf<ThemeData>()
 
-    /**
-     * The [ThemeData][net.kernelpanicsoft.archie.gui.theme.ThemeData] a newly-pushed layer
-     * (modal, dropdown, tooltip) should inherit: the innermost [net.kernelpanicsoft.archie.gui.theme.Theme]
-     * scope currently mounted in this screen's base layer, per [themeStack]. `null` until the
-     * base layer's first `Theme {}` mounts. Read back by the screen's `screenLocals` wrapping so
-     * every later-pushed layer inherits it too, instead of silently falling back to
-     * [net.kernelpanicsoft.archie.gui.theme.LocalTheme]'s own default - each later layer is its
-     * own top-level [androidx.compose.runtime.Composition] (see this class's own doc), so it
-     * would otherwise never see a `Theme {}` that only wraps the base layer's content.
-     */
+    /** The theme that new layers start with: the innermost one in the base layer, or `null` if it has none. */
     val rootTheme: ThemeData? get() = themeStack.lastOrNull()
 
-    /**
-     * Represents the total size of the screen, calculated based on the dimensions of all active layers.
-     *
-     * This property computes the maximum width and height among all the root container nodes
-     * from the layers managed by the containing class. It aggregates these dimensions by traversing
-     * the active layers and comparing their widths and heights.
-     *
-     * If a layer does not have a root container node, it is skipped in the calculation.
-     *
-     * @return A [Size] object representing the combined width and height required to encapsulate
-     * all visible layers.
-     */
+    /** The size of the largest layer. */
     val screenSize: Size
         get() = layers.fold(Size(0, 0)) { acc, layer ->
             val node = layer.rootContainerNode ?: return@fold acc
             Size(max(node.width, acc.width), max(node.height, acc.height))
         }
 
-    /**
-     * Represents the top-left position of the screen, calculated based on the root container
-     * nodes of all active layers within the layer stack.
-     *
-     * The result aggregates the minimum x and y coordinates across all layers. If no root
-     * container nodes are found, the default position is (0, 0).
-     *
-     * The position is determined by folding over all layers and comparing the x and y positions
-     * of their root container nodes, if present. The computation ensures that the resulting
-     * coordinates account for the smallest bounds of the visible layers in the stack.
-     */
+    /** The leftmost and topmost position of any layer. */
     val screenPos: IntCoordinates
         get() = layers.fold(null) { acc, layer ->
             val node = layer.rootContainerNode ?: return@fold acc
@@ -175,14 +122,10 @@ class LayerStackManager(
         } ?: IntCoordinates(0, 0)
 
     /**
-     * Pushes a new generic layer onto the stack.
+     * Opens a layer. For dialogs use [modal].
      *
-     * The content lambda receives a `dismiss` function it can call to remove itself
-     * from the stack. This overload is suitable for persistent overlays and custom
-     * layer types.
-     *
-     * @param layerContent The composable content for the new layer.
-     * @return A dismiss handle; call it to imperatively remove the layer.
+     * @param layerContent the layer's content, given a function that closes it
+     * @return a function that closes the layer
      */
     fun push(layerContent: @Composable (dismiss: () -> Unit) -> Unit): () -> Unit {
         val layerId = UUID.randomUUID()
@@ -199,16 +142,12 @@ class LayerStackManager(
     }
 
     /**
-     * Pushes a new modal layer onto the stack.
+     * Opens a modal, which blocks input to the layers below.
      *
-     * Modals are opinionated, input-blocking overlays ideal for dialogs and confirmation
-     * prompts. A click outside the modal content area triggers [onDismissRequest] and,
-     * when [dismissOnClickOutside] is `true`, automatically removes the layer.
-     *
-     * @param alignment            Alignment of the modal within the full screen. Default [Alignment.Center].
-     * @param dismissOnClickOutside Whether clicking outside the modal content closes it.
-     * @param onDismissRequest     Optional callback invoked when the modal is dismissed.
-     * @param content              The modal UI, a composable lambda with [ModalScope] receiver.
+     * @param alignment where it's placed on the screen
+     * @param dismissOnClickOutside whether clicking outside its content closes it
+     * @param onDismissRequest called when it's closed
+     * @param content the modal's content
      */
     fun modal(
         alignment: Alignment = Alignment.Center,
@@ -257,12 +196,11 @@ class LayerStackManager(
     }
 
     /**
-     * Pushes a modal presenting a [ConfirmDialog] with confirm/cancel actions. The modal
-     * animates out and dismisses itself after either action runs.
+     * Opens a [ConfirmDialog]. It closes after either button.
      *
-     * @param onConfirm Invoked when the user confirms.
-     * @param onCancel Invoked when the user cancels.
-     * @param content Additional body content shown above the actions.
+     * @param onConfirm called when the player confirms
+     * @param onCancel called when the player cancels
+     * @param content more content, shown above the buttons
      */
     fun confirmDialog(
         title: Component = Component.literal("Confirm Dialog"),
@@ -288,16 +226,12 @@ class LayerStackManager(
     }
 
     /**
-     * Pushes a modal presenting a [WizardDialog] - a multi-page flow with Back/Cancel/forward
-     * navigation, a horizontal slide between pages, and per-page validation gating the forward
-     * button.
+     * Opens a [WizardDialog], a dialog with several pages. Clicking outside doesn't close it, so that nothing entered so
+     * far is lost by accident.
      *
-     * Not dismissable by clicking outside: a wizard holds part-finished input across several steps,
-     * and losing it to a stray click is worse than making the reader press Cancel.
-     *
-     * @param pages The steps, in order.
-     * @param onFinish Invoked when the reader completes the final page.
-     * @param onCancel Invoked when the reader cancels.
+     * @param pages the pages, in order
+     * @param onFinish called when the last page is completed
+     * @param onCancel called when the player cancels
      */
     fun wizardDialog(
         pages: List<WizardPage>,
@@ -318,9 +252,9 @@ class LayerStackManager(
     }
 
     /**
-     * Pushes a modal presenting an [AlertDialog] with a single acknowledgement action.
+     * Opens an [AlertDialog], which has a single button.
      *
-     * @param onConfirm Invoked when the user acknowledges the alert.
+     * @param onConfirm called when the player presses it
      */
     fun alertDialog(
         title: Component = Component.literal("Alert"),
@@ -339,12 +273,12 @@ class LayerStackManager(
     }
 
     /**
-     * Pushes a modal presenting a [PromptDialog] for single-line text input.
+     * Opens a [PromptDialog], which asks for a line of text.
      *
-     * @param initialValue Text prefilled in the input field.
-     * @param validator Predicate controlling whether the confirm action is enabled.
-     * @param onConfirm Invoked with the entered text when the user confirms.
-     * @param onCancel Invoked when the user cancels.
+     * @param initialValue the text it starts with
+     * @param validator whether the text can be confirmed
+     * @param onConfirm called with the text when the player confirms
+     * @param onCancel called when the player cancels
      */
     fun promptDialog(
         title: Component = Component.literal("Enter Value"),
@@ -371,11 +305,11 @@ class LayerStackManager(
     }
 
     /**
-     * Pushes a modal presenting a [ChoiceDialog] listing [choices] for the user to pick from.
+     * Opens a [ChoiceDialog], which lets the player pick one of [choices].
      *
-     * @param choices The selectable options.
-     * @param onSelected Invoked with the chosen value's [ModalChoice.value] when a choice is picked.
-     * @param onCancel Invoked when the user cancels without choosing.
+     * @param choices the options
+     * @param onSelected called with the [value][ModalChoice.value] of the option picked
+     * @param onCancel called when the player cancels
      */
     fun <T> choiceDialog(
         title: Component = Component.literal("Choose an Option"),
@@ -402,13 +336,7 @@ class LayerStackManager(
      */
     fun pop() = layers.removeLastOrNull()?.dispose()
 
-    /**
-     * Removes and disposes the layer identified by [id].
-     *
-     * Does nothing if no layer with that id exists.
-     *
-     * @param id The [UUID] of the layer to remove.
-     */
+    /** Closes the layer with this [id], if there is one. */
     fun popById(id: UUID) {
         val layer = layers.find { it.id == id } ?: return
         layer.dispose()

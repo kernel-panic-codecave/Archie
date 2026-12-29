@@ -20,11 +20,7 @@ import net.kernelpanicsoft.archie.gui.composables.containers.PLAYER_INVENTORY_GA
 import net.kernelpanicsoft.archie.gui.composables.containers.Scrollable
 import net.minecraft.client.gui.GuiGraphics
 
-/**
- * Per-slot-group layout data reported back from the Compose layout to [ComposeContainerMenuBase].
- *
- * Stores the group's absolute screen position, dimensions, slot positions, and clip bounds.
- */
+/** Where a group of slots is on the screen, as reported by the layout to [ComposeContainerMenuBase]. */
 @Serializable
 data class SlotGroup(
 	var pos: IntCoordinates = IntCoordinates(0, 0),
@@ -36,10 +32,7 @@ data class SlotGroup(
 )
 
 /**
- * Aggregated slot layout data for an entire [ComposeContainerScreen].
- *
- * Contains named groups for block-entity slots and a separate [playerGroup] for the
- * player inventory rows.
+ * The slot layout of a [ComposeContainerScreen]: the menu's groups, and the player's inventory in [playerGroup].
  */
 @Serializable
 data class SlotData(
@@ -50,34 +43,18 @@ data class SlotData(
     val slots: Set<IntCoordinates> get() = groups.values.filter { it.enabled }.flatMap { it.slots }.toSet()
 
     /**
-     * Layer depths that currently have a [Slots] (or [PlayerSlots]) on screen for each group id.
+     * For each group, the depths of the layers that have it on screen.
      *
-     * A slot group exists once per menu - one set of vanilla slots, at one position, at one depth -
-     * but more than one composable may want to *place* it. A layer renders above the slots of every
-     * layer beneath it, and (since the [ComposeContainerScreen.isHovering] fix that goes with this)
-     * only the top layer's slots answer the mouse, so a layer that covers a group its host placed
-     * would otherwise leave those slots visible-ish and dead. The player inventory is the case that
-     * forced this - a modal has to let the player reach their own items - but nothing about it is
-     * specific to the player row, so any named group can be taken over the same way.
-     *
-     * Placement is therefore *claimed* rather than assumed, and the deepest claim wins; see
-     * [slotGroupOwner]. Not serialized: composition bookkeeping, not layout the menu needs told
-     * about.
+     * A group can only be in one place. If a modal shows slots that the screen below also has, such as the player's
+     * inventory, they move to the modal, as those below it can't be used. Not serialized, since the server doesn't need it.
      */
     @Transient
     private val slotGroupClaims: MutableMap<String, List<Int>> = mutableStateMapOf()
 
-    /**
-     * The layer depth currently placing the group named [id] - the deepest [Slots] on screen
-     * declaring it, or `0` when nothing has claimed it.
-     *
-     * Backed by a snapshot map holding immutable lists, so a shallower declaration of the same
-     * group recomposes when a layer takes it over; a plain map of mutable lists would mutate
-     * unobserved and leave the loser still drawing a group that has moved.
-     */
+    /** The depth of the layer that has the group [id], the topmost of those that ask for it. 0 if none does. */
     fun slotGroupOwner(id: String): Int = slotGroupClaims[id]?.maxOrNull() ?: 0
 
-    /** [slotGroupOwner] for the player inventory - see [PLAYER_GROUP_ID]. */
+    /** The [slotGroupOwner] of the player's inventory. */
     val playerSlotsOwner: Int get() = slotGroupOwner(PLAYER_GROUP_ID)
 
     internal fun claimSlotGroup(id: String, depth: Int) {
@@ -90,12 +67,7 @@ data class SlotData(
     }
 
     companion object {
-        /**
-         * The group id [PlayerSlots] claims under.
-         *
-         * Namespaced so it cannot collide with a caller's own group name - the player row is not in
-         * [groups] (it has its own [playerGroup] field), so this key exists only for claiming.
-         */
+        /** The id used for the player's inventory by [slotGroupOwner]. It isn't one of the [groups]. */
         const val PLAYER_GROUP_ID: String = "archie:player_inventory"
     }
 }
@@ -107,16 +79,10 @@ val LocalSlotData = compositionLocalOf { SlotData() }
 val LocalSlotGroup = compositionLocalOf { SlotGroup() }
 
 /**
- * A layout-synchronous (non-Compose-state) holder for a [Scrollable]'s
- * current clip bounds.
+ * The visible area of a [Scrollable], for the slots in it.
  *
- * The [Scrollable] updates [bounds] directly from its `onGloballyPositioned`/`onSizeChanged`
- * callbacks, which fire every layout pass regardless of composition state. A descendant [Slot]
- * reads [bounds] live, from its own `onGloballyPositioned` callback, at the same layout-pass
- * granularity as [SlotGroup.pos]. Using [androidx.compose.runtime.mutableStateOf] here instead
- * would only propagate the new value on the *next* recomposition - a composition-cycle lag
- * behind position tracking that let a slot's clip bounds go stale exactly when the surrounding
- * layout had just finished settling into a new position.
+ * Not Compose state: that would only be updated with the next recomposition, and slots would be clipped to the old area
+ * until then.
  */
 class SlotClipSource {
 	private var origin: IntCoordinates = IntCoordinates(0, 0)
@@ -144,23 +110,16 @@ class SlotClipSource {
 val LocalSlotClipBounds = compositionLocalOf<SlotClipSource?> { null }
 
 /**
- * Defines a named region of inventory slots within a [ComposeContainerScreen].
+ * A group of slots in a [ComposeContainerScreen].
  *
- * This composable tracks its absolute on-screen position and populates the enclosing
- * [SlotData] with the group's location and dimensions so that [ComposeContainerMenuBase] can
- * register the corresponding vanilla [net.minecraft.world.inventory.Slot]s.
+ * It can be on several layers at once, for example on the screen and in a modal. The slots are then in the topmost one,
+ * and the others leave a gap.
  *
- * **May be declared from more than one place at once** - typically a screen and a layer opened over
- * it, which needs the group's slots reachable above its own content. There is only one group per
- * [id] to place, so the deepest declaration wins it and the others reserve its footprint and draw
- * nothing; see [SlotData.slotGroupOwner].
- *
- * @param id      The name that matches the `handler(id, storage)` call in your menu.
- * @param width   The number of slot columns in this group. Defaults to 1.
- * @param height  The number of slot rows in this group. Defaults to 1.
- * @param content The composable [Slot] grid inside this region.
- * @return The [SlotGroup] that will be populated once the layout runs - the *owner's*, which is not
- *   this call site's own when something deeper has taken the group over.
+ * @param id the name given to `handler(id, storage)` in the menu
+ * @param width the number of columns
+ * @param height the number of rows
+ * @param content the slots, by default a grid of [Slot]s
+ * @return the group's position. If it's shown by another layer, this is the position there.
  */
 @Composable
 fun Slots(
@@ -187,9 +146,7 @@ fun Slots(
     var measured by remember(id) { mutableStateOf<Size?>(null) }
     if (!claimSlotGroupPlacement(id, layerDepth)) {
         SlotGroupPlaceholder(measured, Size(width * SLOT_SIZE, height * SLOT_SIZE))
-        // Deliberately *not* this call site's own group, and nothing written into [SlotData.groups]:
-        // the owner's entry is the live one, and overwriting it here is exactly the clobbering this
-        // claim exists to prevent.
+        // The layer above owns the group's entry, so don't write to it.
         return data.groups[id] ?: group
     }
 
@@ -211,13 +168,12 @@ fun Slots(
 
     Box(
         modifier = Modifier
-            // Recorded so that if a layer later takes this group over, this call site can reserve
-            // the space it actually occupied rather than guessing from the slot count.
+            // So that the gap has the right size if another layer takes over the group.
             .onSizeChanged { measured = it }
             .onGloballyPositioned { coords ->
                 group.pos = coords
                 group.layerDepth = layerDepth
-                // Live read, not a composition-time snapshot - see SlotClipSource.
+                // Not remembered: see SlotClipSource.
                 group.clip = clipSource?.bounds
                 data.groups[id] = group
             }
@@ -230,10 +186,9 @@ fun Slots(
 }
 
 /**
- * Claims placement of the slot group named [id] for the layer at [depth], releasing the claim when
- * this leaves composition, and answers whether this call site is the one that should place it.
+ * Asks for the group [id] to be placed in the layer at [depth], until this leaves the composition.
  *
- * See [SlotData.slotGroupOwner] for why placement is claimed at all.
+ * @return whether this is where it's placed
  */
 @Composable
 private fun claimSlotGroupPlacement(id: String, depth: Int): Boolean {
@@ -246,12 +201,10 @@ private fun claimSlotGroupPlacement(id: String, depth: Int): Boolean {
 }
 
 /**
- * The gap a call site that lost [claimSlotGroupPlacement] leaves behind: the footprint it last
- * [measured] while it did own the group, or [fallback] before it ever has.
+ * The gap left by a group that another layer has taken over, so that the layout below doesn't move.
  *
- * Reserved rather than collapsed so the surrounding layout holds still when a layer borrows a group
- * from it - a host panel that resized itself the moment a modal opened would jump, and jump back on
- * close, around content the player is trying to read.
+ * @param measured the group's size when it was last here
+ * @param fallback used if it never was
  */
 @Composable
 private fun SlotGroupPlaceholder(measured: Size?, fallback: Size) {
@@ -260,12 +213,9 @@ private fun SlotGroupPlaceholder(measured: Size?, fallback: Size) {
 }
 
 /**
- * Renders a single inventory slot graphic and records its absolute screen position.
+ * A single slot. Use it in [Slots] if you need something other than a grid.
  *
- * Triggers [ComposeContainerMenuBase.updateSlotData] once **all** named groups and the player
- * group have reported their positions for this layout pass.
- *
- * @param modifier Additional modifiers applied to the slot layout node.
+ * @param texture the theme texture
  */
 @Composable
 fun Slot(texture: String = "slot", modifier: Modifier = Modifier) {
@@ -306,16 +256,9 @@ fun Slot(texture: String = "slot", modifier: Modifier = Modifier) {
 }
 
 /**
- * Renders the standard 4-row player inventory (3 main rows + hotbar) as [Slot] composables.
+ * The player's inventory, with the hotbar below.
  *
- * The 58-pixel gap between the main inventory and the hotbar matches the pixel offset used
- * by [ComposeContainerMenuBase.addPlayerSlots] so positions reported to the menu are consistent.
- *
- * **May be called from more than one place at once**, and the deepest layer wins - the same
- * claiming any named [Slots] group gets, under [SlotData.PLAYER_GROUP_ID]; see
- * [SlotData.slotGroupOwner]. A caller that does not own the row reserves the same footprint and
- * draws nothing, so the layout it sits in neither jumps nor shows a second, itemless inventory;
- * the real row appears at the owner's position, above.
+ * It can be on several layers at once, like [Slots]. The slots are then in the topmost one.
  */
 @Composable
 fun PlayerSlots() {
@@ -324,8 +267,7 @@ fun PlayerSlots() {
     val clipSource = LocalSlotClipBounds.current
 
     if (!claimSlotGroupPlacement(SlotData.PLAYER_GROUP_ID, layerDepth)) {
-        // The row's own footprint is fixed by what this composable draws, so unlike a named group
-        // there is nothing to measure: three rows, the hotbar, and the 4-pixel gap between them.
+        // Always the same size, so there's no need to measure it.
         SlotGroupPlaceholder(measured = null, fallback = Size(PLAYER_ROW_WIDTH, PLAYER_ROW_HEIGHT))
         return
     }
@@ -341,12 +283,10 @@ fun PlayerSlots() {
         modifier = Modifier.onGloballyPositioned { coords ->
             data.playerGroup.pos = coords
             data.playerGroup.layerDepth = layerDepth
-            // Live read, not a composition-time snapshot - see SlotClipSource.
+            // Not remembered: see SlotClipSource.
             data.playerGroup.clip = clipSource?.bounds
-            // Reported from here rather than from whatever placed this, so the "Inventory" label
-            // travels with the row when a layer claims it, instead of staying behind captioning
-            // the gap the previous owner left. Offset off the row's own top-left, which is why the
-            // y is negative: the label sits above the slots, not on them.
+            // Set here, so that the label moves with the slots when another layer takes them over. It's above them, which is
+            // why the y offset is negative.
             screen.inventoryLabelPos = coords + offset(x = PLAYER_LABEL_OFFSET_X, y = PLAYER_LABEL_OFFSET_Y)
         }
     ) {
@@ -404,12 +344,7 @@ private fun PlayerSlot(texture: String = "slot", modifier: Modifier = Modifier) 
     )
 }
 
-/**
- * Fires [ComposeContainerMenuBase.updateSlotData] only when every named slot group AND the
- * player group have all reported their slot positions for this layout pass.
- *
- * This prevents partial updates where only some groups are positioned.
- */
+/** Reports the layout to the menu, once all groups have a position. */
 private fun tryUpdateMenu(data: SlotData, menu: ComposeContainerMenuBase<*>) {
     val namedGroupsFull = data.groups.values.all { g -> g.slots.size >= g.size.width * g.size.height }
     val playerGroupFull = data.playerGroup.slots.size >= 36
@@ -418,20 +353,13 @@ private fun tryUpdateMenu(data: SlotData, menu: ComposeContainerMenuBase<*>) {
     }
 }
 
-/** The edge length of one slot, gap included - what [Slot] measures itself to. */
+/** The size of a slot, including its border. */
 private const val SLOT_SIZE = 18
 
-/** The player row's own footprint - nine columns, and four rows with the hotbar's 4-pixel gap. */
+/** The size of the player's inventory, including the gap above the hotbar. */
 private const val PLAYER_ROW_WIDTH = 9 * SLOT_SIZE
 private const val PLAYER_ROW_HEIGHT = 4 * SLOT_SIZE + 4
 
-/**
- * Where the "Inventory" label sits relative to the top-left of the row it names - just above it.
- *
- * Off the vanilla GUI textures, same as
- * [net.kernelpanicsoft.archie.gui.composables.containers.PLAYER_INVENTORY_GAP]: the label is 3
- * pixels below the top of the gap that separates the row from the contents above it, which puts it
- * 11 above the row itself.
- */
+/** Where the inventory label is, relative to the slots. As in Minecraft's own screens. */
 private const val PLAYER_LABEL_OFFSET_X = 1
 private const val PLAYER_LABEL_OFFSET_Y = 3 - PLAYER_INVENTORY_GAP

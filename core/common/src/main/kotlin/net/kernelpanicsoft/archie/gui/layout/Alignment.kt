@@ -21,8 +21,7 @@ import androidx.compose.runtime.Stable
 import kotlin.math.roundToInt
 
 /**
- * An interface to calculate the position of a sized box inside an available space. [Alignment] is
- * often used to define the alignment of a layout inside a parent layout.
+ * Where something is placed within a larger space.
  *
  * @see AbsoluteAlignment
  * @see BiasAlignment
@@ -30,42 +29,20 @@ import kotlin.math.roundToInt
  */
 @Stable
 fun interface Alignment {
-	/**
-	 * Calculates the position of a box of size [size] relative to the top left corner of an area
-	 * of size [space]. The returned offset can be negative or larger than `space - size`,
-	 * meaning that the box will be positioned partially or completely outside the area.
-	 */
+	/** The position of a box of [size] within [space], from the top left. It can be partly or completely outside. */
 	fun align(size: IntSize, space: IntSize, layoutDirection: LayoutDirection): IntOffset
 
-	/**
-	 * An interface to calculate the position of box of a certain width inside an available width.
-	 * [Alignment.Horizontal] is often used to define the horizontal alignment of a layout inside a
-	 * parent layout.
-	 */
+	/** Where something is placed horizontally within a wider space. */
 	@Stable
 	fun interface Horizontal {
-		/**
-		 * Calculates the horizontal position of a box of width [size] relative to the left
-		 * side of an area of width [space]. The returned offset can be negative or larger than
-		 * `space - size` meaning that the box will be positioned partially or completely outside
-		 * the area.
-		 */
+		/** The position of a box [size] wide within [space], from the left. It can be partly or completely outside. */
 		fun align(size: Int, space: Int, layoutDirection: LayoutDirection): Int
 	}
 
-	/**
-	 * An interface to calculate the position of a box of a certain height inside an available
-	 * height. [Alignment.Vertical] is often used to define the vertical alignment of a
-	 * layout inside a parent layout.
-	 */
+	/** Where something is placed vertically within a taller space. */
 	@Stable
 	fun interface Vertical {
-		/**
-		 * Calculates the vertical position of a box of height [size] relative to the top edge of
-		 * an area of height [space]. The returned offset can be negative or larger than
-		 * `space - size` meaning that the box will be positioned partially or completely outside
-		 * the area.
-		 */
+		/** The position of a box [size] high within [space], from the top. It can be partly or completely outside. */
 		fun align(size: Int, space: Int): Int
 	}
 
@@ -143,14 +120,10 @@ object AbsoluteAlignment {
 }
 
 /**
- * An [Alignment] specified by bias: for example, a bias of -1 represents alignment to the
- * start/top, a bias of 0 will represent centering, and a bias of 1 will represent end/bottom.
- * Any value can be specified to obtain an alignment. Inside the [-1, 1] range, the obtained
- * alignment will position the aligned size fully inside the available space, while outside the
- * range it will the aligned size will be positioned partially or completely outside.
+ * An [Alignment] given as numbers: -1 for the start or top, 0 for the centre, and 1 for the end or bottom. Values in
+ * between work too. Beyond that range, the box is partly or completely outside the space.
  *
  * @see BiasAbsoluteAlignment
- * @see Alignment
  */
 @Immutable
 data class BiasAlignment(
@@ -178,14 +151,8 @@ data class BiasAlignment(
 	}
 
 	/**
-	 * An [Alignment.Horizontal] specified by bias: for example, a bias of -1 represents alignment
-	 * to the start, a bias of 0 will represent centering, and a bias of 1 will represent end.
-	 * Any value can be specified to obtain an alignment. Inside the [-1, 1] range, the obtained
-	 * alignment will position the aligned size fully inside the available space, while outside the
-	 * range it will the aligned size will be positioned partially or completely outside.
-	 *
-	 * @see BiasAbsoluteAlignment.Horizontal
-	 * @see Vertical
+	 * An [Alignment.Horizontal] given as a number: -1 for the start, 0 for the centre and 1 for the end. See
+	 * [BiasAlignment].
 	 */
 	@Immutable
 	data class Horizontal(private val bias: Float) : Alignment.Horizontal {
@@ -199,13 +166,8 @@ data class BiasAlignment(
 	}
 
 	/**
-	 * An [Alignment.Vertical] specified by bias: for example, a bias of -1 represents alignment
-	 * to the top, a bias of 0 will represent centering, and a bias of 1 will represent bottom.
-	 * Any value can be specified to obtain an alignment. Inside the [-1, 1] range, the obtained
-	 * alignment will position the aligned size fully inside the available space, while outside the
-	 * range it will the aligned size will be positioned partially or completely outside.
-	 *
-	 * @see Horizontal
+	 * An [Alignment.Vertical] given as a number: -1 for the top, 0 for the centre and 1 for the bottom. See
+	 * [BiasAlignment].
 	 */
 	@Immutable
 	data class Vertical(private val bias: Float) : Alignment.Vertical {
@@ -219,24 +181,16 @@ data class BiasAlignment(
 }
 
 /**
- * An [Alignment] specified by bias: for example, a bias of -1 represents alignment to the
- * left/top, a bias of 0 will represent centering, and a bias of 1 will represent right/bottom.
- * Any value can be specified to obtain an alignment. Inside the [-1, 1] range, the obtained
- * alignment will position the aligned size fully inside the available space, while outside the
- * range it will the aligned size will be positioned partially or completely outside.
+ * Like [BiasAlignment], but -1 is always the left and 1 the right, whatever the layout direction.
  *
  * @see AbsoluteAlignment
- * @see Alignment
  */
 @Immutable
 data class BiasAbsoluteAlignment(
 	private val horizontalBias: Float,
 	private val verticalBias: Float
 ) : Alignment {
-	/**
-	 * Returns the position of a 2D point in a container of a given size, according to this
-	 * [BiasAbsoluteAlignment]. The position will not be mirrored in Rtl context.
-	 */
+	/** The position of a box of [size] within [space]. Not mirrored for right-to-left layouts. */
 	override fun align(size: IntSize, space: IntSize, layoutDirection: LayoutDirection): IntOffset {
 		// Convert to Px first and only round at the end, to avoid rounding twice while calculating
 		// the new positions
@@ -249,22 +203,10 @@ data class BiasAbsoluteAlignment(
 		return IntOffset(x.roundToInt(), y.roundToInt())
 	}
 
-	/**
-	 * An [Alignment.Horizontal] specified by bias: for example, a bias of -1 represents alignment
-	 * to the left, a bias of 0 will represent centering, and a bias of 1 will represent right.
-	 * Any value can be specified to obtain an alignment. Inside the [-1, 1] range, the obtained
-	 * alignment will position the aligned size fully inside the available space, while outside the
-	 * range it will the aligned size will be positioned partially or completely outside.
-	 *
-	 * @see BiasAlignment.Horizontal
-	 */
+	/** Like [BiasAlignment.Horizontal], but -1 is always the left and 1 the right, whatever the layout direction. */
 	@Immutable
 	data class Horizontal(private val bias: Float) : Alignment.Horizontal {
-		/**
-		 * Returns the position of a 2D point in a container of a given size,
-		 * according to this [BiasAbsoluteAlignment.Horizontal]. This position will not be
-		 * mirrored in Rtl context.
-		 */
+		/** The position of a box [size] wide within [space]. Not mirrored for right-to-left layouts. */
 		override fun align(size: Int, space: Int, layoutDirection: LayoutDirection): Int {
 			// Convert to Px first and only round at the end, to avoid rounding twice while
 			// calculating the new positions

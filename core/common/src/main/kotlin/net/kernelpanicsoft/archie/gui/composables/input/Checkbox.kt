@@ -25,19 +25,13 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * A standard themed checkbox.
+ * A checkbox. For one that looks different, use [CheckboxCore].
  *
- * Renders the themed [texture] state - a combined checked+hovered state is used when both
- * apply and the theme defines it. Built on top of [CheckboxCore]; use that directly for
- * fully custom visuals.
- *
- * @param checked         The current checked state.
- * @param modifier        Additional modifiers applied to the outer container.
- * @param enabled         When `false`, the disabled state is drawn, pointer/activation-key
- *   events are ignored, and this drops out of the vanilla focus graph entirely.
- * @param texture         The themed texture key to look up via [LocalTheme].
- * @param variant         The theme variant of [texture] to use. See [ThemeVariants].
- * @param onCheckedChange Called with the new checked value when the user clicks.
+ * @param checked whether it's checked
+ * @param enabled whether it can be used
+ * @param texture the theme texture
+ * @param variant the variant of the texture, see [ThemeVariants]
+ * @param onCheckedChange called with the new value when it's clicked
  */
 @Composable
 fun Checkbox(
@@ -51,9 +45,7 @@ fun Checkbox(
     val theme = LocalTheme.current
     val composableTheme = theme.getComposableTheme(texture)
     val sizeModifier = composableTheme.intrinsicSizeModifier()
-    // A brief overshoot-then-settle pop whenever `checked` flips, rather than the check mark
-    // snapping in/out instantly - purely cosmetic, so it's scaled around the node's own center
-    // instead of touching layout size.
+    // The tick grows a little and settles when it changes. Drawing only, the size stays the same.
     val pop = animatePulse(
         key = checked,
         spec = AnimationSpec(durationMillis = 160.milliseconds, easing = Easings.OutBack),
@@ -103,16 +95,7 @@ fun Checkbox(
 }
 
 /**
- * A stateless, unstyled toggle composable, built on [Modifier.toggleable].
- *
- * `CheckboxCore` manages hover/focus state internally and hands [content] the [Modifier] it
- * needs to apply to its own node to participate in pointer/focus input - it's a vanilla
- * keyboard/controller focus-navigation stop that toggles on Enter/Space while focused, the
- * same as a mouse click. All visual styling (textures, colours, checked indicator) is the
- * responsibility of [content]. Use this as the base for custom or theme-driven checkbox
- * implementations.
- *
- * ### Example
+ * A checkbox without a look of its own. It can be focused with the keyboard and toggled with Enter or Space.
  * ```kotlin
  * var checked by remember { mutableStateOf(false) }
  * CheckboxCore(checked = checked, onCheckedChange = { checked = it }) { modifier, isHovered, isFocused ->
@@ -120,12 +103,10 @@ fun Checkbox(
  * }
  * ```
  *
- * @param checked         The current checked state.
- * @param enabled         When `false`, pointer and activation-key events are ignored and this
- *   drops out of the vanilla focus graph entirely.
- * @param onCheckedChange Called with the new checked value when the user clicks.
- * @param content         The visual content; receives the [Modifier] to apply to its own node,
- *   plus `isHovered`/`isFocused` for styling.
+ * @param checked whether it's checked
+ * @param enabled whether it can be used
+ * @param onCheckedChange called with the new value when it's clicked
+ * @param content draws it. The modifier it's given handles the input, and has to be used.
  */
 @Composable
 fun CheckboxCore(

@@ -10,19 +10,15 @@ import net.kernelpanicsoft.archie.gui.modifiers.width
 import net.kernelpanicsoft.archie.gui.theme.ThemeVariants
 
 /**
- * A padded themed [Surface] used as a general-purpose container for grouped UI content.
+ * A [Surface] with padding, for grouping content.
  *
- * @param contentAlignment Alignment of [content] within the panel.
- * @param contentWidth When non-null, the panel's inner content area is fixed to this width
- *   (in pixels); the panel itself is sized to fit that plus [contentPadding] on both sides.
- * @param texture The themed texture/style key drawn as the panel's background. See [Surface].
- * @param variant The theme variant of [texture] to use. See [ThemeVariants].
- * @param contentPadding Padding (in pixels) inserted between the panel edge and [content].
- * @param propagateMinConstraints Whether a minimum size handed to this panel is handed on through
- *   its own padding to [content], so what it frames grows with it rather than sitting at its
- *   natural size inside it.
- * @param drawOverContent Forwarded straight to [Surface]'s own parameter of the same name - see
- *   its KDoc for when a `"*_transparent"` [variant] wants this `true`.
+ * @param contentAlignment where the content is placed
+ * @param contentWidth the width of the content in pixels, without padding, or `null` to fit the content
+ * @param texture the theme texture of the background
+ * @param variant the variant of the texture, see [ThemeVariants]
+ * @param contentPadding the space around the content, in pixels
+ * @param propagateMinConstraints whether the content has to be at least as large as the panel's minimum size
+ * @param drawOverContent whether the texture is drawn on top of the content, see [Surface]
  */
 @Composable
 fun Panel(

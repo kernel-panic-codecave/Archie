@@ -79,12 +79,7 @@ typealias SItemStack = @Contextual ItemStack
 
 /* ─────────────────────── Serializers ─────────────────────── */
 
-/**
- * A [KSerializer] for [FriendlyByteBuf] that encodes/decodes the buffer contents as a
- * raw byte array.
- *
- * The reader index is preserved after serialization so the buffer can be reused.
- */
+/** Serializes a buffer's contents as bytes. The buffer can still be read afterwards. */
 object FriendlyByteBufSerializer : KSerializer<FriendlyByteBuf> {
     override val descriptor: SerialDescriptor =
         SerialDescriptor("FriendlyByteBuf", ByteArraySerializer().descriptor)
@@ -237,16 +232,12 @@ object ChunkPosSerializer : KSerializer<ChunkPos> {
 }
 
 /**
- * A [KSerializer] for [ResourceKey] of a specific registry.
- *
- * The serialized form is a [ResourceLocation] string (the key's location).
- *
- * ### Example
+ * Serializes a [ResourceKey] as its location:
  * ```kotlin
- * val DIMENSION_KEY_SERIALIZER = ResourceKeySerializer(Registries.DIMENSION)
+ * val DimensionSerializer = ResourceKeySerializer(Registries.DIMENSION)
  * ```
  *
- * @param registry The [ResourceKey] of the registry this serializer is scoped to.
+ * @param registry the registry the keys belong to
  */
 class ResourceKeySerializer<T : Any>(val registry: ResourceKey<out Registry<T>>) :
     KSerializer<ResourceKey<*>> {
@@ -343,13 +334,7 @@ object BlockHitResultSerializer : KSerializer<BlockHitResult> {
     }
 }
 
-/**
- * A [SerializersModule] that registers all built-in Minecraft type serializers as contextual
- * serializers.
- *
- * Include this module in your serialization format instances to enable `@Contextual` on
- * Minecraft types.
- */
+/** The serializers for Minecraft's types. */
 val MinecraftSerializersModule = SerializersModule {
     contextual(FriendlyByteBuf::class, FriendlyByteBufSerializer)
     contextual(ResourceLocation::class, ResourceLocationSerializer)

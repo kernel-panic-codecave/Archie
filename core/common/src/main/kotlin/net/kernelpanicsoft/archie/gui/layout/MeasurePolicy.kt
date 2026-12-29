@@ -5,20 +5,15 @@ import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.modifiers.Constraints
 import net.minecraft.client.gui.GuiGraphics
 
-/**
- * Marker interface implemented by [LayoutNode] and passed as the first argument to
- * [MeasurePolicy.measure]. Measure policies may cast this to [LayoutNode] to access
- * node-level properties such as padding or margin modifiers during layout.
- */
+/** The node being measured, a [LayoutNode]. Cast it to read the node's modifiers. */
 interface MeasureScope
 
 /**
- * The result of a [MeasurePolicy.measure] call, containing the intrinsic dimensions of the
- * node and a [Placer] that positions child nodes within those bounds.
+ * A node's size, and how its children are placed.
  *
- * @property width  The measured width in pixels.
- * @property height The measured height in pixels.
- * @property placer The [Placer] that executes child placement when called.
+ * @property width the width in pixels
+ * @property height the height in pixels
+ * @property placer places the children
  */
 data class MeasureResult(
     val width: Int,
@@ -26,59 +21,36 @@ data class MeasureResult(
     val placer: Placer,
 )
 
-/**
- * Defines how a [LayoutNode] measures itself and its children.
- *
- * The `scope` parameter is the [LayoutNode] currently being measured, allowing
- * measure policies to read node properties (e.g. padding) during layout.
- */
+/** Sizes a node and places its children. */
 @Stable
 fun interface MeasurePolicy {
     /**
-     * Measures [measurables] within [constraints] and returns a [MeasureResult].
+     * Measures the children and decides the node's size.
      *
-     * @param scope       The [LayoutNode] currently being measured (implements [MeasureScope]).
-     * @param measurables The child nodes to measure.
-     * @param constraints The size constraints imposed by the parent.
+     * @param scope the node being measured, a [LayoutNode]
+     * @param measurables the children
+     * @param constraints the size allowed by the parent
      */
     fun measure(scope: MeasureScope, measurables: List<Measurable>, constraints: Constraints): MeasureResult
 }
 
-/**
- * A deferred child-placement action returned inside a [MeasureResult].
- *
- * The [placeChildren] function is invoked by [LayoutNode] after measurement is complete to
- * call [Placeable.placeAt] on each child.
- */
+/** Places a node's children, by calling [Placeable.placeAt] on each. Called once everything has been measured. */
 @Stable
 fun interface Placer {
     /** Executes all [Placeable.placeAt] calls for this layout pass. */
     fun placeChildren()
 }
 
-/**
- * Defines the rendering behaviour of a [LayoutNode].
- *
- * Both [render] and [renderAfterChildren] have no-op defaults so implementors only
- * override what they need.
- */
+/** Draws a node. */
 @Stable
 interface Renderer {
-    /**
-     * Called before the node's children are rendered.
-     *
-     * Use this for backgrounds, borders, or content that should appear *below* children.
-     */
+    /** Draws below the children, such as a background. */
     fun render(
 	    node: UINode, x: Int, y: Int,
 	    guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float,
     ) {}
 
-    /**
-     * Called after all children have been rendered.
-     *
-     * Use this for overlays or post-process effects that should appear *above* children.
-     */
+    /** Draws on top of the children. */
     fun renderAfterChildren(
 	    node: UINode, x: Int, y: Int,
 	    guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float,
@@ -90,9 +62,9 @@ interface Renderer {
  */
 interface Measurable {
     /**
-     * Measures this node within [constraints] and returns a [Placeable] for placement.
+     * Measures this node. The result is used to place it.
      *
-     * @param constraints The size constraints imposed by the parent.
+     * @param constraints the size allowed by the parent
      */
     fun measure(constraints: Constraints): Placeable
 }
@@ -107,12 +79,7 @@ interface Placeable {
     /** The measured height in pixels. */
     var height: Int
 
-    /**
-     * Places this node at the given screen coordinates.
-     *
-     * @param x Absolute x position in screen pixels.
-     * @param y Absolute y position in screen pixels.
-     */
+    /** Places this node, relative to its parent. */
     fun placeAt(x: Int, y: Int)
 
     /** Places this node using an [IntOffset] convenience type. */

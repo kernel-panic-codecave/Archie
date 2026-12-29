@@ -37,10 +37,10 @@ import org.lwjgl.glfw.GLFW
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Fallback overall size when the "slider" theme doesn't declare its own [ComposableTheme.minSize]. */
+/** The size of the slider if the theme has no minimum size for `slider`. */
 private const val SLIDER_MIN_WIDTH = 96
 private const val SLIDER_MIN_HEIGHT = 20
-/** Fallback thumb size when the "slider_handle" theme doesn't declare its own [ComposableTheme.minSize]. */
+/** The size of the thumb if the theme has no minimum size for `slider_handle`. */
 private const val SLIDER_THUMB_WIDTH = 8
 private const val SLIDER_THUMB_HEIGHT = 20
 private const val SLIDER_TRACK_HEIGHT = 2
@@ -70,23 +70,14 @@ private fun resolveSliderStateName(theme: ComposableTheme, variant: String, enab
     WidgetState.resolve(theme, variant, WidgetState.clicked(dragging), WidgetState.focused(hovered || focused), enabled = enabled)
 
 /**
- * Low-level unstyled slider behavior: drag/click-to-position, hover/drag/focus state tracking,
- * with no visuals of its own.
+ * A slider without a look of its own. It can be focused with the keyboard and moved with the left and right arrow keys.
  *
- * A vanilla keyboard/controller focus-navigation stop - unlike the simple toggle inputs
- * ([Checkbox], [Switch], [RadioButton]), a slider has no single "activate" action, so instead
- * of [Clickable]'s Enter/Space it responds to Left/Right arrow keys while focused, nudging the
- * value by one [steps] increment (or [KEYBOARD_STEP_FALLBACK] when continuous).
- *
- * @param value                 The current value, normalized/snapped via [snapSliderValue].
- * @param onValueChange         Called with the new normalized value on every drag/click/arrow-key update.
- * @param modifier              Additional modifiers applied to the outer container.
- * @param enabled               When `false`, pointer and arrow-key events are ignored and this
- *   drops out of the vanilla focus graph entirely.
- * @param steps                 Number of discrete increments to snap to; `0` means continuous.
- * @param onValueChangeFinished Called once when a drag or arrow-key interaction ends.
- * @param content               The visual content; receives hover/drag/focus state and the
- *   normalized, snapped value to render.
+ * @param value the value, from 0 to 1
+ * @param onValueChange called with the new value whenever it moves
+ * @param enabled whether it can be used
+ * @param steps how many steps it has, or 0 to move freely
+ * @param onValueChangeFinished called when a drag ends, and after an arrow key
+ * @param content draws it, given its state and the value rounded to a step
  */
 @Composable
 fun SliderCore(
@@ -100,9 +91,7 @@ fun SliderCore(
 ) {
     val normalizedValue = snapSliderValue(value, steps)
 
-    // `dragging` stays a plain local var (rather than collectIsDraggedAsState()) since onDrag
-    // below needs to synchronously tell "a drag that started on this slider" apart from a
-    // stray onDrag call, not just report state for rendering.
+    // Not collectIsDraggedAsState(), because onDrag has to know right away whether the drag started here.
     var dragging by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
@@ -132,9 +121,7 @@ fun SliderCore(
                 event.consume(bypassSuperCall = true)
             }
             .hoverable(interactionSource, enabled = enabled)
-            // Not Modifier.draggable(): that reports only a delta per movement, but pressing
-            // anywhere on the track needs to jump straight to that absolute position - the same
-            // reason Compose Foundation's own Slider doesn't build on plain draggable either.
+            // Not Modifier.draggable(), which only reports movement. Pressing the track should move the thumb there.
             .onPointerEvent<LayoutNode>(PointerEventType.PRESS) { node, event ->
                 if (!enabled) return@onPointerEvent
                 dragging = true
@@ -160,16 +147,14 @@ fun SliderCore(
 }
 
 /**
- * A standard themed horizontal slider, drawing a "slider" track, "slider_handle" thumb, and
- * "slider_fill" progress fill up to the thumb, all from the current theme.
+ * A slider.
  *
- * @param value                 The current value, normalized/snapped via [snapSliderValue].
- * @param onValueChange         Called with the new normalized value on every drag/click update.
- * @param modifier              Additional modifiers applied to the outer container.
- * @param enabled               When `false`, the disabled state is drawn and input is ignored.
- * @param variant               The theme variant used for both the track and thumb textures.
- * @param steps                 Number of discrete increments to snap to; `0` means continuous.
- * @param onValueChangeFinished Called once when a drag interaction ends (on release).
+ * @param value the value, from 0 to 1
+ * @param onValueChange called with the new value whenever it moves
+ * @param enabled whether it can be used
+ * @param variant the variant of the textures, see [ThemeVariants]
+ * @param steps how many steps it has, or 0 to move freely
+ * @param onValueChangeFinished called when a drag ends, and after an arrow key
  */
 @Composable
 fun Slider(
@@ -186,18 +171,11 @@ fun Slider(
     val trackTheme = theme.getComposableTheme("slider")
     val thumbTheme = theme.getComposableTheme("slider_handle")
     val fillTheme = theme.getComposableTheme("slider_fill")
-    // A theme's handle art isn't always native to SLIDER_THUMB_WIDTH/HEIGHT's proportions
-    // (tuned for the default look, a tall thin pill) - min_size on the "slider"/"slider_handle"
-    // theme entries lets a theme declare its own real dimensions instead of getting
-    // force-stretched into ones it wasn't designed for (a compact/roughly-square handle nine-sliced
-    // into a tall thin pill looks visibly distorted).
+    // A theme sets the sizes with min_size, or its textures would be stretched to the default ones.
     val sliderSize = trackTheme.minSize ?: Size(SLIDER_MIN_WIDTH, SLIDER_MIN_HEIGHT)
     val thumbSize = thumbTheme.minSize ?: Size(SLIDER_THUMB_WIDTH, SLIDER_THUMB_HEIGHT)
     val sizeModifier = Modifier.sizeIn(minWidth = sliderSize.width, minHeight = sliderSize.height)
-    // Java's fill is a thin accent line (SLIDER_TRACK_HEIGHT) drawn over a much taller track,
-    // but some themes draw the fill as a full-thickness bicolor bar (filled portion one shade,
-    // unfilled another, both the same thickness as the track itself) - "slider_fill"'s own
-    // min_size height overrides how tall the fill renders when a theme wants that look.
+    // In some themes the fill is as thick as the track. They set its height with min_size.
     val fillHeight = fillTheme.minSize?.height ?: SLIDER_TRACK_HEIGHT
     SliderCore(
         value = value,
@@ -228,11 +206,7 @@ fun Slider(
 	                partialTick: Float,
                 ) = guiGraphics {
                     val trackY = y + (node.height - fillHeight) / 2
-                    // Spans the track's actual full width (0%..100% -> fully unfilled..fully
-                    // filled, touching both edges) - the thumb's own half-width inset is handled
-                    // separately by resolveSliderThumbX's clamp below, so insetting trackStart/
-                    // trackEnd here too would double up, leaving a permanent gap the fill could
-                    // never close even at 100%.
+                    // The whole width, so that the fill reaches both ends. resolveSliderThumbX keeps the thumb inside.
                     val trackStart = x
                     val trackEnd = x + node.width
                     val availableTrack = (trackEnd - trackStart).coerceAtLeast(1)

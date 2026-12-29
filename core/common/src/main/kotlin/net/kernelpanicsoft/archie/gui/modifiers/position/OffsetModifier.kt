@@ -6,15 +6,9 @@ import net.kernelpanicsoft.archie.gui.modifiers.LayoutChangingModifier
 import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 
 /**
- * A [Modifier.Element] that shifts a composable's position by a fixed pixel offset after
- * layout has been computed.
+ * Moves a node from where its parent placed it, without affecting the layout. Several on one node are added up.
  *
- * The offset is applied on top of any position assigned by the parent layout; it does not
- * affect the parent's size calculation.
- *
- * Only the **last** [OffsetModifier] in a chain takes effect.
- *
- * @property offset The pixel offset to apply as an [IntOffset] value.
+ * @property offset how far to move it, in pixels
  */
 data class OffsetModifier(val offset: IntOffset) : Modifier.Element<OffsetModifier>, LayoutChangingModifier {
     override fun mergeWith(other: OffsetModifier): OffsetModifier = other
@@ -23,12 +17,10 @@ data class OffsetModifier(val offset: IntOffset) : Modifier.Element<OffsetModifi
 }
 
 /**
- * Shifts the composable by ([x], [y]) pixels after layout.
+ * Moves the widget without affecting the layout around it.
  *
- * The shift does not affect the space reserved for the composable in its parent layout.
- *
- * @param x Horizontal pixel offset (positive moves right).
- * @param y Vertical pixel offset (positive moves down).
+ * @param x how far to the right, in pixels
+ * @param y how far down, in pixels
  */
 @Stable
 fun Modifier.offset(x: Int = 0, y: Int = 0): Modifier = this then OffsetModifier(IntOffset(x, y))

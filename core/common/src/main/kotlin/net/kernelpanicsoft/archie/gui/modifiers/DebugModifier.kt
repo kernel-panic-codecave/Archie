@@ -4,17 +4,10 @@ import androidx.compose.runtime.Stable
 import net.minecraft.network.chat.Component
 
 /**
- * A [Modifier.Element] that attaches arbitrary debug information to a composable node.
+ * Text for the debug overlay (Ctrl+Shift+D), shown for the node under the mouse while Shift is held.
  *
- * Debug information is only visible when the debug overlay is active (toggle with
- * **Ctrl + Shift + D** while the screen is open). When [net.kernelpanicsoft.archie.gui.layout.LayoutNode.extraDebug]
- * is enabled (hold Shift in debug mode), the attached strings and components are rendered
- * inside the debug tooltip alongside node dimensions and coordinates.
- *
- * Multiple [DebugModifier] elements on the same node are merged by concatenation.
- *
- * @property strs  Plain-text debug strings.
- * @property comps Formatted [Component] debug labels.
+ * @property strs lines of plain text
+ * @property comps lines of formatted text
  */
 data class DebugModifier(
     val strs: List<String> = emptyList(),
@@ -36,20 +29,10 @@ data class DebugModifier(
         (strs.map { Component.literal(it) } + comps).ifEmpty { listOf(Component.literal(super.toString())) }
 }
 
-/**
- * Attaches one or more plain-text debug strings to the composable.
- *
- * The strings are displayed in the debug overlay when debug mode is active.
- *
- * @param strs The strings to attach.
- */
+/** Adds lines to the debug overlay. */
 @Stable
 fun Modifier.debug(vararg strs: String): Modifier = this then DebugModifier(strs = strs.toList())
 
-/**
- * Attaches one or more formatted [Component] debug labels to the composable.
- *
- * @param comps The components to attach.
- */
+/** Adds formatted lines to the debug overlay. */
 @Stable
 fun Modifier.debug(vararg comps: Component): Modifier = this then DebugModifier(comps = comps.toList())

@@ -3,15 +3,11 @@ package net.kernelpanicsoft.archie.gui.modifiers
 import net.kernelpanicsoft.archie.gui.layout.IntCoordinates
 
 /**
- * A [Modifier.Element] that invokes [onGloballyPositioned] with the node's absolute on-screen
- * coordinates whenever it is placed by [net.kernelpanicsoft.archie.gui.layout.LayoutNode.placeAt].
+ * Calls [onGloballyPositioned] with the node's position on the screen whenever it's placed. With several on one node, all
+ * are called.
  *
- * Multiple [OnGloballyPositionedModifier] elements on the same node are merged so that every
- * callback in the chain fires, in declaration order, for each placement.
- *
- * @property merged Internal flag marking whether this instance already wraps other merged
- *   callbacks; set automatically by [mergeWith], not intended to be passed by callers.
- * @property onGloballyPositioned Invoked with the node's absolute [IntCoordinates] on placement.
+ * @property merged whether this one combines several, set by [mergeWith]
+ * @property onGloballyPositioned called with the position
  */
 class OnGloballyPositionedModifier(
 	val merged: Boolean = false,

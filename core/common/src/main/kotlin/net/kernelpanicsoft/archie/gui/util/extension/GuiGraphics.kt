@@ -25,31 +25,11 @@ private fun ResourceLocation.isAtlasSprite(): Boolean =
     !path.startsWith("textures/") && !path.endsWith(".png")
 
 /**
- * Draws a ThemeState to the screen - tinted by whatever [RenderSystem.setShaderColor] currently
- * has active ([net.kernelpanicsoft.archie.gui.composables.containers.Tinted] is what sets it),
- * automatically and for every caller: the plain, opaque-white default (no `Tinted` wrapper active
- * anywhere above this call) draws exactly as this always has, and anything else routes through a
- * genuinely different draw call, not just a different pose/uniform state applied on top of the
- * usual one. Vanilla's own atlas-sprite blit path ([GuiGraphics.blitSprite], used below for any
- * atlas-sprite texture, `node_frame` included) draws through an *immediate* [Tesselator] call
- * using a plain, colorless `position_tex` shader - confirmed directly against `GuiGraphics`'s own
- * decompiled source, not assumed - that never samples the `ColorModulator` uniform
- * [RenderSystem.setShaderColor] sets at all, unlike ordinary text rendering (which goes through
- * the normal batched `RenderType` pipeline and does sample it) - the reason a `Tinted` wrapper
- * around, say, a [net.kernelpanicsoft.archie.gui.composables.containers.NodeAnimation] fade would
- * otherwise visibly reach a node's own text but not its themed background. [innerBlitTinted] and
- * friends below port vanilla's own private nine-slice/tile blitting (`GuiGraphics.blitNineSlicedSprite`/
- * `blitTiledSprite`, package-private and therefore unreachable from here) line-for-line, just
- * threading an explicit tint through every one of their own leaf draw calls instead of the
- * colorless one vanilla's own private `innerBlit` overload uses - a plain single-quad stretch
- * would otherwise visibly distort anything nine-sliced (`node_frame`'s own border art, say) for
- * as long as it stays tinted, not just a passing frame or two. A raw (non-atlas)
- * [SimpleThemeState.texture] has no [TextureAtlasSprite]/nine-slice metadata to port a tinted path
- * against, but still reaches [innerBlitTinted] directly via [blitTinted] below - the same UV
- * normalization (`(uOffset + 0) / textureWidth`, etc.) vanilla's own untinted
- * `blit(ResourceLocation, x,y,width,height, uOffset,vOffset,uWidth,vHeight, textureWidth,textureHeight)`
- * overload uses on its own way down to its *own* private `innerBlit`, confirmed directly against
- * `GuiGraphics`'s own decompiled source rather than assumed.
+ * Draws a theme texture, with the tint of a [Tinted][net.kernelpanicsoft.archie.gui.composables.containers.Tinted] around
+ * it.
+ *
+ * Minecraft's own method ignores [RenderSystem.setShaderColor] for sprites, as its shader has no colour. With a tint, the
+ * functions below are used. They are copies of Minecraft's private ones with a colour added.
  */
 fun GuiGraphics.drawThemeState(state: ThemeState, x: Int, y: Int, width: Int, height: Int) {
     state as SimpleThemeState
@@ -71,15 +51,7 @@ fun GuiGraphics.drawThemeState(state: ThemeState, x: Int, y: Int, width: Int, he
     }
 }
 
-/**
- * Tinted port of vanilla's own private `GuiGraphics.innerBlit(ResourceLocation, x1,x2,y1,y2,
- * blitOffset, minU,maxU,minV,maxV, red,green,blue,alpha)` - the same immediate
- * [Tesselator]/`position_tex_color`-shader approach that overload itself uses (confirmed against
- * `GuiGraphics`'s own decompiled source), reimplemented here only because the real one is
- * package-private and unreachable outside `net.minecraft.client.gui`. [z] stands in for that
- * overload's own `blitOffset`, always `0` from every caller below - matching [drawThemeState]'s
- * own untinted callers, none of which ever pass one either.
- */
+/** `GuiGraphics.innerBlit` with a colour, which is private in Minecraft. */
 private fun GuiGraphics.innerBlitTinted(
     atlasLocation: ResourceLocation,
     x1: Int, x2: Int, y1: Int, y2: Int,
@@ -100,7 +72,7 @@ private fun GuiGraphics.innerBlitTinted(
     RenderSystem.disableBlend()
 }
 
-/** Tinted port of vanilla's own private `GuiGraphics.blitSprite(TextureAtlasSprite, textureWidth, textureHeight, uPosition, vPosition, x, y, blitOffset, uWidth, vHeight)` - one sub-region of [sprite]'s own [textureWidth]x[textureHeight] reference frame, mapped onto a [uWidth]x[vHeight] box on screen. */
+/** `GuiGraphics.blitSprite` with a colour: draws a part of a sprite. */
 private fun GuiGraphics.blitSpriteTinted(
     sprite: TextureAtlasSprite, textureWidth: Int, textureHeight: Int, uPosition: Int, vPosition: Int,
     x: Int, y: Int, uWidth: Int, vHeight: Int,
@@ -116,14 +88,14 @@ private fun GuiGraphics.blitSpriteTinted(
     }
 }
 
-/** Tinted port of vanilla's own private `GuiGraphics.blitSprite(TextureAtlasSprite, x, y, blitOffset, width, height)` - [sprite]'s own full extent, stretched to [width]x[height]. */
+/** `GuiGraphics.blitSprite` with a colour: draws a whole sprite, stretched to fit. */
 private fun GuiGraphics.blitSpriteTinted(sprite: TextureAtlasSprite, x: Int, y: Int, width: Int, height: Int, red: Float, green: Float, blue: Float, alpha: Float) {
     if (width != 0 && height != 0) {
         innerBlitTinted(sprite.atlasLocation(), x, x + width, y, y + height, sprite.getU0(), sprite.getU1(), sprite.getV0(), sprite.getV1(), red, green, blue, alpha)
     }
 }
 
-/** Tinted port of vanilla's own private `GuiGraphics.blitTiledSprite` - repeats [sprite]'s own [spriteWidth]x[spriteHeight] sub-region (at [uPosition]/[vPosition] within its [nineSliceWidth]x[nineSliceHeight] reference frame) across a [width]x[height] area, clipping the last tile in each row/column rather than stretching it. */
+/** `GuiGraphics.blitTiledSprite` with a colour: fills an area by repeating a part of a sprite. */
 private fun GuiGraphics.blitTiledSpriteTinted(
     sprite: TextureAtlasSprite, x: Int, y: Int, width: Int, height: Int, uPosition: Int, vPosition: Int,
     spriteWidth: Int, spriteHeight: Int, nineSliceWidth: Int, nineSliceHeight: Int,
@@ -145,11 +117,7 @@ private fun GuiGraphics.blitTiledSpriteTinted(
 }
 
 /**
- * Tinted port of vanilla's own private `GuiGraphics.blitNineSlicedSprite` - splits [sprite] into
- * up to nine regions per [nineSlice]'s own border widths (the four corners drawn as-is, the four
- * edges tiled along their long axis, the center tiled across both) exactly as vanilla's own does,
- * line-for-line, just calling this file's own tinted [blitSpriteTinted]/[blitTiledSpriteTinted]
- * instead of vanilla's colorless private ones.
+ * `GuiGraphics.blitNineSlicedSprite` with a colour: keeps the corners as they are, and repeats the edges and the middle.
  */
 private fun GuiGraphics.blitNineSlicedSpriteTinted(
     sprite: TextureAtlasSprite, nineSlice: GuiSpriteScaling.NineSlice, x: Int, y: Int, width: Int, height: Int,
@@ -207,14 +175,7 @@ fun GuiGraphics.blit(state: SimpleThemeState, x: Int, y: Int) {
     )
 }
 
-/**
- * Tinted counterpart to [blit] (the raw/non-atlas [SimpleThemeState] overload) - normalizes
- * [state]'s own pixel-space `u`/`v`/`uWidth`/`vHeight`/`textureSize` into `0f..1f` UVs exactly as
- * vanilla's own untinted `blit(ResourceLocation, x,y,width,height, uOffset,vOffset,uWidth,vHeight,
- * textureWidth,textureHeight)` overload does on its own way down to its private `innerBlit`, then
- * calls this file's own [innerBlitTinted] directly instead - no [TextureAtlasSprite] involved at
- * any point, matching vanilla's own raw-texture chain.
- */
+/** Draws a texture that isn't a sprite with a colour. */
 private fun GuiGraphics.blitTinted(state: SimpleThemeState, x: Int, y: Int, red: Float, green: Float, blue: Float, alpha: Float) {
     innerBlitTinted(
         state.texture,
@@ -225,32 +186,19 @@ private fun GuiGraphics.blitTinted(state: SimpleThemeState, x: Int, y: Int, red:
     )
 }
 
-/**
- * How a blit combines with what is already on the screen.
- *
- * The distinction matters wherever several images are stacked to make one picture: [ALPHA] hides
- * what is behind each layer in proportion to its own opacity, which is right for panels and plates,
- * while [ADDITIVE] accumulates - sixteen dim starfields summed are a bright one, where sixteen
- * alpha-blended ones are the last one drawn. Vanilla's own end portal is the second kind.
- */
+/** How something drawn is combined with what's already there. */
 enum class BlitBlend {
-	/** Source alpha over destination - the ordinary one. */
+	/** Covers it, as far as it's opaque. */
 	ALPHA,
 
-	/** Source added to destination, scaled by its own alpha. Never darkens what is behind it. */
+	/** Adds to it, making it brighter. For light, such as stars. */
 	ADDITIVE,
 }
 
 /**
- * Tiled blit with the texture's sampling rotated about the middle of the drawn area, and a choice
- * of how it combines with the screen.
+ * Fills an area by repeating a texture, which can be turned and blended.
  *
- * The rotation turns what is *sampled*, not the quad: the drawn rectangle stays axis-aligned and
- * fills the same space, and the texture inside it turns. That is what lets one texture be stacked
- * several times over itself without every layer reading as the same picture at a different size -
- * which is exactly how the end portal gets its depth out of a single starfield.
- *
- * @param degrees clockwise, about the centre of the sampled region.
+ * @param degrees how far the texture is turned clockwise, about the middle of the area. The area itself isn't turned.
  */
 fun GuiGraphics.blitTiled(
 	atlasLocation: ResourceLocation, x: Int, y: Int, uOffset: Float, vOffset: Float,
@@ -269,9 +217,7 @@ fun GuiGraphics.blitTiled(
 	val cos = cos(radians).toFloat()
 	val sin = sin(radians).toFloat()
 
-	// Turned about the middle of the sampled region, so the drawn rectangle is unmoved and only
-	// what shows through it turns. Wrapping does the rest: a rotated corner samples off the tile
-	// and comes back round.
+	// Turned about the middle of the area. Corners that leave the texture wrap around.
 	fun turn(u: Float, v: Float): FloatArray {
 		val du = u - centerU
 		val dv = v - centerV
@@ -298,7 +244,7 @@ fun GuiGraphics.blitTiled(
 	RenderSystem.disableBlend()
 }
 
-/** Tinted counterpart to vanilla's own untinted `blit(ResourceLocation, x,y, uOffset,vOffset, width,height, textureWidth,textureHeight)` overload. */
+/** Draws a part of a texture with a colour. */
 fun GuiGraphics.blitTinted(
     atlasLocation: ResourceLocation, x: Int, y: Int, uOffset: Float, vOffset: Float,
     width: Int, height: Int, textureWidth: Int, textureHeight: Int,
@@ -335,10 +281,7 @@ fun GuiGraphics.fillGradient(
     bottomRightColor,
 )
 
-/**
- * Fills a rectangle with a 4-corner color gradient, unlike vanilla's [GuiGraphics.fillGradient]
- * (top-to-bottom only), by directly emitting one quad with a per-vertex ARGB color to [type].
- */
+/** Fills an area with a gradient between a colour at each corner. */
 fun GuiGraphics.fillGradient(
     type: RenderType,
     x: Int,
@@ -399,19 +342,10 @@ inline operator fun <T> PoseStack.invoke(block: PoseStack.() -> T): T
     }
 }
 
-/**
- * Runs [block] with this [GuiGraphics]'s [PoseStack][com.mojang.blaze3d.vertex.PoseStack] pushed,
- * popping it again afterwards (including when [block] throws). Saves the manual
- * `pose().pushPose()` / `pose().popPose()` pairing renderers otherwise need around
- * translate/scale/rotate calls.
- */
+/** Runs [block] with its own pose, so that moving or scaling in it doesn't affect anything drawn later. */
 inline fun <T> GuiGraphics.pose(block: PoseStack.() -> T): T = pose().invoke(block)
 
-/**
- * Runs [block] with scissoring enabled to the `[minX, minY, maxX, maxY)` rectangle, disabling
- * it again afterwards. Saves the manual `enableScissor(...)` / `disableScissor()` pairing
- * renderers otherwise need around clipped content.
- */
+/** Runs [block] with drawing limited to an area, in pixels on the screen. */
 fun <T> GuiGraphics.scissor(minX: Int, minY: Int, maxX: Int, maxY: Int, block: () -> T): T
 {
     enableScissor(minX, minY, maxX, maxY)
@@ -432,9 +366,5 @@ fun <T> GuiGraphics.scissor(rect: IntRect, block: () -> T): T
     return scissor(minX, minY, maxX, maxY, block)
 }
 
-/**
- * Lets a [GuiGraphics] receiver be invoked like `guiGraphics { ... }`, running [block] with
- * `this` as the receiver. Used throughout the built-in composables' `Renderer` implementations
- * to avoid repeating the `guiGraphics.` prefix on every draw call.
- */
+/** Runs [block] with this as the receiver, to draw several things without repeating `guiGraphics`. */
 operator fun GuiGraphics.invoke(block: GuiGraphics.() -> Unit): Unit = block()

@@ -98,33 +98,19 @@ private fun AlphaBar(modifier: Modifier = Modifier, color: HsvColor, onAlphaChan
 // ── Public API ─────────────────────────────────────────────────────────────
 
 /**
- * A fully controlled HSV + alpha colour picker composable.
- *
- * This composable is **stateless**: it displays the colour provided by [color] and
- * reports changes through [onColorChanged]. The caller is responsible for creating
- * and hoisting the state, typically via `remember { mutableStateOf(HsvColor(...)) }`.
- *
- * The picker consists of a saturation-value gradient area, an optional alpha slider, and
- * a vertical hue slider. Apply a `Modifier.size(width, height)` to set the picker's
- * overall dimensions.
- *
- * ### Example
+ * Lets the player pick a colour. It shows [color] and reports changes, and doesn't keep the colour itself. Give it a
+ * size.
  * ```kotlin
  * var color by remember { mutableStateOf(HsvColor.from(KColor.RED)) }
- * ColorPicker(
- *     color = color,
- *     modifier = Modifier.size(200, 150),
- *     onColorChanged = { color = it },
- * )
+ * ColorPicker(color = color, modifier = Modifier.size(200, 150), onColorChanged = { color = it })
  * ```
  *
- * @param color            The current colour value to display.
- * @param showAlphaBar     Whether to show the horizontal alpha slider.
- * @param alphaBarHeight   Height of the alpha slider in pixels.
- * @param hueBarWidth      Width of the vertical hue slider in pixels.
- * @param barPadding       Gap in pixels between the main SV area and the sliders.
- * @param modifier         Modifiers applied to the picker container (size required).
- * @param onColorChanged   Called with the updated [HsvColor] on every user interaction.
+ * @param color the colour shown
+ * @param showAlphaBar whether the opacity can be changed
+ * @param alphaBarHeight the height of the opacity slider, in pixels
+ * @param hueBarWidth the width of the hue slider, in pixels
+ * @param barPadding the space between the sliders and the rest, in pixels
+ * @param onColorChanged called with the new colour
  */
 @Composable
 fun ColorPicker(

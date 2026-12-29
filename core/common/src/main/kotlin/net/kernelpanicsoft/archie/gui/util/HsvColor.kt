@@ -4,24 +4,19 @@ import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 /**
- * An immutable colour representation using the Hue-Saturation-Value model with an alpha channel.
- *
- * This representation is primarily intended for use with [net.kernelpanicsoft.archie.gui.composables.input.ColorPicker],
- * which operates natively in HSV space to avoid lossy round-trip conversions.
- *
- * All component values are in the range **[0.0, 1.0]**.
- *
- * ### Example
+ * A colour as hue, saturation, brightness and opacity, each from 0 to 1. Used by
+ * [ColorPicker][net.kernelpanicsoft.archie.gui.composables.input.ColorPicker], where a [KColor] would lose the hue of
+ * greys.
  * ```kotlin
- * val red      = HsvColor(hue = 0f,    saturation = 1f, value = 1f, alpha = 1f)
- * val fromKColor = HsvColor.from(KColor.CYAN)
- * val backToKColor = red.toKColor()
+ * var color = HsvColor.from(KColor.CYAN)
+ * color = color.copy(saturation = 0.5f)
+ * val result = color.toKColor()
  * ```
  *
- * @property hue        The hue angle normalized to [0, 1] (0 and 1 both represent red).
- * @property saturation The saturation (0 = grey, 1 = fully saturated).
- * @property value      The brightness value (0 = black, 1 = maximum brightness).
- * @property alpha      The alpha transparency (0 = fully transparent, 1 = fully opaque).
+ * @property hue the hue. Both 0 and 1 are red.
+ * @property saturation from grey to full colour
+ * @property value from black to full brightness
+ * @property alpha from transparent to opaque
  */
 @Immutable
 data class HsvColor(
@@ -36,12 +31,7 @@ data class HsvColor(
     fun toKColor(): KColor = KColor.ofHsv(hue, saturation, value, alpha)
 
     companion object {
-        /**
-         * Creates an [HsvColor] from an existing [KColor] by converting its RGB components
-         * to HSV using the JVM's [java.awt.Color.RGBtoHSB] utility.
-         *
-         * @param color The source [KColor] to convert.
-         */
+        /** Converts a [KColor]. */
         fun from(color: KColor): HsvColor {
             val hsb = java.awt.Color.RGBtoHSB(color.red, color.green, color.blue, null)
             return HsvColor(

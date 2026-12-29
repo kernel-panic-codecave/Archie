@@ -4,9 +4,7 @@ import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 
 /**
- * An integer width/height pair. Unlike [IntSize], this is a regular [data class][Size] (not an
- * inline value class), which makes it convenient where a boxed, nullable, or default-constructed
- * size is needed, e.g. component configuration.
+ * A width and height. An ordinary class, unlike [IntSize], for places where a value class would be boxed anyway.
  */
 @Immutable
 @Serializable

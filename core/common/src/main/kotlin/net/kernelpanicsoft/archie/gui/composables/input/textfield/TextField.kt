@@ -25,39 +25,29 @@ private val SCROLLER_SPRITE       = ResourceLocation.withDefaultNamespace("widge
 private const val BORDER_PADDING  = TextFieldDefaults.BORDER_PADDING
 private const val SCROLL_BAR_W    = 8
 
-/**
- * The measurements a text field lays itself out by, for anything that has to line up beside one.
- *
- * Public because a caller cannot arrive at these on its own: the padding is not derivable from the
- * font, and a control sitting next to a field - a spinner's step buttons, say - matching it by a
- * hand-picked number is a number that stops matching the moment either changes.
- */
+/** Measurements of text fields, for lining up something beside one. */
 object TextFieldDefaults {
     /** Space between a field's border and its text, on every side. */
     const val BORDER_PADDING = 4
 
-    /** The height a single-line field lays itself out at in [font] - what [singleLine] measures to. */
+    /** The height of a text field with a single line. */
     fun singleLineHeight(font: Font): Int = font.lineHeight + BORDER_PADDING * 2
 }
 
 /**
- * A simple, controlled text field that uses a plain `String` as its state.
+ * A text field for a plain `String`. For control over the selection, use [TextField].
  *
- * This is a convenience wrapper around [TextField] that manages a [TextFieldValue]
- * internally, converting to and from `String` for the [onValueChange] callback.
- *
- * @param value         The current text string.
- * @param onValueChange Called with the updated string on every edit.
- * @param modifier      Additional modifiers applied to the text field.
- * @param enabled       When `false`, input is ignored and the field appears disabled.
- * @param readOnly      When `true`, text can be selected and copied but not edited.
- * @param textColor     ARGB colour of the rendered text.
- * @param cursorColor   ARGB colour of the blinking cursor line.
- * @param selectionColor ARGB colour of the text-selection highlight.
- * @param font          The [Font] used for rendering and measurement.
- * @param singleLine    When `true` the field occupies a single horizontal line.
- * @param maxLength     Maximum allowed character count.
- * @param maxLines      Maximum allowed line count (multi-line only).
+ * @param value the text
+ * @param onValueChange called with the new text after every change
+ * @param enabled whether it can be used
+ * @param readOnly whether the text can only be selected and copied
+ * @param textColor the colour of the text, as ARGB
+ * @param cursorColor the colour of the cursor, as ARGB
+ * @param selectionColor the colour of the selection, as ARGB
+ * @param font the font
+ * @param singleLine whether it has only one line
+ * @param maxLength the most characters it can hold
+ * @param maxLines the most lines it can hold, if it isn't [singleLine]
  */
 @Composable
 fun BasicTextField(
@@ -85,26 +75,20 @@ fun BasicTextField(
 }
 
 /**
- * A fully controlled text field composable with the default Minecraft widget appearance.
+ * A text field that looks like Minecraft's. With several lines, it has a scroll bar. If you don't need the selection,
+ * [BasicTextField] is simpler.
  *
- * Supports single-line and multi-line modes, cursor navigation, text selection,
- * clipboard operations, and an optional scrollbar for multi-line overflow.
- *
- * Use [BasicTextField] if you only need a simple `String`-based API. Use this composable
- * when you need full control over [TextFieldValue] (e.g. selection or IME state).
- *
- * @param value          The current [TextFieldValue].
- * @param onValueChange  Called on every edit with the new [TextFieldValue].
- * @param modifier       Additional modifiers.
- * @param enabled        Whether the field accepts input.
- * @param readOnly       Whether the field permits editing.
- * @param textColor      Text colour.
- * @param cursorColor    Cursor colour.
- * @param selectionColor Selection highlight colour.
- * @param font           The [Font] used for rendering.
- * @param singleLine     Single vs multi-line mode.
- * @param maxLength      Character cap.
- * @param maxLines       Line cap (multi-line only).
+ * @param value the text and selection
+ * @param onValueChange called with the new value after every change
+ * @param enabled whether it can be used
+ * @param readOnly whether the text can only be selected and copied
+ * @param textColor the colour of the text
+ * @param cursorColor the colour of the cursor
+ * @param selectionColor the colour of the selection
+ * @param font the font
+ * @param singleLine whether it has only one line
+ * @param maxLength the most characters it can hold
+ * @param maxLines the most lines it can hold, if it isn't [singleLine]
  */
 @Composable
 fun TextField(

@@ -24,15 +24,9 @@ private const val LINE_SPACING      = 2
 private const val COLUMN_SPACING    = 6
 
 /**
- * The concrete node type that forms Archie's UI scene graph.
+ * The [UINode] behind every composable. It measures, places and draws itself and its children. Created by [Layout].
  *
- * Every composable in the Archie GUI framework ultimately creates one [LayoutNode].
- * It handles measurement, draw-chain rendering (including [DrawModifier] wrapping),
- * z-index sorting, input hit-testing, and the Ctrl+Shift+D debug overlay.
- *
- * Do not instantiate directly — use [Layout] and higher-level composables instead.
- *
- * @param nodeName A human-readable label shown in the debug overlay for this node.
+ * @param nodeName the name shown in the debug overlay
  */
 class LayoutNode(
     private val nodeName: String = "LayoutNode",
@@ -51,7 +45,7 @@ class LayoutNode(
     private var childrenAscendingZCache: List<LayoutNode>? = null
     private var childrenDescendingZCache: List<LayoutNode>? = null
 
-    /** This node's human-readable label, as shown in the debug overlay and used by [findNode]/[findAllNodes]. */
+    /** The node's name, shown in the debug overlay and used by [findNode] and [findAllNodes]. */
     val name: String get() = nodeName
 
     /** Recursively searches this subtree for a descendant node whose [nodeName] equals [name]. */
@@ -119,7 +113,7 @@ class LayoutNode(
     /** The effective z-index for this node, used for draw and input ordering. */
     val zIndex: Float get() = get<ZIndexModifier>()?.zIndex ?: 0f
 
-    /** Whether this node clips its subtree's hit-testing to its own bounds - see [ClipToBoundsModifier]. */
+    /** Whether the parts of its children outside this node can't be clicked, see [ClipToBoundsModifier]. */
     val clipsToBounds: Boolean get() = get<ClipToBoundsModifier>() != null
 
     /** This node's absolute z-depth, combining its [layer]'s base z with all ancestor [zIndex]es. */
@@ -172,26 +166,17 @@ class LayoutNode(
     val rootNode: LayoutNode get() = parent?.rootNode ?: this
 
     /**
-     * Whether this node is still attached to the tree rooted at [root].
+     * Whether this node is still part of the tree below [root].
      *
-     * Compose's applier clears [parent] when it removes a node (see
-     * [net.kernelpanicsoft.archie.gui.nodes.LayoutNodeApplier.remove]), so a detached node's
-     * [rootNode] walk terminates at itself instead of reaching the real root. Anything holding a
-     * node across recompositions has to check this before trusting its geometry: a detached node
-     * is never measured or placed again, so its width/height/position are frozen at whatever they
-     * were when it was dropped.
+     * Check this when keeping a node for longer. One that has been removed isn't measured any more, so its size and
+     * position are out of date.
      */
     fun isAttachedTo(root: LayoutNode): Boolean = rootNode === root
 
     /**
-     * Whether the pointer was inside this node's bounds as of the last hover reconciliation.
+     * Whether the mouse was on this node when hovering was last updated.
      *
-     * Hover is per-node *state*, not a single event some node gets to claim: several nodes can
-     * legitimately change hover status in one reconciliation (a node and the ancestor containing
-     * it, or two cells the cursor swept across), and a node that misses its EXIT stays visibly
-     * hovered forever. Tracked here so reconciliation compares against what each node last
-     * reported rather than against the previous cursor position - the latter cannot see content
-     * that moved *under* a stationary cursor, which is every scroll, filter and layout change.
+     * Kept for each node, because several can change at once, and because content can move while the mouse doesn't.
      */
     internal var isPointerInside: Boolean = false
 
@@ -202,9 +187,7 @@ class LayoutNode(
         get() = parent?.debug ?: field
         set(value) = parent?.let { it.debug = value } ?: run { field = value }
 
-    /**
-     * Whether the extended modifier info is shown in the debug overlay. Setting this propagates to the root.
-     */
+    /** Whether the debug overlay also lists the modifiers. Applies to the whole tree. */
     var extraDebug: Boolean = false
         get() = parent?.extraDebug ?: field
         set(value) = parent?.let { it.extraDebug = value } ?: run { field = value }
@@ -212,11 +195,7 @@ class LayoutNode(
     // ── Measurement ───────────────────────────────────────────────────────
 
     override fun measure(constraints: Constraints): Placeable {
-        // Snapshot once - Compose's Recomposer applies structural changes (LayoutNodeApplier
-        // insert/remove/move) from its own recompose+apply coroutine, which isn't necessarily
-        // synchronized with whatever thread is measuring, so iterating the live `children` list
-        // directly here (as this used to) could throw ConcurrentModificationException if a
-        // recomposition mutates it mid-measure.
+        // Recomposition can change the children on another thread meanwhile.
         val childrenSnapshot = children.toList()
 
         // Collect outset (margin) from children
@@ -411,20 +390,15 @@ class LayoutNode(
 
     // ── Hit testing ───────────────────────────────────────────────────────
 
-    /** `true` when ([mouseX], [mouseY]) falls within this node's own absolute screen bounds, ignoring any clip. */
+    /** Whether a point is on this node, ignoring clipping. */
     private fun containsPoint(mouseX: Int, mouseY: Int): Boolean {
         val (ax, ay) = absoluteCoords
         return mouseX in ax until (ax + width) && mouseY in ay until (ay + height)
     }
 
     /**
-     * Returns `true` if ([mouseX], [mouseY]) falls within this node's absolute screen bounds *and*
-     * within those of every clipping ancestor - see [ClipToBoundsModifier].
-     *
-     * The ancestor walk is what keeps hit-testing honest inside a scroller: a scissor hides a
-     * scrolled-off child's pixels but leaves it at real coordinates, typically over whatever sits
-     * below the viewport, so testing self bounds alone would let an invisible node take a click
-     * (and a press consumes the event, so the visible target never sees it).
+     * Whether a point is on this node and not clipped by any of its parents. A child scrolled out of view still has a
+     * position, often on top of something else, and mustn't take its clicks.
      */
     fun isBounded(mouseX: Int, mouseY: Int): Boolean {
         if (!containsPoint(mouseX, mouseY)) return false
@@ -449,5 +423,5 @@ class LayoutNode(
     }
 }
 
-/** A [Renderer] that performs no drawing — the default for layout-only nodes. */
+/** Draws nothing. */
 val EmptyRenderer = object : Renderer {}

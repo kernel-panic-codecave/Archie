@@ -60,26 +60,18 @@ internal const val DEFAULT_CONTENT_WIDTH = 9 * 18
 internal const val TAB_PANEL_OVERLAP = 12
 
 /**
- * Declarative tab bar modeled after the vanilla Create World screen tabs.
+ * A row of tabs, like those of the Create World screen, with the content of the selected one below.
  *
- * @param tabs        Ordered list of tab specs to render.
- * @param state       External state holder controlling the selected tab.
- * @param modifier    Modifier applied to the outer container (or scrollable wrapper).
- * @param onTabSelected Callback invoked after a tab becomes selected.
- * @param tabSpacing  Horizontal spacing between neighboring tabs, in pixels.
- * @param scrollable  When true, wraps the tab row in a horizontal [Scrollable] viewport.
- * @param scrollState Optional externally managed [ScrollableState] (only used when [scrollable]).
- * @param contentSpacing Vertical spacing between the tab row and the selected tab content, in pixels.
- * @param contentOverlap How far the selected tab's content is drawn up over the tab row, in pixels.
- *   Taken out of the container's measured height as well, so a centred container is centred on what
- *   is actually drawn.
- * @param onContentTop told, each time the container is measured, how far below its own top the
- *   selected tab's content starts - for lining something up beside the content rather than beside
- *   the tabs.
- *
- * A [scrollable] tab row is only as wide as the selected tab's content, and scrolls when its tabs do
- * not fit - rather than taking all the width it is offered, which would make the container as wide
- * as whatever holds it.
+ * @param tabs the tabs, in order
+ * @param state which tab is selected
+ * @param onTabSelected called after a tab was selected
+ * @param tabSpacing the space between tabs, in pixels
+ * @param scrollable whether the tabs scroll if they're wider than the content, instead of making the container wider
+ * @param scrollState the scroll position, if [scrollable]
+ * @param contentSpacing the space between the tabs and the content, in pixels
+ * @param contentOverlap how far the content is drawn over the tabs, in pixels
+ * @param onContentTop called with the distance from the top of the container to the content, for lining something up
+ *   beside it
  */
 @Composable
 fun TabContainer(
@@ -155,12 +147,9 @@ fun TabContainer(
 }
 
 /**
- * The tab row above the selected tab's content, [spacing] apart - negative to draw the content up
- * over the row.
+ * The tabs above the selected content, [spacing] pixels apart, or overlapping if it's negative.
  *
- * Measures the content first so a [boundRow] - a scrolling row, which would otherwise fill all the
- * width it is offered - can be held to the content's width. An unbounded row keeps its natural width.
- * [onContentTop] is told where the content lands.
+ * The content is measured first, so that tabs that scroll ([boundRow]) can be given its width.
  */
 @Composable
 private fun TabColumn(
@@ -193,12 +182,10 @@ private fun TabColumn(
 }
 
 /**
- * DSL overload allowing tabs to be declared inline via [TabContainerScope.tab] without
- * manually building a [TabSpec] list.
+ * A [TabContainer] with its tabs declared in [builder].
  *
- * @param contentWrapper Wraps each tab's content composable, e.g. to add common padding.
- *   Defaults to rendering the content unwrapped.
- * @param builder Declares the tabs, in order, via [TabContainerScope.tab].
+ * @param contentWrapper wraps the content of every tab, for example to add padding
+ * @param builder declares the tabs with [TabContainerScope.tab]
  */
 @Composable
 fun TabContainer(
@@ -235,12 +222,10 @@ fun TabContainer(
 }
 
 /**
- * A [TabContainer] whose selected tab content is wrapped in a [Panel] by default, elevated
- * (drawn above neighboring tabs) when selected. Used by [TabContainerPanel].
+ * A [TabContainer] with its content in a [Panel] that joins up with the selected tab.
  *
- * @param contentWrapper Wraps each tab's content inside the [Panel], which is drawn up over the tab
- *   row so the selected tab joins it - see [TabContainer]'s `contentOverlap`.
- * @param builder Declares the tabs, in order, via [TabContainerScope.tab].
+ * @param contentWrapper wraps the content of every tab, inside the panel
+ * @param builder declares the tabs with [TabContainerScope.tab]
  */
 @Composable
 fun TabPanel(
@@ -281,7 +266,7 @@ fun TabPanel(
     )
 }
 
-/** Restricts the [TabContainerScope.tab] DSL to its own receiver scope. */
+/** Keeps [TabContainerScope.tab] from being called inside a tab's content. */
 @DslMarker
 annotation class TabContainerDsl
 
@@ -357,11 +342,7 @@ class TabContainerState internal constructor(initialSelectedId: String?) {
         selectedId = tabId
     }
 
-    /**
-     * Ensures the selection is valid for [tabs]: falls back to the first enabled tab (or the
-     * very first tab, if none are enabled) when there's no selection or the selected id no
-     * longer exists/is disabled among [tabs].
-     */
+    /** Selects the first enabled tab if none is selected, or if the selected one is gone or disabled. */
     fun ensureSelection(tabs: List<TabSpec>) {
         if (tabs.isEmpty()) {
             selectedId = null
@@ -389,11 +370,7 @@ fun rememberTabContainerState(
     initialSelectedId: String? = tabs.firstOrNull { it.enabled }?.id,
 ): TabContainerState = remember(initialSelectedId) { TabContainerState(initialSelectedId) }
 
-/**
- * A single clickable tab button, rendering [spec]'s icon/title and switching its themed
- * texture state based on [selected]/hover/press. Used internally by [TabContainer]; use that
- * (or the DSL/[TabPanel] variants) rather than calling this directly in most cases.
- */
+/** A tab. [TabContainer] creates these for you. */
 @Composable
 fun Tab(
 	spec: TabSpec,
@@ -428,8 +405,7 @@ fun Tab(
         enabled = enabled,
     )
     val state = composableTheme.getState(stateKey, variant)
-    // Eases into/out of the selected elevation instead of snapping, matching Button's own
-    // press-offset animation.
+    // Moves up gradually when selected.
     val elevationOffset = animateInt(
         targetValue = if (selected && !elevateSelected) -SELECTED_ELEVATION_PX else 0,
         spec = AnimationSpec(durationMillis = 120.milliseconds),

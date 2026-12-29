@@ -2,21 +2,10 @@ package net.kernelpanicsoft.archie.gui.modifiers
 
 import net.minecraft.client.gui.GuiGraphics
 
-/**
- * A [Modifier] element that can participate in the draw chain for a composable node.
- *
- * [DrawModifier]s wrap the node's normal render call, allowing effects to be drawn
- * **before** (e.g. a background fill) or **after** (e.g. an overlay) the node's own
- * content. The modifier calls [ContentDrawScope.drawContent] to trigger the wrapped render.
- *
- * Implement [draw] inside the modifier to define the drawing logic.
- */
+/** A modifier that draws something behind or in front of a node, such as a background. */
 interface DrawModifier {
     /**
-     * Performs custom drawing for this modifier.
-     *
-     * Call [ContentDrawScope.drawContent] at the desired point to render the wrapped content.
-     * Omitting the call suppresses the node's normal rendering entirely.
+     * Draws the modifier. Call [ContentDrawScope.drawContent] where the node itself should be drawn, or it won't be.
      */
     fun ContentDrawScope.draw()
 }
@@ -41,11 +30,6 @@ interface ContentDrawScope {
     /** The absolute y coordinate of the node's top-left corner on screen. */
     val y: Int
 
-    /**
-     * Renders the wrapped content (the node's own renderer and all child nodes).
-     *
-     * Call this at any point inside [DrawModifier.draw] to position the content
-     * relative to any surrounding draw operations.
-     */
+    /** Draws the node and its children. */
     fun drawContent()
 }

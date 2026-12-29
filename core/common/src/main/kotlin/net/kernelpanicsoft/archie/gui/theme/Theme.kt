@@ -19,11 +19,7 @@ import net.minecraft.server.packs.resources.PreparableReloadListener
 import net.minecraft.server.packs.resources.ResourceManager
 import net.minecraft.util.profiling.ProfilerFiller
 
-/**
- * Constants for the built-in theme variant names.
- *
- * Pass these as the `mode` parameter of [ThemeData] to switch between light and dark variants.
- */
+/** The variants that Archie's themes have. */
 object ThemeVariants {
     /** The default (light) theme variant. */
     const val DEFAULT = ""
@@ -32,13 +28,11 @@ object ThemeVariants {
 }
 
 /**
- * Resource-pack-defined metadata for a theme (namespace + type), declaring which variant
- * names are valid and how requested modes should resolve to them.
+ * The variants a theme has, read from a `.theme.json` file in a resource pack.
  *
- * @property variants       The set of variant names this theme actually defines resources for.
- * @property defaultVariant The variant to fall back to when a requested mode isn't in [variants].
- * @property aliases        Maps a requested mode name to a canonical variant name before
- *   validating it against [variants] (e.g. letting a pack expose `"night"` as an alias for `"dark"`).
+ * @property variants the variants the theme has
+ * @property defaultVariant the one used if a variant it doesn't have is asked for
+ * @property aliases other names for variants, such as `"night"` for `"dark"`
  */
 @Serializable
 data class ThemeManifest(
@@ -47,13 +41,7 @@ data class ThemeManifest(
     val aliases: Map<String, String> = emptyMap(),
 )
 
-/**
- * Loads `*.theme.json` [ThemeManifest] resources from the `archie_themes` directory on
- * resource pack reload, keyed by their resource location.
- *
- * [resolveMode] is what [ThemeData.resolvedMode] calls to turn a requested variant name into
- * one the active resource pack(s) actually support.
- */
+/** Loads [ThemeManifest]s, the `.theme.json` files in the `archie_themes` folder of resource packs. */
 class ThemeManifestResourceListener :
     SerializationReloadListener<ThemeManifest>(
         format = SerializationManager.json,
@@ -67,12 +55,8 @@ class ThemeManifestResourceListener :
         internal val MANIFESTS = mutableMapOf<ResourceLocation, ThemeManifest>()
 
         /**
-         * Resolves [requestedMode] against the [ThemeManifest] loaded for [namespace]/[type],
-         * applying [ThemeManifest.aliases] then falling back to [ThemeManifest.defaultVariant]
-         * if the (possibly aliased) mode isn't in [ThemeManifest.variants].
-         *
-         * Returns [requestedMode] unchanged when no manifest is registered for that
-         * namespace/type (i.e. the theme doesn't declare one).
+         * The variant to use for [requestedMode], after looking up aliases and falling back to the default. A theme without a
+         * manifest gets [requestedMode] as it is.
          */
         fun resolveMode(namespace: String, type: String, requestedMode: String): String {
             val key = ResourceLocation.fromNamespaceAndPath(namespace, type.ifEmpty { "default" })
@@ -94,15 +78,13 @@ class ThemeManifestResourceListener :
 }
 
 /**
- * Immutable data holder describing the active theme context for composables.
+ * The theme used by the widgets below a [Theme].
  *
- * Provided through [LocalTheme] to all composables under a [Theme] wrapper.
- *
- * @property mode           The active variant name (e.g. [ThemeVariants.DARK]). Empty string = default.
- * @property type           The platform type (e.g. `"java"`). Used as a path prefix for theme files.
- * @property darkTextColor  The text color used on light/bright surfaces.
- * @property lightTextColor The text color used on dark surfaces.
- * @property namespace      The resource namespace to look up theme definitions in.
+ * @property mode the variant, such as [ThemeVariants.DARK], or empty for the default
+ * @property type the theme, `"java"` or `"bedrock"` for Archie's own
+ * @property darkTextColor the colour of text on light backgrounds
+ * @property lightTextColor the colour of text on dark backgrounds
+ * @property namespace the namespace the theme's files are in
  */
 @Immutable
 data class ThemeData(
@@ -115,13 +97,7 @@ data class ThemeData(
     val resolvedMode: String
         get() = ThemeManifestResourceListener.resolveMode(namespace, type, mode)
 
-    /**
-     * Resolves the [ComposableTheme] for the given composable name using the active namespace,
-     * type, and global mode.
-     *
-     * @param composable The composable theme name (e.g. `"button"`, `"slot"`).
-     * @return The [ComposableTheme] definition loaded from resources.
-     */
+    /** How this theme draws one kind of widget, such as `"button"` or `"slot"`. */
     fun getComposableTheme(composable: String): ComposableTheme {
         val mode = resolvedMode
         if (mode.isNotEmpty()) {
@@ -135,13 +111,7 @@ data class ThemeData(
 /** Provides the current [ThemeData] to composables in the tree. */
 val LocalTheme = compositionLocalOf { ThemeData(ThemeVariants.DEFAULT, "java", KColor.DARK_GRAY, KColor.WHITE, Archie.MOD_ID) }
 
-/**
- * Builds the [ResourceLocation] used to look up a composable's default-variant theme
- * definition.
- *
- * The resulting path is `<namespace>:<composable>` with an optional `<type>/` prefix when
- * [type] is non-empty (e.g. `archie:java/button`).
- */
+/** Where a widget's theme is loaded from, for example `archie:java/button`. [type] is left out if it's empty. */
 @Suppress("NOTHING_TO_INLINE")
 inline fun composableThemeLocation(
     namespace: String,
@@ -150,11 +120,8 @@ inline fun composableThemeLocation(
 ): ResourceLocation = if (type.isNotEmpty()) namespace % type / composable else namespace % composable
 
 /**
- * Builds the [ResourceLocation] used to look up a composable's theme definition for a
- * specific non-default [mode] (variant).
- *
- * The resulting path is `<namespace>:<composable>` with an optional `<type>/` and `<mode>/`
- * prefix, in that order, for each that is non-empty (e.g. `archie:java/dark/button`).
+ * Where a widget's theme is loaded from for a variant, for example `archie:java/dark/button`. [type] and [mode] are left
+ * out if they're empty.
  */
 @Suppress("NOTHING_TO_INLINE")
 inline fun composableThemeLocation(
@@ -170,12 +137,11 @@ inline fun composableThemeLocation(
 }
 
 /**
- * Sets the active [ThemeData] for all composables in [content].
+ * Sets the theme for the widgets in [content].
  *
- * @param mode      The variant name to activate (`""` for default, `"dark"` for dark mode).
- * @param type      The platform type (`"java"` by default).
- * @param namespace The resource namespace for theme files.
- * @param content   The composable tree that will receive the theme.
+ * @param mode the variant, or empty for the default
+ * @param type the theme, `"java"` or `"bedrock"` for Archie's own
+ * @param namespace the namespace the theme's files are in
  */
 @Composable
 fun Theme(
@@ -187,17 +153,7 @@ fun Theme(
     content: @Composable () -> Unit,
 ) = Theme(ThemeData(mode, type, darkTextColor, lightTextColor, namespace), content)
 
-/**
- * Sets the active theme using a pre-built [ThemeData].
- *
- * Also pushes [data] onto the nearest [net.kernelpanicsoft.archie.gui.layer.LayerStackManager]'s
- * theme stack while mounted (popping it back off on dispose), so a modal/dropdown/tooltip pushed
- * from anywhere in [content] inherits this theme too instead of silently falling back to
- * [LocalTheme]'s own default - each later-pushed layer is its own top-level composition (see
- * [net.kernelpanicsoft.archie.gui.layer.LayerStackManager]'s own doc) and would otherwise never
- * see a `Theme {}` that only wraps the base layer's content. A nested `Theme {}` override stacks
- * on top of whatever it's nested inside for as long as it stays mounted.
- */
+/** Sets the theme for the widgets in [content]. Modals and other layers opened from it get the same theme. */
 @Composable
 fun Theme(data: ThemeData, content: @Composable () -> Unit) {
     val layers = LocalLayerManagerOrNull.current

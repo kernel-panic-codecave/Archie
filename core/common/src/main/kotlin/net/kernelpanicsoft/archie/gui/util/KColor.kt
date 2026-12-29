@@ -8,24 +8,18 @@ import net.minecraft.world.item.DyeColor
 import kotlin.random.Random
 
 /**
- * A serializable, immutable ARGB colour value for use in GUI composables.
- *
- * [KColor] is a pure-Kotlin alternative to [java.awt.Color] that works with
- * Minecraft's integer-packed colour conventions. All component values are in
- * the range 0–255.
- *
- * ### Creating colours
+ * A colour. It can be serialized.
  * ```kotlin
- * val red    = KColor.RED
- * val custom = KColor.ofRgb(0xFF8C00)          // opaque dark orange
- * val semi   = KColor.ofArgb(0x80FF0000L)       // 50 % transparent red
- * val hsv    = KColor.ofHsv(0.33f, 1f, 0.8f)   // dark green via HSV
+ * val red = KColor.RED
+ * val orange = KColor.ofRgb(0xFF8C00)
+ * val translucent = KColor.ofArgb(0x80FF0000L)
+ * val green = KColor.ofHsv(0.33f, 1f, 0.8f)
  * ```
  *
- * @property red   The red channel (0–255).
- * @property green The green channel (0–255).
- * @property blue  The blue channel (0–255).
- * @property alpha The alpha channel (0–255, where 0 is fully transparent and 255 is opaque).
+ * @property red from 0 to 255
+ * @property green from 0 to 255
+ * @property blue from 0 to 255
+ * @property alpha from 0, transparent, to 255, opaque
  */
 @Serializable
 data class KColor(
@@ -51,11 +45,7 @@ data class KColor(
         val LIGHT_BLUE = ofRgb(0x2196F3)
         val BLUE       = ofRgb(0x0000FF)
 
-        /**
-         * Creates a [KColor] from a packed ARGB [Long] in the form `0xAARRGGBB`.
-         *
-         * @param argb The packed ARGB value.
-         */
+        /** A colour from a number like `0xAARRGGBB`. */
         fun ofArgb(argb: Long): KColor = KColor(
             red   = (argb shr 16 and 255).toInt(),
             green = (argb shr 8  and 255).toInt(),
@@ -63,57 +53,31 @@ data class KColor(
             alpha = (argb shr 24).toInt(),
         )
 
-        /**
-         * Creates an opaque [KColor] from a packed RGB [Int] in the form `0xRRGGBB`.
-         *
-         * @param rgb The packed RGB value (alpha is set to 255).
-         */
+        /** An opaque colour from a number like `0xRRGGBB`. */
         fun ofRgb(rgb: Int): KColor = KColor(
             red   = rgb shr 16 and 255,
             green = rgb shr 8  and 255,
             blue  = rgb        and 255,
         )
 
-        /**
-         * Creates a [KColor] from HSV (Hue, Saturation, Value) components with full opacity.
-         *
-         * @param hue        Hue in the range [0, 1].
-         * @param saturation Saturation in the range [0, 1].
-         * @param value      Value (brightness) in the range [0, 1].
-         */
+        /** An opaque colour from its hue, saturation and brightness, each from 0 to 1. */
         fun ofHsv(hue: Float, saturation: Float, value: Float): KColor =
             ofRgb(Mth.hsvToRgb(hue - 0.5e-7f, saturation, value))
 
-        /**
-         * Creates a [KColor] from HSV components with a custom alpha.
-         *
-         * @param hue        Hue in the range [0, 1].
-         * @param saturation Saturation in the range [0, 1].
-         * @param value      Value (brightness) in the range [0, 1].
-         * @param alpha      Alpha in the range [0, 1] (0 = fully transparent, 1 = opaque).
-         */
+        /** A colour from its hue, saturation, brightness and opacity, each from 0 to 1. */
         fun ofHsv(hue: Float, saturation: Float, value: Float, alpha: Float): KColor =
             ofArgb(((alpha * 255).toInt().toLong() shl 24 or Mth.hsvToRgb(hue - 0.5e-7f, saturation, value).toLong()))
 
-        /**
-         * Creates a [KColor] from the colour associated with a [ChatFormatting] constant.
-         *
-         * @param formatting A [ChatFormatting] value with an associated colour.
-         */
+        /** The colour of a [ChatFormatting], or black if it has none. */
         fun ofFormatting(formatting: ChatFormatting): KColor = ofRgb(formatting.color ?: 0)
 
-        /**
-         * Creates a [KColor] from a Minecraft [DyeColor].
-         *
-         * @param dye The dye colour.
-         */
+        /** The colour of a dye. */
         fun ofDye(dye: DyeColor): KColor = ofArgb(dye.textureDiffuseColor.toLong())
 
         /**
-         * Generates a random [KColor].
+         * A random colour.
          *
-         * @param alpha Whether the alpha channel should also be randomized. When `false` the
-         *   colour is fully opaque.
+         * @param alpha whether the opacity is random too
          */
         fun random(alpha: Boolean = true): KColor =
             if (alpha) ofArgb(Random.nextLong(0x100000000) or 0xFF000000L)
@@ -130,6 +94,6 @@ data class KColor(
      */
     val argb: Int get() = (alpha shl 24) or (red shl 16) or (green shl 8) or blue
 
-    /** Converts this to a vanilla [TextColor] (RGB only - [TextColor] carries no alpha channel). */
+    /** This colour for use in text, without its opacity. */
     fun toTextColor(): TextColor = TextColor.fromRgb(rgb)
 }

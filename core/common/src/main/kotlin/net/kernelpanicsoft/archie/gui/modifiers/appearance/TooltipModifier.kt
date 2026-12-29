@@ -6,12 +6,9 @@ import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 import net.minecraft.network.chat.Component
 
 /**
- * A [Modifier.Element] carrying the tooltip lines a composable shows on hover.
+ * Shows a tooltip. With several on one node, their lines are combined.
  *
- * Multiple [TooltipModifier] elements on the same node merge by concatenating their lines, so a
- * wrapper can add a line to whatever it wraps.
- *
- * @property lines The tooltip's lines, top to bottom.
+ * @property lines the lines of the tooltip
  */
 data class TooltipModifier(val lines: List<Component>) : Modifier.Element<TooltipModifier> {
     override fun mergeWith(other: TooltipModifier): TooltipModifier =
@@ -19,15 +16,9 @@ data class TooltipModifier(val lines: List<Component>) : Modifier.Element<Toolti
 }
 
 /**
- * Shows [lines] as a tooltip while the pointer is over this composable.
+ * Shows a tooltip while the mouse is on the widget. This also works in modals and other layers.
  *
- * Declared on the composable rather than tracked by the screen, which is the point: a screen can
- * only draw a tooltip for something it knows about, so anything drawn inside a
- * [net.kernelpanicsoft.archie.gui.layer.Layer] - a modal, a popup editor - had no way to offer one
- * without every possible host screen plumbing the hover back out for it. The renderer finds the
- * hovered node itself; see [tooltipAt].
- *
- * @param lines The tooltip's lines, top to bottom. An empty list shows nothing.
+ * @param lines the lines of the tooltip. With none, no tooltip is shown.
  */
 @Stable
 fun Modifier.tooltip(vararg lines: Component): Modifier = tooltip(lines.toList())
@@ -38,15 +29,11 @@ fun Modifier.tooltip(lines: List<Component>): Modifier =
     if (lines.isEmpty()) this else this then TooltipModifier(lines)
 
 /**
- * The tooltip of the deepest node under ([mouseX], [mouseY]) that declares one, or `null`.
- *
- * Deepest wins, and children are searched last-first: a node drawn over its siblings is the one the
- * cursor is actually on, and the draw order is what says which that is. A parent's own tooltip is
- * therefore a fallback for the area of it no child covers.
+ * The tooltip at a point, or `null`. If several nodes there have one, it's that of the innermost, or of the one in front.
  */
 fun tooltipAt(node: LayoutNode, mouseX: Int, mouseY: Int): List<Component>? {
     if (!node.isBounded(mouseX, mouseY)) return null
-    // Snapshot: recomposition can restructure children from the recomposer's own thread.
+    // Recomposition can change the children on another thread meanwhile.
     for (child in node.children.toList().asReversed()) {
         tooltipAt(child, mouseX, mouseY)?.let { return it }
     }

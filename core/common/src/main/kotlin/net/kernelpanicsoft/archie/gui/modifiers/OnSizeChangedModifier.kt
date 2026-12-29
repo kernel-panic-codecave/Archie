@@ -3,15 +3,10 @@ package net.kernelpanicsoft.archie.gui.modifiers
 import net.kernelpanicsoft.archie.gui.layout.Size
 
 /**
- * A [Modifier.Element] that invokes [onSizeChanged] whenever the node's measured [Size] changes
- * between layout passes.
+ * Calls [onSizeChanged] when the node's size changes. With several on one node, all are called.
  *
- * Multiple [OnSizeChangedModifier] elements on the same node are merged so that every callback
- * in the chain fires, in declaration order, for each size change.
- *
- * @property merged Internal flag marking whether this instance already wraps other merged
- *   callbacks; set automatically by [mergeWith], not intended to be passed by callers.
- * @property onSizeChanged Invoked with the node's new measured [Size].
+ * @property merged whether this one combines several, set by [mergeWith]
+ * @property onSizeChanged called with the new size
  */
 class OnSizeChangedModifier(
 	val merged: Boolean = false,

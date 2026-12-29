@@ -7,38 +7,34 @@ import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.nodes.LayoutNodeApplier
 
 /**
- * The fundamental building block for creating custom Compose-based UI elements in Archie.
- *
- * [Layout] is the lowest-level composable: it emits a single [UINode] into the composition
- * tree and wires up measurement, rendering, and modifier behaviour via the provided policies.
- * Higher-level composables such as [Box], [Row], [Column], and all built-in widgets are
- * implemented in terms of [Layout].
- *
- * ### Creating a custom composable
+ * Adds a node to the screen. Every widget is made with this. Use it for one that measures or draws itself.
  * ```kotlin
  * @Composable
- * fun MyBox(modifier: Modifier = Modifier) {
+ * fun RedBox(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
  *     Layout(
- *         measurePolicy = { measurables, constraints ->
+ *         name = "RedBox",
+ *         measurePolicy = { _, measurables, constraints ->
  *             val placeables = measurables.map { it.measure(constraints) }
  *             MeasureResult(constraints.maxWidth, constraints.maxHeight) {
  *                 placeables.forEach { it.placeAt(0, 0) }
  *             }
  *         },
  *         renderer = object : Renderer {
- *             override fun render(node, x, y, guiGraphics, mouseX, mouseY, partialTick) {
+ *             override fun render(
+ *                 node: UINode, x: Int, y: Int, guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float,
+ *             ) {
  *                 guiGraphics.fill(x, y, x + node.width, y + node.height, 0xFFFF0000.toInt())
  *             }
  *         },
  *         modifier = modifier,
+ *         content = content,
  *     )
  * }
  * ```
  *
- * @param measurePolicy Defines how this node and its children are measured and placed.
- * @param renderer      Defines how this node renders itself. Defaults to [EmptyRenderer].
- * @param modifier      [Modifier] chain applied to this node.
- * @param content       Child composables emitted inside this node.
+ * @param name the node's name, shown in the debug overlay and used by tests to find it
+ * @param measurePolicy sizes the node and places its children
+ * @param renderer draws the node
  */
 @Composable
 inline fun Layout(

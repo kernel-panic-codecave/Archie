@@ -5,14 +5,7 @@ import net.kernelpanicsoft.archie.gui.layout.IntCoordinates
 import net.kernelpanicsoft.archie.gui.modifiers.LayoutChangingModifier
 import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 
-/**
- * Holds the four-sided margin values used by [MarginModifier].
- *
- * @property left   Left margin in pixels.
- * @property right  Right margin in pixels.
- * @property top    Top margin in pixels.
- * @property bottom Bottom margin in pixels.
- */
+/** The margin on each side, in pixels. */
 data class MarginValues(
     val left: Int = 0,
     val right: Int = 0,
@@ -28,12 +21,9 @@ data class MarginValues(
 }
 
 /**
- * A [Modifier.Element] that adds outer spacing (margin) around a composable.
+ * Adds space around a node. Several on one node are added up.
  *
- * Margins are applied **outside** the node bounds and are accumulated additively when
- * multiple [MarginModifier] elements are chained.
- *
- * @property margin The [MarginValues] describing each side's margin.
+ * @property margin the space on each side
  */
 data class MarginModifier(val margin: MarginValues) : Modifier.Element<MarginModifier>, LayoutChangingModifier {
     override fun mergeWith(other: MarginModifier): MarginModifier = MarginModifier(margin + other.margin)
@@ -59,32 +49,21 @@ data class MarginModifier(val margin: MarginValues) : Modifier.Element<MarginMod
     }
 }
 
-/**
- * Adds independent per-side margins around this composable.
- *
- * @param left   Left margin in pixels.
- * @param right  Right margin in pixels.
- * @param top    Top margin in pixels.
- * @param bottom Bottom margin in pixels.
- */
+/** Adds space around the widget, in pixels. */
 @Stable
 fun Modifier.margin(left: Int = 0, right: Int = 0, top: Int = 0, bottom: Int = 0): Modifier =
     this then MarginModifier(MarginValues(left, right, top, bottom))
 
 /**
- * Adds symmetric horizontal and vertical margins.
+ * Adds space around the widget, in pixels.
  *
- * @param horizontal Margin applied to both the left and right sides.
- * @param vertical   Margin applied to both the top and bottom sides.
+ * @param horizontal the space on the left and right
+ * @param vertical the space at the top and bottom
  */
 @Stable
 fun Modifier.margin(horizontal: Int = 0, vertical: Int = 0): Modifier =
     margin(horizontal, horizontal, vertical, vertical)
 
-/**
- * Adds a uniform margin on all four sides.
- *
- * @param all The margin in pixels applied to every side.
- */
+/** Adds the same space on every side of the widget, in pixels. */
 @Stable
 fun Modifier.margin(all: Int = 0): Modifier = margin(all, all, all, all)

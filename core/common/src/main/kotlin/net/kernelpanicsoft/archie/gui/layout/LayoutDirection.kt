@@ -1,11 +1,7 @@
 package net.kernelpanicsoft.archie.gui.layout
 
 
-/**
- * A class for defining layout directions.
- *
- * A layout direction can be left-to-right (LTR) or right-to-left (RTL).
- */
+/** Whether a layout runs from left to right or right to left. */
 enum class LayoutDirection {
 	/**
 	 * Horizontal layout direction is from Left to Right.

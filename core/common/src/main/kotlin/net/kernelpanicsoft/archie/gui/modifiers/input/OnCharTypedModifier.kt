@@ -4,12 +4,9 @@ import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 
 /**
- * A [Modifier.Element] that registers a character-typed handler on a composable node.
+ * Handles typed characters. With several on one node, they're called in order until one consumes the event.
  *
- * Multiple [OnCharTypedModifier] elements on the same node are **chained**: earlier handlers
- * fire first, and later handlers fire only if the event was not yet consumed.
- *
- * @property onEvent The callback invoked with (node, [CharEvent]) when a character is typed.
+ * @property onEvent called with the node and the event
  */
 data class OnCharTypedModifier(
 	val onEvent: (UINode, CharEvent) -> Unit,
@@ -22,13 +19,6 @@ data class OnCharTypedModifier(
         }
 }
 
-/**
- * Registers a character-typed handler on this composable.
- *
- * Called when the user types a printable character while the node (or a descendant)
- * participates in key event dispatch.
- *
- * @param onEvent Callback invoked with (node, [CharEvent]).
- */
+/** Calls [onEvent] when a character is typed. */
 fun Modifier.onCharTyped(onEvent: (UINode, CharEvent) -> Unit): Modifier =
     this then OnCharTypedModifier(onEvent)

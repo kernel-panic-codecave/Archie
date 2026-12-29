@@ -35,45 +35,34 @@ import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.network.chat.Component
 import kotlin.math.roundToInt
 
-/** Default width of a wizard's page viewport, in pixels - nine slots, matching the other containers. */
+/** The default width of the pages, as wide as nine slots. */
 private const val DEFAULT_CONTENT_WIDTH = 9 * 18
 
-/** Default transition, deliberately brief: a page change is navigation feedback, not an animation to watch. */
+/** The default animation between pages. */
 private val DEFAULT_SLIDE_SPEC = AnimationSpec()
 
-/**
- * Whether a [WizardPage] will let the wizard move forward, and why not when it won't.
- *
- * Evaluated during composition on every pass, so a page backed by ordinary state (a quantity
- * field, a fetched crafting plan) reports its current answer without having to push validity
- * anywhere itself.
- */
+/** Whether the player can go on from a [WizardPage]. Checked on every recomposition, so it can depend on state. */
 sealed interface WizardValidation {
 
     /** The page is complete; the forward button is enabled. */
     data object Valid : WizardValidation
 
     /**
-     * The page will not let the wizard advance.
+     * The player can't go on yet.
      *
-     * @property reason Shown beneath the page when non-null. Worth setting: a disabled button with
-     *   no explanation leaves the reader guessing which part of the page is unsatisfied.
+     * @property reason why not, shown below the page
      */
     data class Blocked(val reason: Component? = null) : WizardValidation
 }
 
 /**
- * One step of a [Wizard].
+ * A page of a [Wizard].
  *
- * @property id Stable identity for the page, independent of its position - a wizard whose pages
- *   change between compositions is matched on this rather than on index.
- * @property title Shown as the wizard's header while this page is the current one.
- * @property forwardText Overrides the forward button's label for this page. A step that commits
- *   something ("Start Crafting") reads better than a generic Next, and the last page falls back to
- *   the wizard's own finish label rather than Next regardless.
- * @property validate Consulted every composition. Defaults to always-valid, which is right for a
- *   page that only displays.
- * @property content The page body.
+ * @property id identifies the page, even if others are added or removed
+ * @property title the title shown
+ * @property forwardText the text of the button to go on, instead of the wizard's own
+ * @property validate whether the player can go on
+ * @property content the page
  */
 data class WizardPage(
     val id: String,
@@ -83,7 +72,7 @@ data class WizardPage(
     val content: @Composable () -> Unit,
 )
 
-/** Restricts the [WizardScope.page] DSL to its own receiver scope. */
+/** Keeps [WizardScope.page] from being called inside a page. */
 @DslMarker
 annotation class WizardDsl
 
@@ -113,13 +102,7 @@ class WizardScope internal constructor() {
     internal fun build(): List<WizardPage> = pages.toList()
 }
 
-/**
- * Tracks which page of a [Wizard] is showing. Create via [rememberWizardState].
- *
- * Hoisting this is what lets a caller drive navigation itself - skipping a page whose answer is
- * already known, or jumping back to the start after a failed submission - rather than being limited
- * to the built-in buttons.
- */
+/** Which page a [Wizard] is on. Create it with [rememberWizardState]. Pass your own to change the page yourself. */
 @Stable
 class WizardState internal constructor(initialIndex: Int) {
 
@@ -128,10 +111,8 @@ class WizardState internal constructor(initialIndex: Int) {
         private set
 
     /**
-     * Which way the last move went: `1` forward, `-1` back.
-     *
-     * The slide has to know this rather than infer it from the indices, because by the time the
-     * transition runs the old index is already gone.
+     * Which way the last change went: 1 for forward, -1 for back. Stored, because the previous page isn't known any more once
+     * the animation runs.
      */
     internal var direction by mutableIntStateOf(1)
         private set
@@ -165,12 +146,7 @@ class WizardState internal constructor(initialIndex: Int) {
         currentIndex = 0
     }
 
-    /**
-     * Clamps [currentIndex] into range for a wizard of [pageCount] pages.
-     *
-     * A caller's page list can shrink between compositions - a conditional step dropping out once
-     * its answer is known - and an index left past the end would otherwise read off the list.
-     */
+    /** Keeps [currentIndex] within [pageCount] pages, as there can be fewer than before. */
     internal fun ensureRange(pageCount: Int) {
         if (pageCount <= 0) return
         if (currentIndex > pageCount - 1) currentIndex = pageCount - 1
@@ -183,19 +159,10 @@ class WizardState internal constructor(initialIndex: Int) {
 fun rememberWizardState(initialIndex: Int = 0): WizardState = remember { WizardState(initialIndex) }
 
 /**
- * Bookkeeping for one page change: which page is leaving, and the progress to draw the slide at.
+ * The animation between two pages: which one is leaving, and how far it is.
  *
- * Exists as a testable unit because getting it wrong is silent - the pages simply cut from one to
- * the next and nothing reports a fault. Two details both have to hold, and the first version had
- * neither:
- *
- * 1. The outgoing page has to survive the composition that *starts* the transition. Clearing it
- *    based on the animation's progress cleared it immediately, because on that first pass the
- *    animation has not restarted yet and still reads as finished - so only one page was ever
- *    composed and there was nothing to slide against.
- * 2. That same staleness would draw the first frame at the animation's *end* position. Treating
- *    the pass as progress `0` until the sweep really restarts avoids a one-frame jump to the
- *    finished layout and back.
+ * When the page changes, the animation hasn't restarted yet and still reads as finished. Until it has, this reports 0.
+ * Otherwise the old page would be removed at once, or one frame of the finished layout would be drawn.
  */
 @Stable
 internal class WizardTransition(initialIndex: Int) {
@@ -208,16 +175,16 @@ internal class WizardTransition(initialIndex: Int) {
     var outgoingIndex by mutableStateOf<Int?>(null)
         private set
 
-    /** Set from the composition a page change is seen until the animation has actually restarted. */
+    /** Whether the page has changed but the animation hasn't restarted yet. */
     private var awaitingSweep by mutableStateOf(false)
 
-    /** What the animation read when the change was seen - the baseline a restart has to drop below. */
+    /** What the animation was at when the page changed. It has restarted once it's lower. */
     private var progressAtChange by mutableFloatStateOf(1f)
 
     /**
-     * Folds one composition's worth of state in and returns the progress to draw at.
+     * Updates the state, and returns how far the animation is.
      *
-     * @param rawProgress The animation's own current value, which lags a page change by one pass.
+     * @param rawProgress what the animation itself reports, which is behind when the page has just changed
      */
     fun advance(currentIndex: Int, pageIndices: IntRange, rawProgress: Float): Float {
         if (shownIndex != currentIndex) {
@@ -226,10 +193,7 @@ internal class WizardTransition(initialIndex: Int) {
             awaitingSweep = true
             progressAtChange = rawProgress
         }
-        // The sweep has restarted once its value drops below what it read when the change was seen,
-        // since it jumps straight back to its start. Testing against 1f instead would mistake a
-        // still-running slide's own value for a restarted one, so a page change made mid-slide would
-        // draw one frame at the old slide's position before snapping back.
+        // Compared to its value at the change, not to 1: the page can change while an animation is still running.
         if (awaitingSweep && (rawProgress < progressAtChange || progressAtChange <= 0f)) awaitingSweep = false
 
         val progress = if (awaitingSweep) 0f else rawProgress
@@ -239,15 +203,11 @@ internal class WizardTransition(initialIndex: Int) {
 }
 
 /**
- * Where the outgoing and incoming pages sit during a slide, as x offsets from the viewport's left
- * edge.
+ * Where both pages are during the animation, as distances from the left edge.
  *
- * At [progress] `0` the incoming page is exactly one viewport width off-screen and the outgoing one
- * fills the viewport; at `1` they have swapped. [direction] is `1` moving forward, which brings the
- * new page in from the right and pushes the old one off to the left, and `-1` moving back, which
- * mirrors both - the detail most easily got backwards, hence its own function.
- *
- * @return The outgoing page's x, then the incoming page's.
+ * @param progress 0 at the start, with the new page just outside, and 1 when it has arrived
+ * @param direction 1 if the new page comes from the right, -1 from the left
+ * @return the position of the old page and of the new one
  */
 internal fun wizardSlideOffsets(width: Int, progress: Float, direction: Int): Pair<Int, Int> {
     val travelled = (width * progress).roundToInt()
@@ -255,17 +215,11 @@ internal fun wizardSlideOffsets(width: Int, progress: Float, direction: Int): Pa
 }
 
 /**
- * The page viewport: shows one page, and during a change shows the outgoing and incoming pages
- * side by side, sliding horizontally.
+ * Shows a page, or two while they're changing.
  *
- * Both pages are composed for the length of the transition, so a page that is mid-animation is
- * still a live subtree - which is why this clips input as well as pixels ([Modifier.clipToBounds]).
- * Without that, the half of a page currently sitting outside the viewport would still take clicks
- * from whatever it happens to be sliding over.
- *
- * @param outgoing The page being left, or `null` when settled on one page.
- * @param progress `0` at the start of a transition, `1` once settled.
- * @param direction `1` when moving forward, `-1` when moving back.
+ * @param outgoing the page that is leaving, or `null`
+ * @param progress how far the animation is, from 0 to 1
+ * @param direction 1 when going forward, -1 when going back
  */
 @Composable
 private fun WizardViewport(
@@ -316,22 +270,15 @@ private fun WizardViewport(
 }
 
 /**
- * A multi-page dialog body: one page at a time, with Back/Cancel/forward navigation, a horizontal
- * slide between pages, and per-page validation gating the forward button.
+ * Several pages, one shown at a time, with buttons to go on, go back and cancel.
  *
- * Suited to a flow whose later steps depend on earlier answers - asking for a quantity, then showing
- * what that quantity actually entails and letting the reader commit or go back and change it. A
- * single scrolling form is the better shape when the steps are independent.
+ * The button to go on says [nextText], and [finishText] on the last page. It's disabled while the page is
+ * [WizardValidation.Blocked].
  *
- * The forward button reads [nextText] on every page but the last, where it becomes [finishText] and
- * runs [onFinish]; either can be overridden per page via [WizardPage.forwardText]. It is disabled
- * while the current page reports [WizardValidation.Blocked], whose reason is shown beneath the page.
- *
- * @param pages The steps, in order. Rendering nothing is the correct response to an empty list.
- * @param contentHeight Fixes the viewport height. Left `null`, the wizard is as tall as its current
- *   page, so the frame resizes as pages change; worth setting when the pages differ a lot in height.
- * @param onCancel Invoked by the Cancel button. Dismissing the containing modal is the caller's to do.
- * @param onFinish Invoked by the forward button on the last page, only while that page validates.
+ * @param pages the pages, in order
+ * @param contentHeight the height of the pages, or `null` for each to have its own
+ * @param onCancel called when the player cancels. Close the dialog here.
+ * @param onFinish called when the player goes on from the last page
  */
 @Composable
 fun Wizard(
@@ -402,11 +349,7 @@ fun Wizard(
     }
 }
 
-/**
- * DSL overload declaring pages inline via [WizardScope.page] rather than building a list.
- *
- * @param builder Declares the pages, in order.
- */
+/** A [Wizard] with its pages declared in [builder]. */
 @Composable
 fun Wizard(
     modifier: Modifier = Modifier,
@@ -443,10 +386,8 @@ fun Wizard(
 }
 
 /**
- * A [Wizard] in a modal's [Surface], dismissing the modal on cancel and after finishing.
- *
- * The counterpart to [ConfirmDialog] for a flow that needs more than one step. Push it with
- * [net.kernelpanicsoft.archie.gui.layer.LayerStackManager.wizardDialog].
+ * A [Wizard] as a dialog, which closes when it's cancelled or finished. Open it with
+ * [wizardDialog][net.kernelpanicsoft.archie.gui.layer.LayerStackManager.wizardDialog].
  */
 @Composable
 fun ModalScope.WizardDialog(

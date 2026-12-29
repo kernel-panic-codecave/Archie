@@ -19,15 +19,11 @@ enum class GradientDirection {
 }
 
 /**
- * A [DrawModifier] that fills a composable's background with a solid colour or a two-stop
- * linear gradient.
+ * Fills the background with a colour or a gradient.
  *
- * When [startColor] and [endColor] are equal the fill is solid; otherwise the two colours
- * are interpolated across the node bounds in [gradientDirection].
- *
- * @property startColor       ARGB packed start colour.
- * @property endColor         ARGB packed end colour.
- * @property gradientDirection The direction of the gradient transition.
+ * @property startColor the first colour, as ARGB
+ * @property endColor the second colour, as ARGB. The same as [startColor] for no gradient.
+ * @property gradientDirection which way the gradient runs
  */
 data class BackgroundModifier(
     val startColor: Int,

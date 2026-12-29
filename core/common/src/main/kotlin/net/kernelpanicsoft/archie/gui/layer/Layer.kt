@@ -8,18 +8,12 @@ import net.kernelpanicsoft.archie.gui.nodes.LayoutNodeApplier
 import java.util.*
 
 /**
- * A self-contained UI layer with its own independent [LayoutNode] tree and [Composition].
+ * A layer of a screen, such as a modal or a tooltip, with a node tree and composition of its own. Opened and closed by
+ * [LayerStackManager].
  *
- * Layers are used to implement overlapping UI surfaces such as modals, dropdowns, and
- * tooltips. Each layer has its own root node that is measured and rendered separately
- * from the base screen content.
- *
- * Layers are managed by [LayerStackManager]. Do not create or dispose [Layer] instances
- * directly; use [LayerStackManager.push] or [LayerStackManager.modal] instead.
- *
- * @property id                Unique identifier for this layer, used for removal.
- * @property rootNode          The root [LayoutNode] of this layer's composition tree.
- * @property composition       The Compose [Composition] backing this layer.
+ * @property id identifies the layer, for removing it
+ * @property rootNode the root of its node tree
+ * @property composition its composition
  */
 class Layer(
     val id: UUID = UUID.randomUUID(),
@@ -32,19 +26,10 @@ class Layer(
     private var cachedRootContainer: LayoutNode? = null
 
     /**
-     * The `"RootContainer"` node under [rootNode], if one has been composed.
+     * The layer's `RootContainer` node, if there is one.
      *
-     * Re-resolved whenever the cached node has been detached from this layer's tree. This used to
-     * be a `by lazy`, which resolved once and then held that node for the layer's whole life -
-     * but recomposition replaces the RootContainer node outright, and a detached node is never
-     * measured again, so its geometry freezes. [net.kernelpanicsoft.archie.gui.layer.LayerStackManager.screenPos]
-     * and `screenSize` fold over exactly this node, and a container screen overwrites its own
-     * `leftPos`/`topPos` from them every frame - so a stale node pinned the screen origin, and
-     * with it the clip rect every vanilla slot is rendered through, to pre-recomposition values.
-     * A window resize restarts the composition, which is why resizing stranded it permanently.
-     *
-     * The attachment check is O(depth) against the O(tree) [LayoutNode.findNode] walk, so the
-     * common case where nothing changed stays about as cheap as the cached read it replaces.
+     * Looked up again if the last one is no longer part of the tree, since recomposition can replace it. A removed node
+     * keeps its old position, and the screen would be placed by that.
      */
     val rootContainerNode: LayoutNode?
         get() {
@@ -63,11 +48,6 @@ class Layer(
         composition.setContent(content)
     }
 
-    /**
-     * Disposes the Compose [Composition] associated with this layer, releasing all
-     * remembered state and coroutines.
-     *
-     * Called automatically by [LayerStackManager.pop] and [LayerStackManager.popById].
-     */
+    /** Disposes the composition. [LayerStackManager.pop] and [LayerStackManager.popById] do this. */
     fun dispose() = composition.dispose()
 }

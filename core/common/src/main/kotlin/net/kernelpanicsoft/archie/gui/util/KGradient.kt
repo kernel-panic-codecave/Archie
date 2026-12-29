@@ -3,18 +3,17 @@ package net.kernelpanicsoft.archie.gui.util
 import kotlinx.serialization.Serializable
 
 /**
- * A colour gradient: [KColor] stops at positions along 0..1, sampled linearly between them (each channel, alpha too).
- * Stops are kept sorted by position; a gradient has at least one.
+ * A gradient with colours at positions from 0 to 1, and blends of them in between.
  *
- * @property stops The stops, sorted by [Stop.position].
+ * @property stops the colours, sorted by position. There's at least one.
  */
 @Serializable
 data class KGradient(val stops: List<Stop>) {
     /**
-     * One stop of a [KGradient].
+     * A colour in a [KGradient].
      *
-     * @property position Where along the gradient it sits (0..1).
-     * @property color    Its colour.
+     * @property position where it is, from 0 to 1
+     * @property color the colour
      */
     @Serializable
     data class Stop(val position: Float, val color: KColor)

@@ -40,15 +40,12 @@ const val LONG_CLICK_THRESHOLD = 500
 const val DOUBLE_CLICK_THRESHOLD = 300
 
 /**
- * A [Modifier.Element] that registers a callback for a specific [PointerEventType].
+ * Handles one type of mouse event. With several of the same type on one node, they're called in order until one consumes
+ * the event.
  *
- * When multiple [OnPointerEventModifier] elements with the same [eventType] exist on a node,
- * the **last** one replaces earlier ones (they do not chain). Use [combinedClickable] if
- * you need multiple click behaviours on a single node.
- *
- * @param T        The concrete [UINode] subtype the handler expects.
- * @param eventType The pointer event that triggers [onEvent].
- * @param onEvent  The handler invoked with the receiving node and the event.
+ * @param T the type of node
+ * @param eventType the type of event
+ * @param onEvent called with the node and the event
  */
 data class OnPointerEventModifier<T : UINode>(
     val eventType: PointerEventType,
@@ -59,11 +56,9 @@ data class OnPointerEventModifier<T : UINode>(
 }
 
 /**
- * Registers a handler for the given pointer [type] on this composable.
+ * Calls [onEvent] for mouse events of this [type].
  *
- * @param T       The expected [UINode] subtype; use [UINode] for the generic case.
- * @param type    The [PointerEventType] to listen for.
- * @param onEvent The callback invoked with (node, event) when the event occurs.
+ * @param T the type of node, usually [UINode]
  */
 @Stable
 fun <T : UINode> Modifier.onPointerEvent(
@@ -72,10 +67,10 @@ fun <T : UINode> Modifier.onPointerEvent(
 ): Modifier = this then OnPointerEventModifier(type, onEvent)
 
 /**
- * Registers a scroll event handler on this composable.
+ * Calls [onScrollEvent] when the mouse wheel is turned.
  *
- * @param global       When `true`, the handler fires for scroll events anywhere on screen.
- * @param onScrollEvent The callback invoked with (node, [ScrollEvent]).
+ * @param T the type of node, usually [UINode]
+ * @param global whether to include scrolling elsewhere on the screen
  */
 @Suppress("UNCHECKED_CAST")
 @Stable
@@ -88,10 +83,10 @@ fun <T : UINode> Modifier.onScroll(
 )
 
 /**
- * Registers a drag event handler on this composable.
+ * Calls [onDragEvent] when the mouse is dragged.
  *
- * @param global      When `true`, the handler fires for drag events anywhere on screen.
- * @param onDragEvent The callback invoked with (node, [DragEvent]).
+ * @param T the type of node, usually [UINode]
+ * @param global whether to include dragging elsewhere on the screen
  */
 @Suppress("UNCHECKED_CAST")
 @Stable
@@ -104,13 +99,14 @@ fun <T : UINode> Modifier.onDrag(
 )
 
 /**
- * Adds multiple click-type handlers to a composable in a single modifier.
+ * Handles clicks, double clicks and long clicks. At least one is needed.
  *
- * At least one of the three callbacks must be non-null.
+ * [onClick] is also called after a long click or a double click, unless that consumed the event.
  *
- * @param onLongClick   Invoked when the node is held for more than [LONG_CLICK_THRESHOLD] ms.
- * @param onDoubleClick Invoked when two presses occur within [DOUBLE_CLICK_THRESHOLD] ms.
- * @param onClick       Invoked on a normal single click (mouse release).
+ * @param T the type of node, usually [UINode]
+ * @param onLongClick called on release if the button was held for more than [LONG_CLICK_THRESHOLD] milliseconds
+ * @param onDoubleClick called on a second press within [DOUBLE_CLICK_THRESHOLD] milliseconds
+ * @param onClick called on release
  */
 @Stable
 fun <T : UINode> Modifier.combinedClickable(

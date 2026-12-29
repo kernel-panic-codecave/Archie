@@ -4,16 +4,9 @@ import androidx.compose.runtime.Stable
 import kotlin.math.roundToInt
 
 /**
- * A [Modifier.Element] that constrains the intrinsic size of a composable node by clamping
- * the [Constraints] passed to it during measurement.
+ * Limits a node's size. Use [size], [sizeIn], [width] or [height] to add one.
  *
- * Multiple [SizeModifier] elements on the same node are merged by intersecting their ranges,
- * so the resulting constraints satisfy all modifiers simultaneously.
- *
- * Prefer the extension functions ([size], [sizeIn], [width], [height]) over constructing
- * this class directly.
- *
- * @property constraints The [Constraints] to enforce.
+ * @property constraints the smallest and largest size
  */
 data class SizeModifier(
 	val constraints: Constraints
@@ -35,10 +28,9 @@ data class SizeModifier(
 }
 
 /**
- * A [LayoutChangingModifier] that forces the node to fill a [percent] fraction of the
- * available horizontal space.
+ * Makes a node fill part of the width there is.
  *
- * @property percent Fraction of available width to fill (0.0–1.0, default 1.0 = full width).
+ * @property percent the part to fill, from 0 to 1
  */
 data class HorizontalFillModifier(
 	val percent: Double
@@ -55,10 +47,9 @@ data class HorizontalFillModifier(
 }
 
 /**
- * A [LayoutChangingModifier] that forces the node to fill a [percent] fraction of the
- * available vertical space.
+ * Makes a node fill part of the height there is.
  *
- * @property percent Fraction of available height to fill (0.0–1.0, default 1.0 = full height).
+ * @property percent the part to fill, from 0 to 1
  */
 data class VerticalFillModifier(
 	val percent: Double
@@ -76,37 +67,30 @@ data class VerticalFillModifier(
 }
 
 /**
- * Forces the node to fill [percent] of the maximum available width.
+ * Fills the width there is, or a part of it.
  *
- * @param percent Fraction of available width (0.0–1.0). Default `1.0` fills all available width.
+ * @param percent the part to fill, from 0 to 1
  */
 @Stable
 fun Modifier.fillMaxWidth(percent: Double = 1.0) = then(HorizontalFillModifier(percent))
 
 /**
- * Forces the node to fill [percent] of the maximum available height.
+ * Fills the height there is, or a part of it.
  *
- * @param percent Fraction of available height (0.0–1.0). Default `1.0` fills all available height.
+ * @param percent the part to fill, from 0 to 1
  */
 @Stable
 fun Modifier.fillMaxHeight(percent: Double = 1.0) = then(VerticalFillModifier(percent))
 
 /**
- * Forces the node to fill [percent] of both the available width and height.
+ * Fills the space there is, or a part of it.
  *
- * @param percent Fraction of available space (0.0–1.0). Default `1.0` fills all available space.
+ * @param percent the part to fill in each direction, from 0 to 1
  */
 @Stable
 fun Modifier.fillMaxSize(percent: Double = 1.0) = then(HorizontalFillModifier(percent)).then(VerticalFillModifier(percent))
 
-/**
- * Constrains the node's width and height to be within the given min/max bounds.
- *
- * @param minWidth  Minimum width in pixels.
- * @param maxWidth  Maximum width in pixels.
- * @param minHeight Minimum height in pixels.
- * @param maxHeight Maximum height in pixels.
- */
+/** Limits the size, in pixels. */
 @Stable
 fun Modifier.sizeIn(
 	minWidth: Int = 0,

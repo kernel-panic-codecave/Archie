@@ -35,12 +35,12 @@ sealed interface ThemeState {
 }
 
 /**
- * A fixed-size sprite slice within a sprite atlas or source image.
+ * A part of a texture that is drawn at a fixed size.
  *
- * @property width   Rendered width in pixels.
- * @property height  Rendered height in pixels.
- * @property uWidth  Width of the source region in the atlas.
- * @property vHeight Height of the source region in the atlas.
+ * @property width the width it's drawn at
+ * @property height the height it's drawn at
+ * @property uWidth the width of the part
+ * @property vHeight the height of the part
  */
 @Serializable
 data class SimpleThemeState(
@@ -59,12 +59,10 @@ data class SimpleThemeState(
 data class StatefulTheme(val states: Map<String, ThemeState>)
 
 /**
- * Inner spacing a composable using a theme should reserve around its own content, so e.g. a
- * button's label never renders flush against the button's edges once it grows past
- * [ComposableTheme.minSize] to fit a longer label.
+ * The space between a widget's edges and its content.
  *
- * @property horizontal Padding applied to both the left and right sides.
- * @property vertical   Padding applied to both the top and bottom sides.
+ * @property horizontal the space on the left and right
+ * @property vertical the space at the top and bottom
  */
 @Serializable
 data class ThemePadding(
@@ -117,22 +115,14 @@ private data class GuiScalingMetadata(
 )
 
 /**
- * The full theme definition for a single composable type (e.g. `button`, `slot`).
+ * How one kind of widget looks, such as buttons.
  *
- * Contains base [states] and optional named [variants] (e.g. `"dark"`).
- *
- * @property isNineslice Whether [states]' default texture is nine-slice scaled, per its
- *   `.mcmeta` sprite metadata. When `false` and [minSize] isn't set, composables using this
- *   theme get a minimum size matching the sprite's own pixel dimensions instead of stretching
- *   arbitrarily.
- * @property states      Base state map (always contains at least `"default"`).
- * @property variants    Named variant overrides (e.g. `"dark"` → its own state map).
- * @property minSize     Explicit intrinsic minimum size composables using this theme should
- *   enforce, regardless of [isNineslice] - e.g. a nine-slice button texture still wants a
- *   sensible minimum clickable area even though its sprite can stretch to any size. Takes
- *   priority over the sprite-size fallback described under [isNineslice] when set.
- * @property contentPadding Inner spacing composables using this theme should reserve around
- *   their own content, so content grown past [minSize] doesn't render flush against the edges.
+ * @property isNineslice whether the texture is a nine-slice, as set in its `.mcmeta`. If not, the widget is at least as
+ *   large as the texture.
+ * @property states the look in each state. There's always a `"default"`.
+ * @property variants the states of each other variant, such as `"dark"`
+ * @property minSize the minimum size of the widget, or `null` for none beyond that of the texture
+ * @property contentPadding the space around the widget's content
  */
 @Serializable
 data class ComposableTheme(
@@ -144,9 +134,9 @@ data class ComposableTheme(
 ) {
     companion object {
         /**
-         * Retrieves the [ComposableTheme] for [loc] from the loaded registry.
+         * The theme loaded from [loc].
          *
-         * @throws IllegalStateException if no theme was loaded for [loc].
+         * @throws IllegalStateException if there is none
          */
         operator fun get(loc: ResourceLocation): ComposableTheme =
             ThemeResourceListener.COMPOSABLES[loc]
@@ -172,18 +162,11 @@ data class ComposableTheme(
 }
 
 /**
- * The [Modifier.sizeIn] floor a composable using this theme should apply to its own layout
- * node: [ComposableTheme.minSize] when the theme declares one, otherwise the `"default"`
- * state's own sprite dimensions for a non-nine-slice texture (which can't stretch without
- * distorting), otherwise no floor at all - a nine-slice texture with no explicit [ComposableTheme.minSize]
- * is free to shrink or stretch to fit its content.
+ * The minimum size for a widget with this theme: [ComposableTheme.minSize], or else the size of a texture that isn't a
+ * nine-slice.
  *
- * @param ignoreMinSize skips [ComposableTheme.minSize], for a caller that means to size the widget
- *   itself and needs its own [Modifier.size] to be the last word. A declared minimum is what a theme
- *   thinks the widget should never be smaller than, and it wins over a caller's own size otherwise -
- *   the two become a `min > max` constraint and the node cannot lay out at all. The sprite-size floor
- *   below is *not* skipped: that one is about a texture that would visibly distort if squashed, which
- *   is a fact about the image rather than an opinion about the widget.
+ * @param ignoreMinSize leaves out [ComposableTheme.minSize], for widgets smaller than the theme expects. The size of the
+ *   texture still applies, as it would be distorted.
  */
 fun ComposableTheme.intrinsicSizeModifier(ignoreMinSize: Boolean = false): Modifier {
     if (!ignoreMinSize) minSize?.let { return Modifier.sizeIn(minWidth = it.width, minHeight = it.height) }
@@ -192,10 +175,7 @@ fun ComposableTheme.intrinsicSizeModifier(ignoreMinSize: Boolean = false): Modif
     return Modifier.sizeIn(minWidth = default.width, minHeight = default.height)
 }
 
-/**
- * The [Modifier.padding] a composable using this theme should reserve around its own content,
- * per [ComposableTheme.contentPadding] - a no-op [Modifier] when the theme doesn't declare one.
- */
+/** The padding for a widget with this theme, if it has any. */
 fun ComposableTheme.contentPaddingModifier(): Modifier =
     contentPadding?.let {
         if (it.all != 0)
@@ -211,13 +191,7 @@ fun ComposableTheme.contentPaddingModifier(): Modifier =
 /* ─────────────────────── Reload listener ─────────────────────── */
 
 /**
- * A client resource-reload listener that loads [ComposableTheme] definitions from
- * `assets/<namespace>/archie_themes/` directories in resource packs.
- *
- * Theme files are JSON objects matching the structure of [ComposableTheme]. Register via
- * [ReloadListenerRegistry.register] during `initClient()`.
- *
- * ### File format
+ * Loads [ComposableTheme]s from the `archie_themes` folder of resource packs:
  * ```json
  * {
  *   "states": {

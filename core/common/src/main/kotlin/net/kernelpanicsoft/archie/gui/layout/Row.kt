@@ -8,27 +8,16 @@ import net.kernelpanicsoft.archie.gui.modifiers.position.PaddingModifier
 import net.kernelpanicsoft.archie.gui.modifiers.position.PaddingValues
 
 /**
- * A layout composable that arranges its children in a horizontal sequence from left to right.
- *
- * Children are measured sequentially and their widths subtracted from the available space.
- * Use [horizontalArrangement] to control spacing and alignment along the main axis, and
- * [verticalAlignment] to align children along the cross axis.
- *
- * ### Example
+ * Places its children next to each other.
  * ```kotlin
- * Row(
- *     horizontalArrangement = Arrangement.spacedBy(8),
- *     verticalAlignment = Alignment.CenterVertically,
- * ) {
- *     Icon(...)
- *     Text(Component.literal("Label"))
+ * Row(horizontalArrangement = Arrangement.spacedBy(8), verticalAlignment = Alignment.CenterVertically) {
+ *     Icon(ResourceLocation.withDefaultNamespace("textures/item/diamond.png"))
+ *     Text(Component.literal("Diamond"))
  * }
  * ```
  *
- * @param modifier              Modifiers applied to the Row node.
- * @param horizontalArrangement Controls spacing and placement along the horizontal axis.
- * @param verticalAlignment     Controls alignment of children along the vertical axis.
- * @param content               The child composables to lay out in a row.
+ * @param horizontalArrangement how the children are spread, and the space between them
+ * @param verticalAlignment where children lower than the row are placed
  */
 @Composable
 fun Row(

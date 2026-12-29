@@ -31,15 +31,10 @@ import net.kernelpanicsoft.archie.gui.nodes.UINode
 import net.kernelpanicsoft.archie.gui.theme.LocalTheme
 import net.minecraft.network.chat.Component
 
-/** Height of one option row, in pixels - a line of text plus the padding either side of it. */
+/** The height of an option. */
 private const val OPTION_HEIGHT = 14
 
-/**
- * Z-index an expanded dropdown takes among its siblings.
- *
- * Only relevant to the inline fallback, where the list shares a parent with whatever follows it.
- * The layer-hosted list sits above the entire base layer and needs no help.
- */
+/** How far an open list is above the widgets after it. Only for a list that isn't in a layer of its own. */
 private const val EXPANDED_Z = 10f
 
 /** Glyphs on the trigger showing which way the list will go. */
@@ -47,12 +42,11 @@ private const val COLLAPSED_GLYPH = "▼"
 private const val EXPANDED_GLYPH = "▲"
 
 /**
- * One selectable entry of a [Dropdown].
+ * An option of a [Dropdown].
  *
- * @property value What [Dropdown]'s `onSelected` reports when this entry is picked.
- * @property label What the entry reads as, both in the list and on the trigger once selected.
- * @property enabled A shown-but-unpickable entry - worth preferring over omitting it, when its
- *   absence would leave the reader wondering where it went.
+ * @property value passed to `onSelected`
+ * @property label the text shown
+ * @property enabled whether it can be picked
  */
 data class DropdownOption<T>(
     val value: T,
@@ -61,23 +55,14 @@ data class DropdownOption<T>(
 )
 
 /**
- * A single-choice select: a trigger showing the current selection, which opens into a list.
+ * Lets the player pick one of several options from a list. Clicking outside the list closes it.
  *
- * The open list is hosted in a **layer of its own**, anchored under the trigger. That is what lets
- * it hang outside whatever contains the dropdown: an inline list is drawn inside its ancestors'
- * scissors, so one inside a fixed-height page or a
- * [net.kernelpanicsoft.archie.gui.composables.containers.Scrollable] was simply cut off at that
- * boundary - and no amount of z-index fixes that, because clipping happens while drawing rather
- * than being resolved by depth.
+ * The list opens in a layer of its own, so that a [Scrollable][net.kernelpanicsoft.archie.gui.composables.containers.Scrollable]
+ * or panel around it doesn't cut it off. That only works in Archie's screens. Elsewhere it opens in place.
  *
- * Falls back to expanding inline where there is no layer manager to host the list, which keeps the
- * component usable on a plain screen at the cost of the clipping described above.
- *
- * Clicking anywhere outside the open list closes it without changing the selection.
- *
- * @param selected The currently chosen value, or `null` to show [placeholder].
- * @param onSelected Invoked with the newly picked value. The list closes itself either way.
- * @param enabled When `false` the trigger is dead and the list cannot be opened.
+ * @param selected the value picked, or `null` to show [placeholder]
+ * @param onSelected called with the value that was picked
+ * @param enabled whether it can be opened
  */
 @Composable
 fun <T> Dropdown(
@@ -95,13 +80,12 @@ fun <T> Dropdown(
     var triggerHeight by remember { mutableStateOf(0) }
     val layers = LocalLayerManagerOrNull.current
 
-    // A dropdown whose options vanished must not keep claiming one is open.
+    // Don't stay open without any options.
     if (options.isEmpty() && expanded) expanded = false
 
     val selectedLabel = options.firstOrNull { it.value == selected }?.label ?: placeholder
 
-    // Read inside the layer's own composition, so the hosted list tracks changes to these rather
-    // than freezing whatever they happened to be when the layer was pushed.
+    // The list is a separate composition. This keeps it up to date.
     val currentOptions by rememberUpdatedState(options)
     val currentSelected by rememberUpdatedState(selected)
     val currentOnSelected by rememberUpdatedState(onSelected)
@@ -123,8 +107,7 @@ fun <T> Dropdown(
                 onDismiss = { expanded = false },
             )
         }
-        // Covers both closing and the whole dropdown leaving composition - a layer outliving its
-        // owner would be an orphan nothing can close.
+        // Also when the dropdown is removed while it's open.
         onDispose { dismiss() }
     }
 
@@ -150,7 +133,7 @@ fun <T> Dropdown(
             }
         }
 
-        // Inline fallback only - with a layer manager present the list lives in the overlay above.
+        // Without layers, the list opens in place.
         if (expanded && layers == null) {
             DropdownList(
                 options = options,
@@ -167,24 +150,11 @@ fun <T> Dropdown(
 }
 
 /**
- * The layer contents: a full-screen catcher that closes on any click through it, with the option
- * list positioned under the trigger.
+ * The list, with an area behind it that covers the screen and closes it when clicked.
  *
- * The catcher is a sibling *behind* the list rather than a wrapper around it, so a click on an
- * option is consumed by the option and never reaches the catcher - input is dispatched to children
- * before their parent, and the first handler to consume ends it.
- *
- * Pushed as a plain layer rather than a modal on purpose. A modal paints a dimming backdrop over
- * everything beneath it, which is right for a dialog and quite wrong for a list of four entries -
- * the screen would darken every time someone opened a dropdown. A plain layer draws only what it
- * contains.
- *
- * It is also deliberately not wrapped in a
- * [net.kernelpanicsoft.archie.gui.composables.containers.RootContainer]:
- * [net.kernelpanicsoft.archie.gui.layer.LayerStackManager.screenPos] and `screenSize` fold over
- * every layer's root container to decide a container screen's origin, and a full-screen overlay
- * joining that fold would drag the screen's own origin - and the slot clipping derived from it -
- * out to the window edges.
+ * It's an ordinary layer because a modal would darken the screen. It mustn't use a
+ * [RootContainer][net.kernelpanicsoft.archie.gui.composables.containers.RootContainer]: a container screen's position is
+ * worked out from those, and this one would be as large as the screen.
  */
 @Composable
 private fun <T> DropdownOverlay(

@@ -4,16 +4,11 @@ import net.kernelpanicsoft.archie.gui.modifiers.Constraints
 import kotlin.math.max
 
 /**
- * Base [MeasurePolicy] for [Row] and [Column] layouts.
+ * Measures the children of a [Row] or [Column] one after another, each getting the space the others have left.
  *
- * Handles sequential measurement (subtracting consumed space when [sumWidth] or [sumHeight]
- * is `true`) and delegates child placement to [placeChildren].
- *
- * @param sumWidth           When `true`, each child's width is subtracted from the remaining
- *   max-width before the next child is measured (Row behaviour).
- * @param sumHeight          When `true`, each child's height is subtracted from the remaining
- *   max-height before the next child is measured (Column behaviour).
- * @param arrangementSpacing Additional pixels added between siblings by the arrangement.
+ * @param sumWidth whether children take up width, as in a row
+ * @param sumHeight whether children take up height, as in a column
+ * @param arrangementSpacing the space between children, in pixels
  */
 abstract class RowColumnMeasurePolicy(
     val sumWidth: Boolean = false,
@@ -23,11 +18,8 @@ abstract class RowColumnMeasurePolicy(
 ) : MeasurePolicy {
 
     override fun measure(scope: MeasureScope, measurables: List<Measurable>, constraints: Constraints): MeasureResult {
-        // A minimum is normally this layout's own to satisfy, not its children's: a column told to
-        // be a hundred wide is a hundred wide, while the things in it stay as wide as their own
-        // content. [propagateMinConstraints] hands it down instead, for the container whose whole
-        // job is to be a backdrop - a frame that has been made wider than its content wants its
-        // content to grow with it rather than float in the middle of it.
+        // A minimum size is normally for the layout and not its children, which keep their own size. With
+        // propagateMinConstraints they have to be as large, for content that should fill a frame.
         var remaining = if (propagateMinConstraints) constraints else constraints.copy(minWidth = 0, minHeight = 0)
         val placeables = ArrayList<Placeable>(measurables.size)
         var widthValue = 0
@@ -58,14 +50,13 @@ abstract class RowColumnMeasurePolicy(
     }
 
     /**
-     * Positions all measured [placeables] within [width] × [height] and returns the
-     * [MeasureResult].
+     * Places the children.
      *
-     * @param scope       The measuring [LayoutNode].
-     * @param measurables The original measurables (for modifier access).
-     * @param placeables  The measured placeables to position.
-     * @param width       The resolved container width.
-     * @param height      The resolved container height.
+     * @param scope the node being measured
+     * @param measurables the children, for reading their modifiers
+     * @param placeables the children, measured
+     * @param width the width of the row or column
+     * @param height the height of the row or column
      */
     abstract fun placeChildren(
         scope: MeasureScope,

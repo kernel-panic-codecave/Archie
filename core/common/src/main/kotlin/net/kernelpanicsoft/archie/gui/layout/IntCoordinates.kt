@@ -2,11 +2,7 @@ package net.kernelpanicsoft.archie.gui.layout
 
 import kotlinx.serialization.Serializable
 
-/**
- * A 2D integer coordinate pair, packed into a single [Long] (`x` in the high 32 bits, `y` in the
- * low 32 bits) to avoid boxing allocations. Also aliased as [IntOffset] when used to represent a
- * relative displacement rather than an absolute position.
- */
+/** An x and y position, packed into a [Long] so that no object is needed. */
 @JvmInline
 @Serializable
 value class IntCoordinates(val pair: Long) {
@@ -16,10 +12,7 @@ value class IntCoordinates(val pair: Long) {
 	operator fun component1() = x
 	operator fun component2() = y
 
-	// y.toLong() alone sign-extends a negative y across the upper 32 bits - the ones this OR
-	// packs x into - clobbering x to -1 regardless of its real value. Masking to the low 32
-	// bits keeps y's packed bit pattern (still decoded correctly by pair.toInt(), which only
-	// ever reads those same low bits) without corrupting x's half.
+	// Without the mask, a negative y would set all the bits of x.
 	constructor(x: Int, y: Int) : this((x.toLong() shl 32) or (y.toLong() and 0xFFFFFFFFL))
 
 	override fun toString(): String = "($x, $y)"
@@ -28,7 +21,7 @@ value class IntCoordinates(val pair: Long) {
 	operator fun minus(other: IntCoordinates) = IntCoordinates(x - other.x, y - other.y)
 }
 
-/** An [IntCoordinates] used to represent a relative displacement rather than an absolute position. */
+/** An [IntCoordinates] used as a distance from another position. */
 typealias IntOffset = IntCoordinates
 
 /**

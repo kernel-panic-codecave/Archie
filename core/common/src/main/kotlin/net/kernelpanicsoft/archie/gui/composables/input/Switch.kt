@@ -28,12 +28,12 @@ import net.kernelpanicsoft.archie.gui.util.extension.invoke
 import net.minecraft.client.gui.GuiGraphics
 import kotlin.time.Duration.Companion.milliseconds
 
-/** Fallback track size when the "switch_track" theme doesn't declare its own [ComposableTheme.minSize]. */
+/** The size of the track if the theme has no minimum size for `switch_track`. */
 private const val SWITCH_MIN_WIDTH = 34
 private const val SWITCH_MIN_HEIGHT = 18
-/** Fallback gap between the thumb and the track's edge, when "switch_track" doesn't declare its own [ComposableTheme.contentPadding]. */
+/** The space between the thumb and the edge if the theme has no padding for `switch_track`. */
 private const val SWITCH_PADDING = 2
-/** Fallback (square) thumb size when the "switch_thumb" theme doesn't declare its own [ComposableTheme.minSize]. */
+/** The size of the thumb if the theme has no minimum size for `switch_thumb`. */
 private const val SWITCH_THUMB_SIZE = 14
 
 /** Clamps a raw thumb x-offset so the [thumbWidth]-wide thumb stays within the track, respecting [padding]. */
@@ -43,11 +43,7 @@ internal fun resolveSwitchThumbOffset(thumbOffset: Int, trackWidth: Int, thumbWi
     return thumbOffset.coerceIn(minOffset, maxOffset)
 }
 
-/**
- * Low-level switch primitive exposing hover/focus state and checked state to custom visuals.
- * Built on [Modifier.toggleable], so it's a vanilla keyboard/controller focus-navigation stop
- * that toggles on Enter/Space while focused, the same as a mouse click.
- */
+/** A switch without a look of its own. It can be focused with the keyboard and toggled with Enter or Space. */
 @Composable
 fun SwitchCore(
     checked: Boolean,
@@ -70,19 +66,14 @@ fun SwitchCore(
 }
 
 /**
- * Simple styled switch control suitable for toggling boolean settings.
+ * A switch that can be on or off.
  *
- * Renders the themed [trackTexture] state - a combined checked+hovered state is used when
- * both apply and the theme defines it - with the themed [thumbTexture] drawn on top,
- * animating between its off/on positions.
- *
- * @param checked        The current checked state.
- * @param onCheckedChange Called with the new checked value when the user clicks.
- * @param modifier       Additional modifiers applied to the outer container.
- * @param enabled        When `false`, pointer events are ignored and the [TextureStates.DISABLED] state is shown.
- * @param trackTexture   The themed texture key for the track, looked up via [LocalTheme].
- * @param thumbTexture   The themed texture key for the thumb, looked up via [LocalTheme].
- * @param variant        The theme variant of both textures to use. See [ThemeVariants].
+ * @param checked whether it's on
+ * @param onCheckedChange called with the new value when it's clicked
+ * @param enabled whether it can be used
+ * @param trackTexture the theme texture of the track
+ * @param thumbTexture the theme texture of the part that moves
+ * @param variant the variant of both textures, see [ThemeVariants]
  */
 @Composable
 fun Switch(
@@ -98,13 +89,8 @@ fun Switch(
     val trackTheme = theme.getComposableTheme(trackTexture)
     val thumbTheme = theme.getComposableTheme(thumbTexture)
     val measurePolicy = remember { BoxMeasurePolicy(Alignment.CenterStart) }
-    // A theme's track/thumb art isn't always native to SWITCH_MIN_WIDTH/HEIGHT and
-    // SWITCH_THUMB_SIZE's proportions (tuned for the default look) - min_size on the
-    // "switch_track"/"switch_thumb" theme entries lets a theme declare its own real dimensions
-    // instead of getting force-stretched into ones it wasn't designed for. Likewise,
-    // content_padding's horizontal component overrides how far the thumb sits from the track's
-    // edge - some art (e.g. a track drawn flush to its own bounds) wants the thumb sitting
-    // right in the corner instead of inset by the default gap.
+    // A theme sets the sizes with min_size, and how close the thumb is to the edge with content_padding, or its
+    // textures would be stretched to the default sizes.
     val trackSize = trackTheme.minSize ?: Size(SWITCH_MIN_WIDTH, SWITCH_MIN_HEIGHT)
     val thumbSize = thumbTheme.minSize ?: Size(SWITCH_THUMB_SIZE, SWITCH_THUMB_SIZE)
     val padding = trackTheme.contentPadding?.horizontal ?: SWITCH_PADDING

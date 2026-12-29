@@ -9,25 +9,17 @@ import net.kernelpanicsoft.archie.gui.modifiers.position.PaddingModifier
 import net.kernelpanicsoft.archie.gui.modifiers.position.PaddingValues
 
 /**
- * A layout composable that stacks its children on top of each other, aligned within its bounds.
- *
- * Each child is independently aligned using [contentAlignment]. Children are drawn in
- * declaration order (first child at the bottom, last child on top).
- *
- * ### Example
+ * Stacks its children on top of each other, the last one in front.
  * ```kotlin
- * Box(contentAlignment = Alignment.Center, modifier = Modifier.size(100, 60)) {
- *     // background fills the box
- *     Spacer(modifier = Modifier.fillMaxSize().background(KColor.DARK_GRAY))
+ * Box(Modifier.size(100, 60), contentAlignment = Alignment.Center) {
+ *     Spacer(Modifier.fillMaxSize().background(KColor.DARK_GRAY))
  *     Text(Component.literal("Centered"))
  * }
  * ```
  *
- * @param modifier         Modifiers applied to the outer Box node.
- * @param contentAlignment How children are positioned within the box. Default [Alignment.TopStart].
- * @param propagateMinConstraints Whether a minimum size handed to this box is handed on to its
- *   children, so they grow with it rather than sitting at their own natural size inside it.
- * @param content          The child composables to stack.
+ * @param contentAlignment where children are placed
+ * @param propagateMinConstraints whether children have to be at least as large as the box's minimum size, instead of
+ *   keeping their own size
  */
 @Composable
 fun Box(

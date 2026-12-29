@@ -10,10 +10,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /**
- * A read-only stream of [Interaction]s a component emits about itself (press, hover, focus,
- * drag). Several independent pieces of UI - the widget's own visuals, a shared "indication"
- * effect, a test assertion - can all observe the same interaction state this way, instead of
- * each hand-rolling its own separate hovered/pressed/focused booleans.
+ * The interactions with a widget: pressing, hovering, focusing and dragging. Pass one to a widget to find out about its
+ * state elsewhere.
  */
 interface InteractionSource {
     val interactions: Flow<Interaction>
@@ -21,7 +19,7 @@ interface InteractionSource {
 
 /** An [InteractionSource] that can also emit new [Interaction]s into itself. */
 interface MutableInteractionSource : InteractionSource {
-    /** Emits [interaction] without suspending. Never fails to enqueue - see [MutableInteractionSourceImpl]. */
+    /** Reports an interaction. It always succeeds. */
     fun tryEmit(interaction: Interaction): Boolean
 }
 
@@ -29,15 +27,7 @@ interface MutableInteractionSource : InteractionSource {
 fun MutableInteractionSource(): MutableInteractionSource = MutableInteractionSourceImpl()
 
 private class MutableInteractionSourceImpl : MutableInteractionSource {
-    // DROP_OLDEST (not the default SUSPEND, which makes a non-suspending tryEmit() on a full
-    // buffer fail and silently drop the *newest* interaction instead) - a state-defining
-    // interaction like FocusInteraction.Focus/Unfocus has to never go missing, since
-    // collectIsFocusedAsState() only reduces off whatever interactions it actually receives.
-    // A missed Unfocus is exactly "sometimes Tab-focusing doesn't visually update" (a stale
-    // collector - e.g. rapid Tab presses outrunning the Recomposer's own dispatch - could
-    // previously fill the 16-slot buffer and start rejecting new emissions outright). Losing a
-    // stale buffered event this way is harmless since only the latest of each interaction type
-    // ever matters to the reducer; losing the newest one wasn't.
+    // Drop the oldest when full. By default the newest would be lost, and a widget could seem focused when it isn't.
     private val flow = MutableSharedFlow<Interaction>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val interactions: Flow<Interaction> = flow
     override fun tryEmit(interaction: Interaction): Boolean = flow.tryEmit(interaction)

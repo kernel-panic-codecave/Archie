@@ -25,10 +25,8 @@ private const val BORDER_PADDING = TextFieldDefaults.BORDER_PADDING
 private const val CURSOR_BLINK_INTERVAL_MS = 300L
 
 /**
- * Internal mutable state for a text field, tracking focus, scroll position, cursor blink,
- * and layout dimensions.
- *
- * Obtain an instance via [rememberTextFieldState] and pass it to [TextFieldCore].
+ * The state of a text field besides its text: focus, scroll position and cursor blinking. Create it with
+ * [rememberTextFieldState].
  */
 @Stable
 class TextFieldState {
@@ -37,10 +35,7 @@ class TextFieldState {
     /** Vertical scroll offset for multi-line fields, in pixels. */
     var scrollY by mutableStateOf(0.0)
 
-    // Backs isFocused as an explicit MutableState (rather than `by mutableStateOf`) so
-    // TextFieldCore can share this exact state with FocusableModifier - vanilla Tab/Shift-Tab
-    // navigation setting this text field's vanilla focus then reads back as isFocused too,
-    // through the same underlying state, no separate sync step needed.
+    // A MutableState, so that it can be shared with FocusableModifier: focusing the field with Tab then sets it too.
     internal val focusedState = mutableStateOf(false)
     /** Whether the field currently holds input focus. */
     var isFocused: Boolean by focusedState
@@ -67,22 +62,17 @@ class TextFieldState {
 fun rememberTextFieldState(): TextFieldState = remember { TextFieldState() }
 
 /**
- * Core composable that handles all state, focus, and input logic for a text field while
- * delegating visual rendering entirely to [content].
+ * A text field without a look of its own.
  *
- * This is the lowest-level text field building block. Build higher-level components on top
- * of it (as [TextField] and [BasicTextField] do) to add visual decorations.
- *
- * @param value          The current [TextFieldValue].
- * @param onValueChange  Called whenever the user modifies the text or cursor position.
- * @param font           The [Font] used for text measurement.
- * @param modifier       Additional modifiers applied to the invisible layout node.
- * @param enabled        When `false`, keyboard events are ignored.
- * @param readOnly       When `true`, the text can be selected and copied but not edited.
- * @param singleLine     When `true`, Enter inserts a newline; otherwise the field is single-line.
- * @param maxLength      Maximum permitted character count.
- * @param maxLines       Maximum permitted line count (only relevant when [singleLine] is `false`).
- * @param content        The visual content composable; receives the managed [TextFieldState].
+ * @param value the text and selection
+ * @param onValueChange called with the new value after every change
+ * @param font the font, used to measure the text
+ * @param enabled whether it can be used
+ * @param readOnly whether the text can only be selected and copied
+ * @param singleLine whether it has only one line. If not, Enter starts a new one.
+ * @param maxLength the most characters it can hold
+ * @param maxLines the most lines it can hold, if it isn't [singleLine]
+ * @param content draws it, given its state
  */
 @Composable
 fun TextFieldCore(
@@ -102,10 +92,7 @@ fun TextFieldCore(
     val vanillaScreen = LocalVanillaScreen.current
     val bringIntoViewParent = LocalBringIntoViewParent.current
 
-    // Cursor blink coroutine. Resets lastBlink/showCursor itself on (re)entering the focused
-    // branch rather than relying on onFocusChange's side effect for that, since vanilla Tab
-    // navigation focuses this field by writing state.focusedState directly (see the focusable()
-    // modifier below), not through onFocusChange.
+    // Reset the blinking here and not in onFocusChange, which isn't called when the field is focused with Tab.
     LaunchedEffect(state.isFocused) {
         if (state.isFocused) {
             state.lastBlink = System.currentTimeMillis()
@@ -159,11 +146,8 @@ fun TextFieldCore(
             }
         },
         modifier = modifier
-            // Bridges this field's existing pointer-driven focus into vanilla's own
-            // Tab/Shift-Tab focus graph, sharing state.focusedState directly (not the public
-            // Modifier.focusable(), which owns its own private state) - Tab can now reach a
-            // text field, and losing vanilla focus (e.g. a modal opening over it, per
-            // ComposeScreen/ComposeContainerScreen's own focus reset) blurs it the same way.
+            // Lets Tab reach the field, and a modal opening take the focus from it. Not Modifier.focusable(), as that has a state
+            // of its own.
             .let { if (enabled) it.then(FocusableModifier(state.focusedState, interactionSource, bringIntoViewParent)) else it }
             .onKeyEvent { _, event ->
                 if (!enabled || !state.isFocused) return@onKeyEvent

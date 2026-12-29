@@ -18,16 +18,12 @@ private const val DEFAULT_COLUMN_SPACING = 6
 private const val DEFAULT_ROW_SPACING = 1
 
 /**
- * One column of a [Table].
+ * A column of a [Table].
  *
- * @property header Shown in a header row above the body, or `null` for a column that needs no label.
- *   A table with no headers at all skips the row entirely.
- * @property alignment How cells sit within the column's width. [Alignment.End] is what makes a
- *   column of numbers line up on its last digit, which is most of the reason to reach for a table
- *   over a list of sentences.
- * @property width Fixes the column's width instead of sizing it to its widest cell. Worth setting
- *   only for a column whose content varies enough that self-sizing would make the table jump about
- *   as rows change.
+ * @property header its header, or `null` for none. Without any headers, the table has no header row.
+ * @property alignment where cells are placed within the column. Use [Alignment.End] for numbers.
+ * @property width its width in pixels, or `null` to fit the widest cell. Set it if the content changes, so that the
+ *   column doesn't change width.
  */
 data class TableColumn(
     val header: Component? = null,
@@ -35,7 +31,7 @@ data class TableColumn(
     val width: Int? = null,
 )
 
-/** Restricts the [TableScope.row] DSL to its own receiver scope. */
+/** Keeps [TableScope.row] from being called inside a cell. */
 @DslMarker
 annotation class TableDsl
 
@@ -44,13 +40,7 @@ annotation class TableDsl
 class TableScope internal constructor() {
     internal val rows = mutableListOf<List<@Composable () -> Unit>>()
 
-    /**
-     * Adds a row.
-     *
-     * Short rows are padded with blanks and long ones are ignored past the last column, so a row
-     * that disagrees with the column list degrades into a gap rather than throwing or misaligning
-     * everything after it.
-     */
+    /** Adds a row. Missing cells are left empty, and any beyond the last column are ignored. */
     fun row(vararg cells: @Composable () -> Unit) {
         rows += cells.toList()
     }
@@ -59,16 +49,11 @@ class TableScope internal constructor() {
 }
 
 /**
- * Sizes one axis of a table: [trackCount] tracks, each as large as the largest of the
- * [crossCount] cells crossing it, unless [fixedSize] pins it.
+ * The sizes of a table's columns or rows. Each is as large as its largest cell, unless [fixedSize] gives a size.
  *
- * This is what makes a table a table rather than a stack of rows - a track is measured against
- * *every* cell in it before anything is placed, so a column of numbers shares an edge no matter
- * how many digits each row has. Used for both axes: columns measured across rows, rows across
- * columns.
- *
- * @param sizeOf The cell's extent along this axis, given (track-crossing index, track index) in
- *   the caller's own order - see the call sites, which swap the arguments between axes.
+ * @param trackCount how many columns or rows there are to size
+ * @param crossCount how many cells each has
+ * @param sizeOf the size of a cell, given its index within the column or row, and then the index of that
  */
 internal fun tableTrackSizes(
     trackCount: Int,
@@ -79,27 +64,17 @@ internal fun tableTrackSizes(
     fixedSize(track) ?: (0 until crossCount).maxOfOrNull { cross -> sizeOf(cross, track) } ?: 0
 }
 
-/** Total extent of [sizes] laid end to end with [spacing] between neighbours - no trailing gap. */
+/** The total of [sizes] with [spacing] between them. */
 internal fun tableExtent(sizes: IntArray, spacing: Int): Int =
     sizes.sum() + spacing * max(0, sizes.size - 1)
 
 /**
- * A grid whose columns size themselves to their widest cell, so entries line up down the page.
+ * A table. Columns are as wide as their widest cell, so that text and numbers line up. Cells can hold any widget.
  *
- * The point over a [Column] of pre-formatted lines - `"12 x Iron Ingot"` and friends - is that
- * every column is measured across *all* rows before anything is placed, so numbers right-aligned
- * into their own column share an edge no matter how many digits each has. A line of text cannot do
- * that without the caller padding strings by hand against a proportional font.
+ * It's as large as its content. If that may not fit, put it in a [Scrollable].
  *
- * Cells are ordinary composables, not strings: an icon, a progress bar and a label are all equally
- * valid contents.
- *
- * Sizes to its content rather than filling its parent. Wrap it in a
- * [net.kernelpanicsoft.archie.gui.composables.containers.Scrollable] for a body that may outgrow
- * the room available.
- *
- * @param columns The column specs, left to right. Determines how many cells a row may hold.
- * @param content Declares the rows, in order, via [TableScope.row].
+ * @param columns the columns, from left to right
+ * @param content declares the rows with [TableScope.row]
  */
 @Composable
 fun Table(
@@ -170,8 +145,7 @@ fun Table(
 
     Layout(name = "Table", measurePolicy = measurePolicy, modifier = modifier) {
         for (row in allRows) {
-            // Row-major, always exactly columnCount cells, so the measure policy can index by
-            // (row * columnCount + column) without tracking ragged rows.
+            // Always columnCount cells per row, so that the measure policy can find a cell by its index.
             for (column in 0 until columnCount) {
                 val cell = row.getOrNull(column)
                 if (cell != null) cell() else Text(Component.empty(), dropShadow = false)

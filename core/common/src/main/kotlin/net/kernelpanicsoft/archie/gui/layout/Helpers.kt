@@ -6,8 +6,5 @@ package net.kernelpanicsoft.archie.gui.layout
  */
 typealias Dp = Int
 
-/**
- * Converts this [Int] to a [Dp] value. Provided so measurements read naturally at call sites,
- * e.g. `16.dp`, mirroring Compose's `Dp` API even though no unit conversion currently happens.
- */
+/** This number as a [Dp], so that `16.dp` works as in Jetpack Compose. One dp is one pixel. */
 inline val Int.dp: Int get() = this

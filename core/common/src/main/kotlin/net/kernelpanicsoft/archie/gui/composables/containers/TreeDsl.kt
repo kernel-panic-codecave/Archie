@@ -10,16 +10,11 @@ import androidx.compose.runtime.setValue
 import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 import net.minecraft.resources.ResourceLocation
 
-/** Scopes every [TreeNode]/[NodeBuilder]/[TreeScope] receiver below to its own nesting. */
+/** Keeps the functions of an outer node from being called inside a nested one. */
 @DslMarker
 annotation class TreeDsl
 
-/**
- * One node built by [tree]. [data] is the caller's own arbitrary payload. [children]/[parents]
- * hold other [TreeNode]s directly (not ids) - use [TreeRegistry.get] to look one up by id later.
- * [data]/[children]/[parents] are genuine Compose state, so mutating any of them after [tree]
- * returns recomposes [NodeTreeView] automatically.
- */
+/** A node of a [tree]. Changing [data], [children] or [parents] updates any [NodeTreeView] showing it. */
 @TreeDsl
 class TreeNode<K : Any, V> internal constructor(val id: K, initialData: V) {
     var data: V by mutableStateOf(initialData)
@@ -28,9 +23,12 @@ class TreeNode<K : Any, V> internal constructor(val id: K, initialData: V) {
 }
 
 /**
- * A node's own payload builder for [tree] - subclass for a concrete [V]; only [build] is
- * abstract. [Self] is the concrete subclass itself, so every `node(id) { ... }` block's receiver
- * exposes that subclass's own fields rather than just this base class's.
+ * Collects the settings of a node, and turns them into its data. Extend it with the properties you want to set in
+ * `node(id) { }`.
+ *
+ * @param K the type of the ids
+ * @param V the type of the data
+ * @param Self the class extending this
  */
 @TreeDsl
 abstract class NodeBuilder<K : Any, V, Self : NodeBuilder<K, V, Self>>(val id: K) {
@@ -38,10 +36,10 @@ abstract class NodeBuilder<K : Any, V, Self : NodeBuilder<K, V, Self>>(val id: K
     internal val dependsOnNodes = mutableListOf<TreeNode<K, V>>()
     internal val dependsOnIds = mutableListOf<K>()
 
-    /** Finalizes whatever this builder accumulated into the actual payload [TreeNode.data] ends up holding. */
+    /** Creates the node's data. */
     abstract fun build(): V
 
-    /** Declares this node's own children via nested [TreeScope.node] calls. Callable more than once. */
+    /** Declares nodes below this one. Can be called several times. */
     fun children(block: TreeScope<K, V, Self>.() -> Unit) {
         childrenBlocks += block
     }
@@ -51,7 +49,7 @@ abstract class NodeBuilder<K : Any, V, Self : NodeBuilder<K, V, Self>>(val id: K
         dependsOnNodes += node
     }
 
-    /** Adds the node registered under [id] as an extra prerequisite - may name a node declared anywhere else in the same [tree] call. */
+    /** Adds another parent, by its [id]. It can be declared anywhere in the same [tree]. */
     fun dependsOn(id: K) {
         dependsOnIds += id
     }
@@ -62,10 +60,7 @@ abstract class NodeBuilder<K : Any, V, Self : NodeBuilder<K, V, Self>>(val id: K
     }
 }
 
-/**
- * [tree]'s own return value - every [TreeNode] it declared, addressable by [TreeNode.id] via
- * [get], reachable structurally from [roots]. Backed by Compose state throughout.
- */
+/** The nodes made by [tree]. Get one by its id, or start from the [roots]. */
 class TreeRegistry<K : Any, V, B : NodeBuilder<K, V, B>> internal constructor(internal val factory: (K) -> B) {
     private val byId: MutableMap<K, TreeNode<K, V>> = mutableStateMapOf()
     private val mutableRoots: MutableList<TreeNode<K, V>> = mutableStateListOf()
@@ -100,13 +95,14 @@ class TreeRegistry<K : Any, V, B : NodeBuilder<K, V, B>> internal constructor(in
     }
 }
 
-/** The receiver [tree]'s own builder block runs with, one per nesting level. [node] is its only member. */
+/** Declares nodes, at the top of a [tree] or below another node. */
 @TreeDsl
 class TreeScope<K : Any, V, B : NodeBuilder<K, V, B>> internal constructor(private val owner: TreeNode<K, V>?, private val registry: TreeRegistry<K, V, B>) {
     /**
-     * Declares one node, [id]'d for [NodeBuilder.dependsOn]/dedup purposes. [configure] runs
-     * against a fresh [B]; [TreeNode.parents] ends up holding both the nesting [owner] and any
-     * extra [NodeBuilder.dependsOn] edges.
+     * Declares a node.
+     *
+     * @param id identifies the node, for [NodeBuilder.dependsOn] and [TreeRegistry.get]
+     * @param configure sets the node's properties and children
      */
     fun node(id: K, configure: B.() -> Unit = {}): TreeNode<K, V> {
         val builder = registry.factory(id)
@@ -126,32 +122,28 @@ class TreeScope<K : Any, V, B : NodeBuilder<K, V, B>> internal constructor(priva
 }
 
 /**
- * Builds a forest of [TreeNode]s as a [TreeRegistry]. A top-level [TreeScope.node] call declares
- * one of [TreeRegistry.roots]; [NodeBuilder.children] nests further nodes; [NodeBuilder.dependsOn]
- * wires an extra prerequisite. [factory] supplies a fresh [B] per [TreeScope.node] call.
- *
- * ```
- * class SkillNodeBuilder : NodeBuilder<String, SkillNode, SkillNodeBuilder>() {
+ * Builds a tree of nodes to show in a [NodeTreeView]. It can have several roots, and nodes with several parents.
+ * ```kotlin
+ * class SkillBuilder(id: String) : NodeBuilder<String, Skill, SkillBuilder>(id) {
  *     var label = ""
  *     var locked = false
- *     override fun build() = SkillNode(label, locked)
+ *     override fun build() = Skill(label, locked)
  * }
  *
- * val skillTree = tree(factory = { SkillNodeBuilder() }) {
+ * val skills = tree(::SkillBuilder) {
  *     node("gathering") {
  *         label = "Gathering"
  *         children {
- *             node("mining") {
- *                 label = "Mining"
- *                 children {
- *                     node("smithing") { label = "Smithing"; dependsOn("gathering") }
- *                     node("rare_ore") { label = "Rare Ore"; locked = true }
- *                 }
- *             }
+ *             node("mining") { label = "Mining" }
+ *             node("fishing") { label = "Fishing"; locked = true }
+ *             node("trading") { label = "Trading"; dependsOn("mining") }
  *         }
  *     }
  * }
  * ```
+ *
+ * @param factory creates the builder of a node, given its id
+ * @param block declares the roots
  */
 fun <K : Any, V, B : NodeBuilder<K, V, B>> tree(factory: (K) -> B, block: TreeScope<K, V, B>.() -> Unit): TreeRegistry<K, V, B> {
     val registry = TreeRegistry(factory)
@@ -160,21 +152,16 @@ fun <K : Any, V, B : NodeBuilder<K, V, B>> tree(factory: (K) -> B, block: TreeSc
     return registry
 }
 
-/** Shorthand for `remember { tree(factory, block) }` - builds [block]'s own forest once per composable lifetime. */
+/** A [tree] that is built once and remembered. */
 @Composable
 fun <K : Any, V, B : NodeBuilder<K, V, B>> rememberTree(factory: (K) -> B, block: TreeScope<K, V, B>.() -> Unit): TreeRegistry<K, V, B> =
     remember { tree(factory, block) }
 
 /**
- * [NodeTreeView]'s general-purpose `List<T>`/`children:`/`parents:`/`key:` surface, specialized for
- * a forest already built as a [TreeRegistry]. Every structural parameter reads [TreeNode.children]/
- * [TreeNode.parents]/[TreeNode.id] directly; a caller only supplies cosmetic per-node callbacks and
- * [content]. `dedupe` is always on, since a [TreeNode]'s own id already identifies it.
+ * A [NodeTreeView] for nodes made with [tree]. Its other parameters are those of the general one.
  *
- * @param roots The [TreeRegistry] [tree] returned.
- * @param visible See [NodeTreeView]'s own `visible` parameter.
- * @param backgroundLayers/[panelTexture]/[panelVariant]/[panelContentPadding]
- *   Forwarded straight to the general [NodeTreeView] overload's own parameters of the same names.
+ * @param roots the tree
+ * @param visible whether a node is shown
  */
 @Composable
 fun <K : Any, V, B : NodeBuilder<K, V, B>> NodeTreeView(

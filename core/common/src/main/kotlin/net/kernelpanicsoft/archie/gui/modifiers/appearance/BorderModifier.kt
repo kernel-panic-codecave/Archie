@@ -8,13 +8,10 @@ import net.kernelpanicsoft.archie.gui.util.KColor
 import net.kernelpanicsoft.archie.gui.util.extension.drawRectOutline
 
 /**
- * A [DrawModifier] that draws a rectangular border around a composable.
+ * Draws a border, below the node's content.
  *
- * The border is rendered **before** the composable's own content so that it appears
- * underneath any child nodes.
- *
- * @property color     ARGB packed border colour.
- * @property thickness Border stroke width in pixels.
+ * @property color the colour, as ARGB
+ * @property thickness the width in pixels
  */
 data class BorderModifier(
     val color: Int,
@@ -33,20 +30,19 @@ data class BorderModifier(
 }
 
 /**
- * Adds a border of [thickness] pixels and [color] to the composable.
+ * Draws a border.
  *
- * @param color     The border colour.
- * @param thickness The border stroke width in pixels (default 1).
+ * @param thickness the width in pixels
  */
 @Stable
 fun Modifier.border(color: KColor, thickness: Int = 1): Modifier =
     this then BorderModifier(color.argb, thickness)
 
 /**
- * Adds a border using a raw ARGB integer [color].
+ * Draws a border.
  *
- * @param color     ARGB packed colour.
- * @param thickness The border stroke width in pixels (default 1).
+ * @param color the colour, as ARGB
+ * @param thickness the width in pixels
  */
 @Stable
 fun Modifier.border(color: Int, thickness: Int = 1): Modifier =

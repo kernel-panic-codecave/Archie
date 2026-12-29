@@ -6,16 +6,12 @@ import net.kernelpanicsoft.archie.gui.layout.Renderer
 import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 import net.minecraft.client.gui.GuiGraphics
 
-/**
- * A node in Archie's Compose-based UI tree, exposing the layout/render state a node needs
- * regardless of its concrete representation. Implemented by [LayoutNode], the tree node type
- * produced by [LayoutNodeApplier].
- */
+/** A node on the screen: its size, position, modifiers and children. */
 interface UINode {
 	/** Determines how this node measures and places its children. */
 	var measurePolicy: MeasurePolicy
 
-	/** Draws this node's own content (not its children) each frame. */
+	/** Draws this node, but not its children. */
 	var renderer: Renderer
 
 	/** The chained [Modifier] applied to this node. */
@@ -34,24 +30,19 @@ interface UINode {
 	var y: Int
 
 	/**
-	 * The [net.kernelpanicsoft.archie.gui.composables.theme.TextureStates] key a stateful
-	 * [Renderer] most recently selected to draw (e.g. `"focused"`, `"clicked_and_focused"`),
-	 * or `null` for nodes that don't render theme-state-driven visuals.
-	 *
-	 * Set by the [Renderer] itself, purely as a test hook - lets a client GameTest assert which
-	 * visual state a component resolved to without pixel comparison. Not read by the framework.
+	 * The [TextureStates][net.kernelpanicsoft.archie.gui.composables.theme.TextureStates] state last drawn, such as
+	 * `"focused"`, or `null` if the node has none. Set by the [Renderer] so that tests can check it.
 	 */
 	var renderState: String?
 
 	/**
-	 * Renders this node and its subtree at the given absolute screen position.
+	 * Draws this node and its children.
 	 *
-	 * @param x Absolute screen x position to render at.
-	 * @param y Absolute screen y position to render at.
-	 * @param guiGraphics The graphics context to draw with.
-	 * @param mouseX Current mouse x position, in screen space.
-	 * @param mouseY Current mouse y position, in screen space.
-	 * @param partialTick Fractional tick time for this frame, for smooth animation.
+	 * @param x the position on the screen
+	 * @param y the position on the screen
+	 * @param mouseX the mouse's position on the screen
+	 * @param mouseY the mouse's position on the screen
+	 * @param partialTick how far the frame is between two ticks, from 0 to 1
 	 */
 	fun render(x: Int, y: Int, guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float)
 }

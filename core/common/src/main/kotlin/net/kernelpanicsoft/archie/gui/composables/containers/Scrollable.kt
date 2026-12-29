@@ -39,17 +39,12 @@ enum class ScrollDirection {
         if (this == VERTICAL) vertical else horizontal
 }
 
-/**
- * Mutable state holder for a [Scrollable] composable.
- *
- * Create and remember an instance via [rememberScrollableState] and pass it to [Scrollable]
- * when you need programmatic control over the scroll position.
- */
+/** The position of a [Scrollable]. Create it with [rememberScrollableState]. */
 @Stable
 class ScrollableState {
     /** Current target scroll offset in pixels. Animate towards [currentScrollPosition]. */
     var scrollOffset by mutableStateOf(0.0)
-    /** Smoothly interpolated scroll position used for actual rendering. */
+    /** The position drawn, which follows [scrollOffset] smoothly. */
     var currentScrollPosition by mutableStateOf(0.0)
     /** Maximum scroll offset (content size − container size). */
     var maxScroll by mutableStateOf(0)
@@ -65,11 +60,7 @@ class ScrollableState {
     /** Records an interaction so the scrollbar fade-out timer resets. */
     fun onInteraction() { lastInteractTime = System.currentTimeMillis() }
 
-    /**
-     * Scrolls by [delta] pixels, clamping the result to the valid range.
-     *
-     * @param delta Positive values scroll forward (down/right); negative scrolls back.
-     */
+    /** Scrolls by [delta] pixels, as far as there is content. Negative values scroll back. */
     fun scrollBy(delta: Double) {
         scrollOffset = (scrollOffset + delta).coerceIn(0.0, maxScroll.toDouble())
         onInteraction()
@@ -83,14 +74,8 @@ class ScrollableState {
 fun rememberScrollableState(): ScrollableState = remember { ScrollableState() }
 
 /**
- * A container that allows its single child to be scrolled when the child's content
- * exceeds the container's bounds.
- *
- * A fade-in/out scrollbar thumb is rendered automatically when content overflows. The
- * scrollbar supports mouse-drag interaction and responds to the keyboard arrow keys,
- * Page Up/Down.
- *
- * ### Example
+ * Lets its content be scrolled if it doesn't fit. Works with the mouse wheel, the arrow and Page Up/Down keys, and a scroll
+ * bar that is shown while scrolling.
  * ```kotlin
  * Scrollable(modifier = Modifier.size(200, 100)) {
  *     Column {
@@ -99,11 +84,10 @@ fun rememberScrollableState(): ScrollableState = remember { ScrollableState() }
  * }
  * ```
  *
- * @param direction      The [ScrollDirection] (vertical or horizontal).
- * @param scrollbarColor The fill colour of the scrollbar thumb.
- * @param modifier       Modifiers applied to the Scrollable layout node.
- * @param state          External [ScrollableState]; defaults to a locally remembered instance.
- * @param content        The single scrollable child composable.
+ * @param direction which way it scrolls
+ * @param scrollbarColor the colour of the scroll bar
+ * @param state the position
+ * @param content a single widget
  */
 @Composable
 fun Scrollable(
@@ -115,9 +99,7 @@ fun Scrollable(
 ) {
     val clipSource = remember { SlotClipSource() }
 
-    // Lets a focused descendant (see focusable()'s vanilla-focus bridge) scroll itself into
-    // view - reuses clipSource's already-tracked absolute viewport bounds rather than tracking
-    // origin/size separately.
+    // Scrolls to a widget inside when it's focused.
     val bringIntoViewParent = remember(direction, state) {
         BringIntoViewParent { target ->
             val bounds = clipSource.bounds ?: return@BringIntoViewParent
@@ -227,8 +209,7 @@ fun Scrollable(
                 }
             },
             modifier = modifier
-            // The scissor above hides overflowing children; this stops them being clicked and
-            // hovered where they overflow to - see ClipToBoundsModifier.
+            // What's cut off shouldn't be clickable either.
             .clipToBounds()
             .onGloballyPositioned { coords ->
                 clipSource.updateOrigin(coords)

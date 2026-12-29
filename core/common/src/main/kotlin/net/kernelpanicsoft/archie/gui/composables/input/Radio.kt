@@ -34,18 +34,12 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Low-level unstyled radio-button behavior, built on [Modifier.selectable].
+ * A radio button without a look of its own. It can be focused with the keyboard and selected with Enter or Space.
  *
- * Calls [onSelect] on press only when not already [selected] (clicking an already-selected
- * radio option is a no-op, matching standard radio-group semantics) - the same on Enter/Space
- * while this is a vanilla keyboard/controller focus-navigation stop. Applies no visuals - that
- * is up to [content].
- *
- * @param selected Whether this option is currently selected.
- * @param onSelect Invoked when this (unselected) option is clicked.
- * @param enabled  When `false`, pointer events are ignored.
- * @param content  The visual content; receives the [Modifier] to apply to its own node, plus
- *   hover/focus state and [selected].
+ * @param selected whether it's selected
+ * @param onSelect called when it's clicked and isn't selected yet
+ * @param enabled whether it can be used
+ * @param content draws it. The modifier it's given handles the input, and has to be used.
  */
 @Composable
 fun RadioButtonCore(
@@ -69,17 +63,13 @@ fun RadioButtonCore(
 }
 
 /**
- * A standard themed radio button with a filled center dot when [selected].
+ * A radio button. For several with labels, use [RadioGroup].
  *
- * Renders the themed [texture] state - a combined selected+hovered state is used when both
- * apply and the theme defines it. See [RadioGroup] for a labeled option list.
- *
- * @param selected  Whether this option is currently selected.
- * @param onSelect  Invoked when this (unselected) option is clicked.
- * @param modifier  Additional modifiers applied to the outer container.
- * @param enabled   When `false`, pointer events are ignored and the [TextureStates.DISABLED] state is shown.
- * @param texture   The themed texture key to look up via [LocalTheme].
- * @param variant   The theme variant of [texture] to use. See [ThemeVariants].
+ * @param selected whether it's selected
+ * @param onSelect called when it's clicked and isn't selected yet
+ * @param enabled whether it can be used
+ * @param texture the theme texture
+ * @param variant the variant of the texture, see [ThemeVariants]
  */
 @Composable
 fun RadioButton(
@@ -94,9 +84,7 @@ fun RadioButton(
     val composableTheme = theme.getComposableTheme(texture)
     val measurePolicy = remember { BoxMeasurePolicy(Alignment.Center) }
     val sizeModifier = composableTheme.intrinsicSizeModifier()
-    // A brief overshoot-then-settle pop whenever `selected` flips, rather than the dot
-    // snapping in/out instantly - purely cosmetic, so it's scaled around the node's own
-    // center instead of touching layout size.
+    // The dot grows a little and settles when it changes. Drawing only, the size stays the same.
     val pop = animatePulse(
         key = selected,
         spec = AnimationSpec(durationMillis = 160.milliseconds, easing = Easings.OutBack),
@@ -152,13 +140,12 @@ data class RadioOption<T>(
 )
 
 /**
- * A vertical list of labeled, mutually exclusive [RadioButton]s.
+ * Several [RadioButton]s with labels, of which one can be selected.
  *
- * @param options       The selectable options, in display order.
- * @param selected      The currently selected value, or `null` if none is selected.
- * @param onSelected    Called with an option's value when it is selected.
- * @param modifier      Additional modifiers applied to the outer [Column].
- * @param optionSpacing Vertical spacing between options, in pixels.
+ * @param options the options, in order
+ * @param selected the value selected, or `null` for none
+ * @param onSelected called with the value of the option that was selected
+ * @param optionSpacing the space between options, in pixels
  */
 @Composable
 fun <T> RadioGroup(

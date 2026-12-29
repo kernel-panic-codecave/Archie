@@ -5,12 +5,10 @@ import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 import net.minecraft.resources.ResourceLocation
 
 /**
- * A [Modifier.Element] that overrides the texture used by certain theme-aware composables
- * (such as [net.kernelpanicsoft.archie.gui.Slot]).
+ * Replaces the texture of a [Slot][net.kernelpanicsoft.archie.gui.Slot] or other widget that supports it. A widget can
+ * only have one.
  *
- * Only the last applied [TextureModifier] on a node takes effect.
- *
- * @property texture The [ResourceLocation] of the replacement texture.
+ * @property texture the texture to use
  */
 data class TextureModifier(val texture: ResourceLocation) : Modifier.Element<TextureModifier> {
     override fun mergeWith(other: TextureModifier): TextureModifier =
@@ -18,9 +16,8 @@ data class TextureModifier(val texture: ResourceLocation) : Modifier.Element<Tex
 }
 
 /**
- * Overrides the texture of theme-aware composables with the given [ResourceLocation].
- *
- * @param texture The replacement texture resource location.
+ * Replaces the texture of a widget that supports it, such as a [Slot][net.kernelpanicsoft.archie.gui.Slot]. Using this
+ * twice on the same widget throws an exception.
  */
 @Stable
 fun Modifier.texture(texture: ResourceLocation): Modifier = this then TextureModifier(texture)

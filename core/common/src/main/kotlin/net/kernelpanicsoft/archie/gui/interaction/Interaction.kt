@@ -1,14 +1,11 @@
 package net.kernelpanicsoft.archie.gui.interaction
 
-/**
- * A discrete input interaction a component emits about itself through its
- * [MutableInteractionSource] - modeled on Jetpack Compose's `Interaction`/`InteractionSource`.
- */
+/** Something a player does with a widget. Reported through an [InteractionSource]. */
 sealed interface Interaction
 
 /** Interactions describing a pointer press. */
 sealed interface PressInteraction : Interaction {
-    /** The pointer went down inside the component's bounds. */
+    /** The mouse was pressed on the widget. */
     data object Press : PressInteraction
 
     /** The pointer was released after a [Press]. */
@@ -25,8 +22,7 @@ sealed interface HoverInteraction : Interaction {
 }
 
 /**
- * Interactions describing vanilla keyboard/controller focus - see
- * [net.kernelpanicsoft.archie.gui.modifiers.input.focusable].
+ * The widget gained or lost keyboard focus, see [focusable][net.kernelpanicsoft.archie.gui.modifiers.input.focusable].
  */
 sealed interface FocusInteraction : Interaction {
     data object Focus : FocusInteraction

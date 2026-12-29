@@ -15,11 +15,7 @@ import net.kernelpanicsoft.archie.serialization.fromMinecraft
 import net.kernelpanicsoft.archie.serialization.toMinecraft
 import net.minecraft.nbt.CompoundTag
 
-/**
- * Serializes every [TreeNode] this [TreeRegistry] holds into a [CompoundTag] - node id/data via
- * [keySerializer]/[dataSerializer], plus each node's own [TreeNode.children]/[TreeNode.parents]
- * ids and the registry's own [TreeRegistry.roots]. See [loadTree] for the reverse.
- */
+/** Saves the tree: the nodes with their data, and how they're connected. Load it with [loadTree]. */
 fun <K : Any, V, B : NodeBuilder<K, V, B>> TreeRegistry<K, V, B>.saveToTag(keySerializer: KSerializer<K>, dataSerializer: KSerializer<V>): CompoundTag {
     val nbt = SerializationManager.nbt
     val keyListSerializer = ListSerializer(keySerializer)
@@ -41,20 +37,20 @@ fun <K : Any, V, B : NodeBuilder<K, V, B>> TreeRegistry<K, V, B>.saveToTag(keySe
     }.toMinecraft
 }
 
-/** Reified convenience over [TreeRegistry.saveToTag] resolving [K]/[V]'s own serializers via [SerializationManager.module]. */
+/** Saves the tree, with the serializers of [K] and [V]. */
 inline fun <reified K : Any, reified V, B : NodeBuilder<K, V, B>> TreeRegistry<K, V, B>.saveToTag(): CompoundTag =
     saveToTag(SerializationManager.module.serializer(), SerializationManager.module.serializer())
 
-/** [tagValue] read back as a list of decoded [K]s via [keySerializer] - a missing key reads back as an empty list. */
+/** Reads a list of ids. If it's missing, the result is empty. */
 private fun <K : Any> decodeKeys(tagValue: NbtTag?, keySerializer: KSerializer<K>): List<K> {
     tagValue ?: return emptyList()
     return SerializationManager.nbt.decodeFromNbtTagRootless(ListSerializer(keySerializer), tagValue)
 }
 
 /**
- * Rebuilds a [TreeRegistry] from a [CompoundTag] [TreeRegistry.saveToTag] produced, wiring nodes
- * back into the same [TreeNode.children]/[TreeNode.parents]/[TreeRegistry.roots] shape. [factory]
- * is never invoked during loading itself - only kept so the registry can keep growing afterward.
+ * Loads a tree saved with [saveToTag].
+ *
+ * @param factory creates the builder of a node, for nodes added later. It isn't used for those in [tag].
  */
 fun <K : Any, V, B : NodeBuilder<K, V, B>> loadTree(tag: CompoundTag, factory: (K) -> B, keySerializer: KSerializer<K>, dataSerializer: KSerializer<V>): TreeRegistry<K, V, B> {
     val nbt = SerializationManager.nbt
@@ -85,6 +81,6 @@ fun <K : Any, V, B : NodeBuilder<K, V, B>> loadTree(tag: CompoundTag, factory: (
     return registry
 }
 
-/** Reified convenience over [loadTree] resolving [K]/[V]'s own serializers via [SerializationManager.module]. */
+/** Loads a tree saved with [saveToTag], with the serializers of [K] and [V]. */
 inline fun <reified K : Any, reified V, B : NodeBuilder<K, V, B>> loadTree(tag: CompoundTag, noinline factory: (K) -> B): TreeRegistry<K, V, B> =
     loadTree(tag, factory, SerializationManager.module.serializer(), SerializationManager.module.serializer())

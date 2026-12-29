@@ -57,15 +57,14 @@ private fun ModalDialogScaffold(
 }
 
 /**
- * Generic confirm/cancel modal with fully custom [content], rather than a fixed message layout
- * like [AlertDialog]/[PromptDialog]/[ChoiceDialog].
+ * A dialog with any content, and buttons to confirm and cancel. It closes after either.
  *
- * @param title       The dialog's header text.
- * @param confirmText Label for the confirm button.
- * @param cancelText  Label for the cancel button.
- * @param onConfirm   Called when the confirm button is pressed, just before the modal dismisses itself.
- * @param onCancel    Called when the cancel button is pressed, just before the modal dismisses itself.
- * @param content     The dialog body, shown above the action row.
+ * @param title the title
+ * @param confirmText the text of the confirm button
+ * @param cancelText the text of the cancel button
+ * @param onConfirm called when the player confirms
+ * @param onCancel called when the player cancels
+ * @param content what's above the buttons
  */
 @Composable
 fun ModalScope.ConfirmDialog(
@@ -101,12 +100,12 @@ fun ModalScope.ConfirmDialog(
 }
 
 /**
- * Simple one-action modal for acknowledgements and warnings.
+ * A dialog with a message and a single button, which closes it.
  *
- * @param title       The dialog's header text.
- * @param message     The body text explaining the alert.
- * @param confirmText Label for the single dismiss button.
- * @param onConfirm   Called just before the modal dismisses itself.
+ * @param title the title
+ * @param message the message
+ * @param confirmText the text of the button
+ * @param onConfirm called when it's pressed
  */
 @Composable
 fun ModalScope.AlertDialog(
@@ -135,17 +134,16 @@ fun ModalScope.AlertDialog(
 }
 
 /**
- * Input modal with an inline text field and explicit confirm/cancel actions.
+ * A dialog that asks for a line of text. It closes after either button.
  *
- * @param title        The dialog's header text.
- * @param initialValue The text field's starting value.
- * @param prompt       Label text shown above the text field.
- * @param confirmText  Label for the confirm button.
- * @param cancelText   Label for the cancel button.
- * @param validator    The confirm button is only enabled while this returns `true` for the
- *   current field value.
- * @param onConfirm    Called with the field's value just before the modal dismisses itself.
- * @param onCancel     Called just before the modal dismisses itself via the cancel button.
+ * @param title the title
+ * @param initialValue the text it starts with
+ * @param prompt the text above the field
+ * @param confirmText the text of the confirm button
+ * @param cancelText the text of the cancel button
+ * @param validator whether the text can be confirmed
+ * @param onConfirm called with the text when the player confirms
+ * @param onCancel called when the player cancels
  */
 @Composable
 fun ModalScope.PromptDialog(
@@ -196,15 +194,14 @@ fun ModalScope.PromptDialog(
 }
 
 /**
- * Multi-choice modal that maps each option in [choices] to its own button, plus one cancel
- * action.
+ * A dialog with a button for each option, and one to cancel. It closes after any of them.
  *
- * @param title      The dialog's header text.
- * @param message    Optional body text shown above the choice buttons.
- * @param choices    The selectable options, one button each, in order.
- * @param cancelText Label for the cancel button.
- * @param onSelected Called with the chosen value just before the modal dismisses itself.
- * @param onCancel   Called just before the modal dismisses itself via the cancel button.
+ * @param title the title
+ * @param message text above the options, or `null` for none
+ * @param choices the options, in order
+ * @param cancelText the text of the cancel button
+ * @param onSelected called with the value of the option picked
+ * @param onCancel called when the player cancels
  */
 @Composable
 fun <T> ModalScope.ChoiceDialog(

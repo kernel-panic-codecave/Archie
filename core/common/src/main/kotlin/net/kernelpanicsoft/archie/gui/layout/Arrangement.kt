@@ -6,20 +6,17 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Used to specify the arrangement of the layout's children in layouts like [Row] or [Column] in
- * the main axis direction (horizontal and vertical, respectively).
+ * How the children of a [Row] or [Column] are spread along its direction.
  *
- * Below is an illustration of different horizontal arrangements in [Row]s:
+ * Rows:
  * ![Row arrangements](https://developer.android.com/images/reference/androidx/compose/foundation/layout/row_arrangement_visualization.gif)
  *
- * Different vertical arrangements in [Column]s:
+ * Columns:
  * ![Column arrangements](https://developer.android.com/images/reference/androidx/compose/foundation/layout/column_arrangement_visualization.gif)
  */
 @Immutable
 object Arrangement {
-	/**
-	 * Used to specify the horizontal arrangement of the layout's children in layouts like [Row].
-	 */
+	/** How the children of a [Row] are spread. */
 	@Stable
 	interface Horizontal {
 		/**
@@ -28,14 +25,12 @@ object Arrangement {
 		val spacing get() = 0
 
 		/**
-		 * Horizontally places the layout children.
+		 * Works out where the children go.
 		 *
-		 * @param totalSize Available space that can be occupied by the children, in pixels.
-		 * @param sizes An array of sizes of all children, in pixels.
-		 * @param layoutDirection A layout direction, left-to-right or right-to-left, of the parent
-		 * layout that should be taken into account when determining positions of the children.
-		 * @param outPositions An array of the size of [sizes] that returns the calculated
-		 * positions relative to the left, in pixels.
+		 * @param totalSize the space there is, in pixels
+		 * @param sizes the width of each child, in pixels
+		 * @param layoutDirection the parent's layout direction
+		 * @param outPositions filled with the position of each child from the left, in pixels
 		 */
 		fun arrange(
 			totalSize: Int,
@@ -45,9 +40,7 @@ object Arrangement {
 		)
 	}
 
-	/**
-	 * Used to specify the vertical arrangement of the layout's children in layouts like [Column].
-	 */
+	/** How the children of a [Column] are spread. */
 	@Stable
 	interface Vertical {
 		/**
@@ -56,12 +49,11 @@ object Arrangement {
 		val spacing get() = 0.dp
 
 		/**
-		 * Vertically places the layout children.
+		 * Works out where the children go.
 		 *
-		 * @param totalSize Available space that can be occupied by the children, in pixels.
-		 * @param sizes An array of sizes of all children, in pixels.
-		 * @param outPositions An array of the size of [sizes] that returns the calculated
-		 * positions relative to the top, in pixels.
+		 * @param totalSize the space there is, in pixels
+		 * @param sizes the height of each child, in pixels
+		 * @param outPositions filled with the position of each child from the top, in pixels
 		 */
 		fun arrange(
 			totalSize: Int,
@@ -70,11 +62,7 @@ object Arrangement {
 		)
 	}
 
-	/**
-	 * Used to specify the horizontal arrangement of the layout's children in horizontal layouts
-	 * like [Row], or the vertical arrangement of the layout's children in vertical layouts like
-	 * [Column].
-	 */
+	/** An arrangement for both [Row] and [Column]. */
 	@Stable
 	interface HorizontalOrVertical : Horizontal, Vertical {
 		/**
@@ -83,11 +71,7 @@ object Arrangement {
 		override val spacing: Dp get() = 0.dp
 	}
 
-	/**
-	 * Place children horizontally such that they are as close as possible to the beginning of the
-	 * horizontal axis (left if the layout direction is LTR, right otherwise).
-	 * Visually: 123#### for LTR and ####321.
-	 */
+	/** At the start: `123####`, or `####321` in right-to-left layouts. */
 	@Stable
 	val Start = object : Horizontal {
 		override fun arrange(
@@ -104,11 +88,7 @@ object Arrangement {
 		override fun toString() = "Arrangement#Start"
 	}
 
-	/**
-	 * Place children horizontally such that they are as close as possible to the end of the main
-	 * axis.
-	 * Visually: ####123 for LTR and 321#### for RTL.
-	 */
+	/** At the end: `####123`, or `321####` in right-to-left layouts. */
 	@Stable
 	val End = object : Horizontal {
 		override fun arrange(
@@ -125,11 +105,7 @@ object Arrangement {
 		override fun toString() = "Arrangement#End"
 	}
 
-	/**
-	 * Place children vertically such that they are as close as possible to the top of the main
-	 * axis.
-	 * Visually: (top) 123#### (bottom)
-	 */
+	/** At the top: `123####`. */
 	@Stable
 	val Top = object : Vertical {
 		override fun arrange(
@@ -141,11 +117,7 @@ object Arrangement {
 		override fun toString() = "Arrangement#Top"
 	}
 
-	/**
-	 * Place children vertically such that they are as close as possible to the bottom of the main
-	 * axis.
-	 * Visually: (top) ####123 (bottom)
-	 */
+	/** At the bottom: `####123`. */
 	@Stable
 	val Bottom = object : Vertical {
 		override fun arrange(
@@ -185,11 +157,7 @@ object Arrangement {
 		override fun toString() = "Arrangement#Center"
 	}
 
-	/**
-	 * Place children such that they are spaced evenly across the main axis, including free
-	 * space before the first child and after the last child.
-	 * Visually: #1#2#3# for LTR and #3#2#1# for RTL.
-	 */
+	/** The same space between children and at both ends: `#1#2#3#`. */
 	@Stable
 	val SpaceEvenly = object : HorizontalOrVertical {
 		override val spacing = 0.dp
@@ -214,11 +182,7 @@ object Arrangement {
 		override fun toString() = "Arrangement#SpaceEvenly"
 	}
 
-	/**
-	 * Place children such that they are spaced evenly across the main axis, without free
-	 * space before the first child or after the last child.
-	 * Visually: 1##2##3 for LTR or 3##2##1 for RTL.
-	 */
+	/** The same space between children and none at the ends: `1##2##3`. */
 	@Stable
 	val SpaceBetween = object : HorizontalOrVertical {
 		override val spacing = 0.dp
@@ -243,12 +207,7 @@ object Arrangement {
 		override fun toString() = "Arrangement#SpaceBetween"
 	}
 
-	/**
-	 * Place children such that they are spaced evenly across the main axis, including free
-	 * space before the first child and after the last child, but half the amount of space
-	 * existing otherwise between two consecutive children.
-	 * Visually: #1##2##3# for LTR and #3##2##1# for RTL
-	 */
+	/** The same space between children and half of it at the ends: `#1##2##3#`. */
 	@Stable
 	val SpaceAround = object : HorizontalOrVertical {
 		override val spacing = 0.dp
@@ -273,16 +232,7 @@ object Arrangement {
 		override fun toString() = "Arrangement#SpaceAround"
 	}
 
-	/**
-	 * Place children such that each two adjacent ones are spaced by a fixed [space] distance across
-	 * the main axis. The spacing will be subtracted from the available space that the children
-	 * can occupy. The [space] can be negative, in which case children will overlap.
-	 *
-	 * To change alignment of the spaced children horizontally or vertically, use [spacedBy]
-	 * overloads with `alignment` parameter.
-	 *
-	 * @param space The space between adjacent children.
-	 */
+	/** A fixed [space] between children. If it's negative, they overlap. */
 	@Stable
 	fun spacedBy(space: Dp): HorizontalOrVertical =
 		SpacedAligned(space, true) { size, layoutDirection ->
@@ -290,14 +240,9 @@ object Arrangement {
 		}
 
 	/**
-	 * Place children horizontally such that each two adjacent ones are spaced by a fixed [space]
-	 * distance. The spacing will be subtracted from the available width that the children
-	 * can occupy. An [alignment] can be specified to align the spaced children horizontally
-	 * inside the parent, in case there is empty width remaining. The [space] can be negative,
-	 * in which case children will overlap.
+	 * A fixed [space] between children. If it's negative, they overlap.
 	 *
-	 * @param space The space between adjacent children.
-	 * @param alignment The alignment of the spaced children inside the parent.
+	 * @param alignment where the children are placed if there's room left
 	 */
 	@Stable
 	fun spacedBy(space: Dp, alignment: Alignment.Horizontal): Horizontal =
@@ -306,52 +251,29 @@ object Arrangement {
 		}
 
 	/**
-	 * Place children vertically such that each two adjacent ones are spaced by a fixed [space]
-	 * distance. The spacing will be subtracted from the available height that the children
-	 * can occupy. An [alignment] can be specified to align the spaced children vertically
-	 * inside the parent, in case there is empty height remaining. The [space] can be negative,
-	 * in which case children will overlap.
+	 * A fixed [space] between children. If it's negative, they overlap.
 	 *
-	 * @param space The space between adjacent children.
-	 * @param alignment The alignment of the spaced children inside the parent.
+	 * @param alignment where the children are placed if there's room left
 	 */
 	@Stable
 	fun spacedBy(space: Dp, alignment: Alignment.Vertical): Vertical =
 		SpacedAligned(space, false) { size, _ -> alignment.align(0, size) }
 
-	/**
-	 * Place children horizontally one next to the other and align the obtained group
-	 * according to an [alignment].
-	 *
-	 * @param alignment The alignment of the children inside the parent.
-	 */
+	/** Children next to each other, placed together by [alignment]. */
 	@Stable
 	fun aligned(alignment: Alignment.Horizontal): Horizontal =
 		SpacedAligned(0.dp, true) { size, layoutDirection ->
 			alignment.align(0, size, layoutDirection)
 		}
 
-	/**
-	 * Place children vertically one next to the other and align the obtained group
-	 * according to an [alignment].
-	 *
-	 * @param alignment The alignment of the children inside the parent.
-	 */
+	/** Children below each other, placed together by [alignment]. */
 	@Stable
 	fun aligned(alignment: Alignment.Vertical): Vertical =
 		SpacedAligned(0.dp, false) { size, _ -> alignment.align(0, size) }
 
 	@Immutable
 	object Absolute {
-		/**
-		 * Place children horizontally such that they are as close as possible to the left edge of
-		 * the [Row].
-		 *
-		 * Unlike [Arrangement.Start], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * Visually: 123####
-		 */
+		/** At the left, in the order they're composed even in right-to-left layouts: `123####`. */
 		@Stable
 		val Left = object : Horizontal {
 			override fun arrange(
@@ -364,14 +286,7 @@ object Arrangement {
 			override fun toString() = "AbsoluteArrangement#Left"
 		}
 
-		/**
-		 * Place children such that they are as close as possible to the middle of the [Row].
-		 *
-		 * Unlike [Arrangement.Center], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * Visually: ##123##
-		 */
+		/** In the middle, in the order they're composed even in right-to-left layouts: `##123##`. */
 		@Stable
 		val Center = object : Horizontal {
 			override fun arrange(
@@ -384,15 +299,7 @@ object Arrangement {
 			override fun toString() = "AbsoluteArrangement#Center"
 		}
 
-		/**
-		 * Place children horizontally such that they are as close as possible to the right edge of
-		 * the [Row].
-		 *
-		 * Unlike [Arrangement.End], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * Visually: ####123
-		 */
+		/** At the right, in the order they're composed even in right-to-left layouts: `####123`. */
 		@Stable
 		val Right = object : Horizontal {
 			override fun arrange(
@@ -405,15 +312,7 @@ object Arrangement {
 			override fun toString() = "AbsoluteArrangement#Right"
 		}
 
-		/**
-		 * Place children such that they are spaced evenly across the main axis, without free
-		 * space before the first child or after the last child.
-		 *
-		 * Unlike [Arrangement.SpaceBetween], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * Visually: 1##2##3
-		 */
+		/** Like [Arrangement.SpaceBetween], but in the order they're composed even in right-to-left layouts. */
 		@Stable
 		val SpaceBetween = object : Horizontal {
 			override fun arrange(
@@ -426,15 +325,7 @@ object Arrangement {
 			override fun toString() = "AbsoluteArrangement#SpaceBetween"
 		}
 
-		/**
-		 * Place children such that they are spaced evenly across the main axis, including free
-		 * space before the first child and after the last child.
-		 *
-		 * Unlike [Arrangement.SpaceEvenly], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * Visually: #1#2#3#
-		 */
+		/** Like [Arrangement.SpaceEvenly], but in the order they're composed even in right-to-left layouts. */
 		@Stable
 		val SpaceEvenly = object : Horizontal {
 			override fun arrange(
@@ -447,16 +338,7 @@ object Arrangement {
 			override fun toString() = "AbsoluteArrangement#SpaceEvenly"
 		}
 
-		/**
-		 * Place children such that they are spaced evenly horizontally, including free
-		 * space before the first child and after the last child, but half the amount of space
-		 * existing otherwise between two consecutive children.
-		 *
-		 * Unlike [Arrangement.SpaceAround], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * Visually: #1##2##3##4#
-		 */
+		/** Like [Arrangement.SpaceAround], but in the order they're composed even in right-to-left layouts. */
 		@Stable
 		val SpaceAround = object : Horizontal {
 			override fun arrange(
@@ -469,31 +351,15 @@ object Arrangement {
 			override fun toString() = "AbsoluteArrangement#SpaceAround"
 		}
 
-		/**
-		 * Place children such that each two adjacent ones are spaced by a fixed [space] distance across
-		 * the main axis. The spacing will be subtracted from the available space that the children
-		 * can occupy.
-		 *
-		 * Unlike [Arrangement.spacedBy], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * @param space The space between adjacent children.
-		 */
+		/** Like [Arrangement.spacedBy], but in the order they're composed even in right-to-left layouts. */
 		@Stable
 		fun spacedBy(space: Dp): HorizontalOrVertical =
 			SpacedAligned(space, false, null)
 
 		/**
-		 * Place children horizontally such that each two adjacent ones are spaced by a fixed [space]
-		 * distance. The spacing will be subtracted from the available width that the children
-		 * can occupy. An [alignment] can be specified to align the spaced children horizontally
-		 * inside the parent, in case there is empty width remaining.
+		 * Like [Arrangement.spacedBy], but in the order they're composed even in right-to-left layouts.
 		 *
-		 * Unlike [Arrangement.spacedBy], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * @param space The space between adjacent children.
-		 * @param alignment The alignment of the spaced children inside the parent.
+		 * @param alignment where the children are placed if there's room left
 		 */
 		@Stable
 		fun spacedBy(space: Dp, alignment: Alignment.Horizontal): Horizontal =
@@ -502,30 +368,15 @@ object Arrangement {
 			}
 
 		/**
-		 * Place children vertically such that each two adjacent ones are spaced by a fixed [space]
-		 * distance. The spacing will be subtracted from the available height that the children
-		 * can occupy. An [alignment] can be specified to align the spaced children vertically
-		 * inside the parent, in case there is empty height remaining.
+		 * Like [Arrangement.spacedBy].
 		 *
-		 * Unlike [Arrangement.spacedBy], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * @param space The space between adjacent children.
-		 * @param alignment The alignment of the spaced children inside the parent.
+		 * @param alignment where the children are placed if there's room left
 		 */
 		@Stable
 		fun spacedBy(space: Dp, alignment: Alignment.Vertical): Vertical =
 			SpacedAligned(space, false) { size, _ -> alignment.align(0, size) }
 
-		/**
-		 * Place children horizontally one next to the other and align the obtained group
-		 * according to an [alignment].
-		 *
-		 * Unlike [Arrangement.aligned], when the layout direction is RTL, the children will not be
-		 * mirrored and as such children will appear in the order they are composed inside the [Row].
-		 *
-		 * @param alignment The alignment of the children inside the parent.
-		 */
+		/** Like [Arrangement.aligned], but in the order they're composed even in right-to-left layouts. */
 		@Stable
 		fun aligned(alignment: Alignment.Horizontal): Horizontal =
 			SpacedAligned(0.dp, false) { size, layoutDirection ->

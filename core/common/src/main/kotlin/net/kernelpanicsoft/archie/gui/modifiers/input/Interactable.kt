@@ -18,26 +18,15 @@ import net.kernelpanicsoft.archie.gui.modifiers.Modifier
 import net.kernelpanicsoft.archie.gui.nodes.UINode
 import org.lwjgl.glfw.GLFW
 
-/** GLFW key codes that activate a focused widget, mirroring vanilla `AbstractWidget` activation. */
+/** The keys that press a focused widget, the same as in Minecraft. */
 internal val ACTIVATION_KEYS: IntArray = intArrayOf(GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE)
 
 /**
- * Marks a composable as a stop in vanilla Minecraft's built-in focus-navigation graph.
+ * Lets a node be focused with Tab, the arrow keys or a controller mod. Added by [focusable].
  *
- * A node carrying this modifier is exposed as a synthetic `GuiEventListener` leaf from
- * `ComposeScreen`/`ComposeContainerScreen`'s `children()` override (see
- * `net.kernelpanicsoft.archie.gui.focus.LayoutNodeFocusAdapter`), so vanilla's own Tab/
- * Shift-Tab and arrow-key navigation - and anything else that walks `GuiEventListener`, e.g.
- * Controlify's controller-driven `ScreenProcessor` - can reach it exactly like an ordinary
- * `AbstractWidget`.
- *
- * @property focused            Backing focus state: vanilla writes to it via `setFocused`.
- * @property interactionSource  When set, [FocusInteraction.Focus]/[FocusInteraction.Unfocus] is
- *   emitted alongside every [focused] write, so callers can observe focus the same way as
- *   press/hover/drag (see [collectIsFocusedAsState][net.kernelpanicsoft.archie.gui.interaction.collectIsFocusedAsState]).
- * @property bringIntoViewParent The nearest ancestor `Scrollable`'s [BringIntoViewParent], if
- *   any - called on focus gain so Tab-navigating to a scrolled-out-of-view node brings it back
- *   into the viewport.
+ * @property focused whether it's focused, set by Minecraft
+ * @property interactionSource gets the changes of focus, if there is one
+ * @property bringIntoViewParent the scrollable that the node is in, which scrolls it into view
  */
 internal data class FocusableModifier(
     val focused: MutableState<Boolean>,
@@ -47,7 +36,7 @@ internal data class FocusableModifier(
     override fun mergeWith(other: FocusableModifier): FocusableModifier = other
     override fun toString(): String = "FocusableModifier(focused=${focused.value})"
 
-    /** Writes [value] to [focused] and emits the matching [FocusInteraction], if it actually changed. */
+    /** Sets [focused], and reports it if it has changed. */
     fun setFocused(value: Boolean) {
         if (focused.value == value) return
         focused.value = value
@@ -56,22 +45,13 @@ internal data class FocusableModifier(
 }
 
 /**
- * Registers this composable as a vanilla keyboard/controller focus-navigation stop - the
- * `net.kernelpanicsoft.archie` equivalent of Compose Foundation's `Modifier.focusable`.
+ * Lets this widget be focused with Tab, the arrow keys or a controller mod.
  *
- * Unlike Android's, this can't be backed by an internal `Modifier.Node` (this framework's
- * modifiers are plain immutable data, not stateful nodes), so the focus flag is [remember]ed
- * here instead - transparent to the caller, but it does mean this overload must be called from
- * a `@Composable` context, same as any other modifier factory that needs to hold state.
+ * [Clickable][net.kernelpanicsoft.archie.gui.composables.input.Clickable] already does this, and handles Enter and Space.
+ * Use this for a widget that reacts to other keys, as a slider does.
  *
- * [Clickable][net.kernelpanicsoft.archie.gui.composables.input.Clickable] already applies this
- * (plus Enter/Space activation) for any click-driven widget; reach for this directly only when
- * building an input with a different activation model (e.g. `SliderCore`, which nudges its
- * value on arrow keys instead).
- *
- * @param enabled           When `false`, this node drops out of the focus graph entirely -
- *   mirrors `AbstractWidget.active` keeping a disabled vanilla widget out of Tab order.
- * @param interactionSource Optional sink for [FocusInteraction.Focus]/[FocusInteraction.Unfocus].
+ * @param enabled whether it can be focused
+ * @param interactionSource gets the changes of focus
  */
 @Composable
 fun Modifier.focusable(enabled: Boolean = true, interactionSource: MutableInteractionSource? = null): Modifier {
@@ -86,10 +66,8 @@ fun Modifier.focusable(enabled: Boolean = true, interactionSource: MutableIntera
 }
 
 /**
- * Emits [HoverInteraction] as the pointer enters/exits - matches Compose Foundation's own
- * `Modifier.hoverable(interactionSource, enabled)` signature exactly. Observe the result via
- * [net.kernelpanicsoft.archie.gui.interaction.collectIsHoveredAsState], same as Android; this
- * has no enter/exit callbacks of its own to hook into.
+ * Reports when the mouse enters or leaves. Read it with
+ * [collectIsHoveredAsState][net.kernelpanicsoft.archie.gui.interaction.collectIsHoveredAsState].
  */
 fun Modifier.hoverable(
     interactionSource: MutableInteractionSource,
@@ -105,18 +83,10 @@ fun Modifier.hoverable(
     }
 
 /**
- * Emits [PressInteraction] and invokes [onPress] across a press - the
- * `net.kernelpanicsoft.archie` equivalent of the press-recognition half of Compose
- * Foundation's `Modifier.clickable`. Observe release via
- * [net.kernelpanicsoft.archie.gui.interaction.collectIsPressedAsState] rather than a callback -
- * [onPress] is kept only because, unlike hover, a press is inherently an action (the click
- * itself), not just state to observe.
+ * Reports presses, with any mouse button. Read whether it's pressed with
+ * [collectIsPressedAsState][net.kernelpanicsoft.archie.gui.interaction.collectIsPressedAsState].
  *
- * Fires for **any** [MouseButton], handing the one that pressed to [onPress]: a widget that only
- * answers to the primary button filters there, and one with a right- or middle-click gesture of
- * its own gets it without a second modifier competing for the same event.
- *
- * @param onPress Invoked with the receiving node and the [MouseButton] that pressed it.
+ * @param onPress called with the node and the [MouseButton]
  */
 fun Modifier.pressable(
     interactionSource: MutableInteractionSource,
@@ -133,14 +103,10 @@ fun Modifier.pressable(
         interactionSource.tryEmit(PressInteraction.Release)
     }
 
-/** Which axis a [draggable] gesture tracks - the `net.kernelpanicsoft.archie` equivalent of Compose Foundation's `Orientation`. */
+/** The direction of a [draggable]. */
 enum class Orientation { Horizontal, Vertical }
 
-/**
- * Reports drag deltas to a single callback - the `net.kernelpanicsoft.archie` equivalent of
- * Compose Foundation's `DraggableState`. Create one with [rememberDraggableState] rather than
- * implementing this directly.
- */
+/** Receives the movement of a [draggable]. Create it with [rememberDraggableState]. */
 fun interface DraggableState {
     /** Called with the drag delta, in pixels along the gesture's [Orientation], for each drag update. */
     fun dispatchRawDelta(delta: Float)
@@ -154,17 +120,10 @@ fun rememberDraggableState(onDelta: (Float) -> Unit): DraggableState {
 }
 
 /**
- * Recognizes a drag gesture along [orientation] and reports each movement as a delta to
- * [state] - the `net.kernelpanicsoft.archie` equivalent of Compose Foundation's
- * `Modifier.draggable(state, orientation, enabled, interactionSource, onDragStarted,
- * onDragStopped)` (dropping `startDragImmediately`/`reverseDirection`, which have no
- * equivalent concept here).
+ * Reports dragging along [orientation] to [state].
  *
- * Reports only a *delta* per movement, not an absolute position - a widget whose drag also
- * needs to jump to an absolute position on the initial press (e.g. `SliderCore`'s "click the
- * track to jump there") needs its own press handling for that press-time jump; [state] only
- * covers the continuous drag that follows, same as Compose Foundation's own `Slider` doesn't
- * build on plain `Modifier.draggable` either, for the same reason.
+ * It only reports how far the mouse moved, not where it is. For a widget that jumps to the mouse when pressed, handle the
+ * press separately.
  */
 fun Modifier.draggable(
     state: DraggableState,
@@ -191,13 +150,8 @@ fun Modifier.draggable(
     }
 
 /**
- * Marks this composable as a togglable boolean control (checkbox/switch) - the
- * `net.kernelpanicsoft.archie` equivalent of Compose Foundation's `Modifier.toggleable`.
- *
- * Combines [focusable], [hoverable], and [pressable] into one modifier applied directly to the
- * widget's own node - calling [onValueChange] with `!value` on press or Enter/Space while
- * focused - so a toggle control doesn't need [Clickable][net.kernelpanicsoft.archie.gui.composables.input.Clickable]'s
- * extra wrapping container just to participate in focus/hover/press.
+ * Makes this widget something that's on or off. It can be hovered, focused and pressed, and calls [onValueChange] with the
+ * opposite of its value when clicked, or when Enter or Space is pressed.
  */
 @Composable
 fun Modifier.toggleable(
@@ -220,14 +174,8 @@ fun Modifier.toggleable(
 }
 
 /**
- * Marks this composable as a selectable option within a mutually exclusive group (radio
- * button/tab) - the `net.kernelpanicsoft.archie` equivalent of Compose Foundation's
- * `Modifier.selectable`.
- *
- * Same shape as [toggleable], but calls [onClick] unconditionally rather than toggling a
- * boolean - "clicking an already-selected option is a no-op" is the caller's own
- * responsibility (e.g. `RadioButtonCore` passing `onSelect = { if (!selected) onSelect() }`),
- * matching real Android's `selectable` the same way.
+ * Makes this widget one of several options. It can be hovered, focused and pressed, and calls [onClick] when clicked, or
+ * when Enter or Space is pressed. That includes when it's already selected.
  */
 @Composable
 fun Modifier.selectable(

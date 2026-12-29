@@ -19,34 +19,16 @@ package net.kernelpanicsoft.archie.gui.modifiers
 import net.minecraft.network.chat.Component
 
 /**
- * An ordered, immutable collection of [modifier elements][Modifier.Element] that decorate or add
- * behavior to Compose UI elements. For example, backgrounds, padding and click event listeners
- * decorate or add behavior to rows, text or buttons.
+ * Changes how a widget looks, is placed or reacts to input. Modifiers are chained, as in `Modifier.size(20).padding(2)`.
  *
- * This class is taken from the androidx Jetpack Compose UI library so as to avoid extra dependencies.
+ * Taken from Jetpack Compose UI, so that Archie doesn't need to depend on it.
  */
 interface Modifier {
 
-	/**
-	 * Accumulates a value starting with [initial] and applying [operation] to the current value
-	 * and each element from outside in.
-	 *
-	 * Elements wrap one another in a chain from left to right; an [Element] that appears to the
-	 * left of another in a `+` expression or in [operation]'s parameter order affects all
-	 * of the elements that appear after it. [foldIn] may be used to accumulate a value starting
-	 * from the parent or head of the modifier chain to the final wrapped child.
-	 */
+	/** Goes through the elements from first to last, passing the result of each [operation] on to the next. */
 	fun <R> foldIn(initial: R, operation: (R, Element<*>) -> R): R
 
-	/**
-	 * Accumulates a value starting with [initial] and applying [operation] to the current value
-	 * and each element from inside out.
-	 *
-	 * Elements wrap one another in a chain from left to right; an [Element] that appears to the
-	 * left of another in a `+` expression or in [operation]'s parameter order affects all
-	 * of the elements that appear after it. [foldOut] may be used to accumulate a value starting
-	 * from the child or tail of the modifier chain up to the parent or head of the chain.
-	 */
+	/** Goes through the elements from last to first, passing the result of each [operation] on to the next. */
 	fun <R> foldOut(initial: R, operation: (Element<*>, R) -> R): R
 
 	/**
@@ -60,11 +42,7 @@ interface Modifier {
 	 */
 	fun all(predicate: (Element<*>) -> Boolean): Boolean
 
-	/**
-	 * Concatenates this modifier with another.
-	 *
-	 * Returns a [Modifier] representing this modifier followed by [other] in sequence.
-	 */
+	/** This modifier followed by [other]. */
 	infix fun then(other: Modifier): Modifier =
 		if (other === Modifier) this else CombinedModifier(this, other)
 
@@ -95,11 +73,7 @@ interface Modifier {
 		fun toComponent(): Component = Component.literal(toString())
 	}
 
-	/**
-	 * The companion object `Modifier` is the empty, default, or starter [Modifier]
-	 * that contains no [elements][Element]. Use it to create a new [Modifier] using
-	 * modifier extension factory functions.
-	 */
+	/** An empty modifier, to start a chain with. */
 	// The companion object implements `Modifier` so that it may be used  as the start of a
 	// modifier extension factory expression.
 	companion object : Modifier {
@@ -142,11 +116,7 @@ class CombinedModifier(
 	} + "]"
 }
 
-/**
- * Collects all [Modifier.Element] instances of type [T] from this modifier chain.
- *
- * @return A list of all modifier elements matching type [T], in declaration order.
- */
+/** Every element of type [T], in order. */
 inline fun <reified T : Modifier.Element<T>> Modifier.getAll(): List<T> =
 	foldIn(mutableListOf()) { acc, element ->
 		if (element is T) acc.apply { add(element) } else acc
