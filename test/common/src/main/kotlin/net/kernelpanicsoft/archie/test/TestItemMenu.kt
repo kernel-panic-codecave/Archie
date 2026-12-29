@@ -14,6 +14,9 @@ class TestItemMenu(id: Int, inventory: Inventory, access: ItemContainerAccess) :
 
 	val items by holder.itemField(9)
 
+	@Sync
+	val syncedItems by holder.itemField(1)
+
 	override fun registerSlotHandlers()
 	{
 		handler("inventory", items)

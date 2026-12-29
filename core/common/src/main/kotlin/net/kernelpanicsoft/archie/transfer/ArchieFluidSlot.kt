@@ -99,7 +99,8 @@ class ArchieFluidSlot(private val limit: Long, private val filter: Predicate<Flu
 			return inserted
 		} else if (holds(unit))
 		{
-			val inserted = min(amount, limit - this.amount)
+			// A saved amount can be above the limit, if that was lowered since.
+			val inserted = min(amount, limit - this.amount).coerceAtLeast(0)
 			if (!simulate && inserted > 0)
 			{
 				this.amount += inserted
@@ -145,6 +146,13 @@ class ArchieFluidSlot(private val limit: Long, private val filter: Predicate<Flu
 	override fun getResource(): FluidResource = resource
 
 	override fun getAmount(): Long = amount
+
+	/** Takes over the contents of [other], without calling [onUpdate]. */
+	internal fun copyFrom(other: ArchieFluidSlot)
+	{
+		resource = other.resource
+		amount = other.amount
+	}
 
 	override fun createSnapshot(): NbtTag
 	{

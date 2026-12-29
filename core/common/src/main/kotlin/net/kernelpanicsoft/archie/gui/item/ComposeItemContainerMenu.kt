@@ -54,6 +54,9 @@ abstract class ComposeItemContainerMenu<SELF : ComposeItemContainerMenu<SELF>>(
 	/** Fields changed since the last [tickSync], ready to send. */
 	private val dirtyUpdates = mutableMapOf<String, BlockEntityStatePacket.SerializedValue>()
 
+	/** Reads the current value of each synced field again, see [resendProperty]. */
+	private val currentValues = mutableMapOf<String, () -> BlockEntityStatePacket.SerializedValue>()
+
 	init
 	{
 		// Not in the base class's init, which runs before `itemAccess` is assigned.
@@ -82,6 +85,7 @@ abstract class ComposeItemContainerMenu<SELF : ComposeItemContainerMenu<SELF>>(
 
 	override fun <T> onSyncedPropertyChanged(name: String, serializer: KSerializer<T>, value: T)
 	{
+		currentValues[name] = { value.toSerializedValue(serializer) }
 		dirtyUpdates[name] = value.toSerializedValue(serializer)
 	}
 
@@ -94,7 +98,13 @@ abstract class ComposeItemContainerMenu<SELF : ComposeItemContainerMenu<SELF>>(
 	internal fun <T> applyRemoteUpdate(name: String, serializer: KSerializer<T>, value: T)
 	{
 		holder.updateProperty(name, serializer, value)
-		dirtyUpdates[name] = value.toSerializedValue(serializer)
+		onSyncedPropertyChanged(name, serializer, value)
+	}
+
+	/** Sends the current value of a field to the client again, after refusing an edit. */
+	internal fun resendProperty(name: String)
+	{
+		currentValues[name]?.let { dirtyUpdates[name] = it() }
 	}
 
 	/**

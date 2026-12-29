@@ -175,7 +175,8 @@ interface NBTHolder
 	fun getSyncTag(): CompoundTag
 
 	/**
-	 * Sets the stored value of one field by name, without going through its property.
+	 * Sets the stored value of one field by name, without going through its property. For a storage, its contents are
+	 * replaced with those of [value].
 	 *
 	 * @param propertyName the name it's saved under, in snake_case
 	 * @param serializer writes the value

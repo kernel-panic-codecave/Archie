@@ -4,10 +4,13 @@ import net.kernelpanicsoft.archie.gametest.*
 import net.kernelpanicsoft.archie.gui.blockentity.BlockEntityStateManager
 import net.kernelpanicsoft.archie.gui.blockentity.BlockEntityStatePacket.SerializedValue
 import net.kernelpanicsoft.archie.gui.blockentity.BlockEntityUpdatePacket
+import net.kernelpanicsoft.archie.gui.blockentity.getOrCreateBlockEntityState
+import net.kernelpanicsoft.archie.gui.blockentity.toSerializedValue
 import net.kernelpanicsoft.archie.networking.ArchieNetworkChannel
 import net.kernelpanicsoft.archie.test.BlockRegistry
 import net.kernelpanicsoft.archie.test.TestScreen
 import net.kernelpanicsoft.archie.test.TestTile
+import net.kernelpanicsoft.archie.transfer.ArchieEnergyStorage
 
 /** Opens [TestScreen] through its block's menu, and uses one of its dialogs. */
 @Suppress("unused")
@@ -99,6 +102,54 @@ class TestScreenGameTest {
                 placeTileAndWaitForScreen<TestTile, TestScreen>(pos, state) {}
                 send("open")
                 assertEquals("open", stored()) { "Expected an edit with the menu open to be stored" }
+            }
+        }
+    }
+
+    /** Clients can change ordinary synced fields, but not storages. */
+    @ClientGameTest
+    fun ClientGameTestContext.testEditsToStoragesAreRefused() {
+        withWorld {
+            withSingleplayer {
+                val pos = waitForPlayer().blockPosition().above()
+                placeTileAndWaitForScreen<TestTile, TestScreen>(pos, BlockRegistry.TestBlock.defaultBlockState()) {}
+                fun <T> onTile(block: (TestTile) -> T): T = server.computeOnServer { block(it.overworld().getBlockEntity(pos) as TestTile) }
+                fun shownEnergy() = clientContext.computeOnClient {
+                    getOrCreateBlockEntityState(pos).observeProperty("energy", ArchieEnergyStorage.serializer()).value?.getStoredAmount()
+                }
+                /** Sends an edit, and returns whether the chunk has to be saved afterwards. */
+                fun send(name: String, value: SerializedValue): Boolean {
+                    server.runOnServer { it.overworld().getChunkAt(pos).isUnsaved = false }
+                    clientContext.runOnClient {
+                        // What a screen that sets the field shows until the server answers.
+                        getOrCreateBlockEntityState(pos).updateProperty(name, value)
+                        ArchieNetworkChannel.toServer(BlockEntityUpdatePacket.singleUpdate(pos, name, value))
+                    }
+                    clientContext.waitTicks(5)
+                    return server.computeOnServer { it.overworld().getChunkAt(pos).isUnsaved }
+                }
+
+                onTile { it.energy.set(10) }
+                clientContext.waitTicks(5)
+                assertEquals(10L, shownEnergy())
+
+                send("energy", ArchieEnergyStorage(100).apply { set(77) }.toSerializedValue(ArchieEnergyStorage.serializer()))
+                assertEquals(10L, onTile { it.energy.getStoredAmount() }) { "Expected the storage not to change" }
+                assertEquals(10L, shownEnergy()) { "Expected the client to be sent the real value again" }
+                // A value of the wrong type must not get around it.
+                send("energy", SerializedValue.IntValue(77))
+                assertEquals(10L, onTile { it.energy.getStoredAmount() })
+                assertEquals(10L, shownEnergy())
+
+                assertTrue(send("test", SerializedValue.StringValue("edited"))) { "Expected an edit to be saved with the chunk" }
+                assertEquals("edited", onTile { it.test })
+
+                send("note", SerializedValue.StringValue("text"))
+                assertEquals("text", onTile { it.note })
+                send("note", SerializedValue.NullValue)
+                assertEquals(null, onTile { it.note }) { "Expected a nullable field to accept null" }
+                send("test", SerializedValue.NullValue)
+                assertEquals("edited", onTile { it.test }) { "Expected other fields to refuse null" }
             }
         }
     }

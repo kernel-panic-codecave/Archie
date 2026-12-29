@@ -10,7 +10,9 @@
     "client.gui.AbstractContainerScreenMixin",
     "client.gui.GuiGraphicsMixin"
   ],
-  "mixins": [],
+  "mixins": [
+    "events.EventImplMixin"
+  ],
   "injectors": {
     "defaultRequire": 1
   }

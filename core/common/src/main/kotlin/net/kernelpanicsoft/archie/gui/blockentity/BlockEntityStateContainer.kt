@@ -151,6 +151,11 @@ class BlockEntityStateContainer(
         dirtyProperties.addAll(propertyValues.keys.filter { propertySerializers.containsKey(it) })
     }
 
+    /** Marks one field as changed, so that its value is sent again. */
+    internal fun markDirty(propertyName: String) {
+        if (propertyName in propertyValues) dirtyProperties.add(propertyName)
+    }
+
     /** The names of the fields that have changed since the last sync. */
     fun getDirtyProperties(): Set<String> = dirtyProperties.toSet()
 

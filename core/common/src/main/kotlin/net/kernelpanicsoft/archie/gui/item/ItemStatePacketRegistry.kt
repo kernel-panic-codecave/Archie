@@ -1,12 +1,14 @@
 package net.kernelpanicsoft.archie.gui.item
 
 import kotlinx.serialization.KSerializer
+import net.kernelpanicsoft.archie.gui.blockentity.accepts
 import net.kernelpanicsoft.archie.gui.blockentity.deserialize
 import net.kernelpanicsoft.archie.networking.ArchieNetworkChannel
 
 /**
  * Handles the packets that keep item menus in sync: [ItemStatePacket] on the client and
- * [ItemUpdatePacket] on the server. Packets for a menu that's no longer open are ignored.
+ * [ItemUpdatePacket] on the server. Packets for a menu that's no longer open are ignored,
+ * and so are edits to storages.
  */
 object ItemStatePacketRegistry {
 	/** Registers both handlers with [ArchieNetworkChannel]. */
@@ -24,6 +26,10 @@ object ItemStatePacketRegistry {
 			if (menu.containerId != packet.containerId) return@serverbound
 			packet.updates.forEach { (propertyName, serializedValue) ->
 				val serializer = menu.itemState.propertySerializers[propertyName] ?: return@forEach
+				if (!serializer.accepts(serializedValue)) {
+					menu.resendProperty(propertyName)
+					return@forEach
+				}
 				val deserializedValue = serializedValue.deserialize(serializer)
 				@Suppress("UNCHECKED_CAST")
 				menu.applyRemoteUpdate(propertyName, serializer as KSerializer<Any?>, deserializedValue)

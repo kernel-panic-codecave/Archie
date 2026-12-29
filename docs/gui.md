@@ -129,7 +129,7 @@ var label by observeProperty { "" }
 BasicTextField(value = label, onValueChange = { label = it })
 ```
 
-Storages work too, if their field is marked `@Sync`. Leave out the default, and the value is `null` until it arrives:
+Storages work too, if their field is marked `@Sync`, but screens can only show them. The server ignores changes to them. Leave out the default, and the value is `null` until it arrives:
 
 ```kotlin
 val energy by observeProperty<ArchieEnergyStorage>()
@@ -145,7 +145,7 @@ val ticks by observeProperty("burnTime", 0)
 In an item menu, use `observeItemProperty` instead.
 
 !!! warning
-	Clients can write any synced field this way. See the [note about `@Sync`](serialization.md#sync).
+	Clients can write any synced field this way, except for storages. See the [note about `@Sync`](serialization.md#sync).
 
 ## Layout
 

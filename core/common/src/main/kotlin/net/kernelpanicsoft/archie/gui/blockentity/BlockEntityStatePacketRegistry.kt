@@ -6,8 +6,10 @@ import net.kernelpanicsoft.archie.block.entity.NBTBlockEntity
 import net.kernelpanicsoft.archie.gui.ComposeBlockContainerMenu
 import net.kernelpanicsoft.archie.networking.ArchieNetworkChannel
 import net.kernelpanicsoft.archie.serialization.SerializationManager
+import net.kernelpanicsoft.archie.serialization.isForStorage
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.block.Block
 import java.util.concurrent.ConcurrentHashMap
 
 /** The client's state for each block entity. */
@@ -30,7 +32,7 @@ fun removeBlockEntityState(pos: BlockPos) {
 /**
  * Handles the packets that keep block entity fields in sync: [BlockEntityStatePacket] on the client
  * and [BlockEntityUpdatePacket] on the server. The server ignores edits from players who don't have the block
- * entity's menu open.
+ * entity's menu open, and edits to storages.
  */
 object BlockEntityStatePacketRegistry {
     /** Registers both handlers with [ArchieNetworkChannel]. */
@@ -51,17 +53,34 @@ object BlockEntityStatePacketRegistry {
             if (!menu.isFor(blockEntity) || !menu.stillValid(player)) return@serverbound
             val container = BlockEntityStateManager.getContainer(blockEntity) ?: return@serverbound
 
+            var changed = false
             packet.updates.forEach { (propertyName, serializedValue) ->
-                val serializer = container.propertySerializers[propertyName]
-                if (serializer != null) {
-                    val deserializedValue = serializedValue.deserialize(serializer)
-                    container.updateProperty(propertyName, deserializedValue)
-                    blockEntity.updateProperty(propertyName, serializer as KSerializer<Any>, deserializedValue as Any)
+                val serializer = container.propertySerializers[propertyName] ?: return@forEach
+                if (!serializer.accepts(serializedValue)) {
+                    // The player's screen already shows the new value, so send the real one.
+                    container.markDirty(propertyName)
+                    return@forEach
                 }
+                val value = serializedValue.deserialize(serializer)
+                @Suppress("UNCHECKED_CAST")
+                blockEntity.updateProperty(propertyName, serializer as KSerializer<Any?>, value)
+                container.updateProperty(propertyName, value)
+                changed = true
+            }
+            if (changed) {
+                blockEntity.setChanged()
+                level.sendBlockUpdated(blockEntity.blockPos, blockEntity.blockState, blockEntity.blockState, Block.UPDATE_ALL)
             }
         }
     }
 }
+
+/**
+ * Whether a client may set a field with this serializer to [value]. Never for a storage, as a modified client could
+ * then create items, and `null` only if the field can be.
+ */
+internal fun KSerializer<*>.accepts(value: BlockEntityStatePacket.SerializedValue): Boolean =
+    !isForStorage && (value !is BlockEntityStatePacket.SerializedValue.NullValue || descriptor.isNullable)
 
 /** The value this carries. Without a [serializer], CBOR is returned as its bytes. */
 @OptIn(ExperimentalSerializationApi::class)

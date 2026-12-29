@@ -1,6 +1,8 @@
 package net.kernelpanicsoft.archie.gametest.internal.tests
 
 import dev.architectury.fluid.FluidStack
+import earth.terrarium.common_storage_lib.resources.fluid.FluidResource
+import earth.terrarium.common_storage_lib.resources.item.ItemResource
 import net.kernelpanicsoft.archie.gametest.assertEquals
 import net.kernelpanicsoft.archie.gametest.assertTrue
 import net.kernelpanicsoft.archie.gametest.internal.EMPTY
@@ -8,6 +10,7 @@ import net.kernelpanicsoft.archie.serialization.NBTHolder
 import net.kernelpanicsoft.archie.serialization.Sync
 import net.kernelpanicsoft.archie.serialization.listField
 import net.kernelpanicsoft.archie.serialization.mapField
+import net.kernelpanicsoft.archie.transfer.ArchieEnergyStorage
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.nbt.CompoundTag
@@ -66,6 +69,49 @@ class BlockEntityNBTHolderTests
 		val single by nestedField { NestedFixture() }
 		val list by nestedListField { tag -> if ("label" in tag) OtherNestedFixture() else NestedFixture() }
 		val map by nestedMapField { tag -> if ("label" in tag) OtherNestedFixture() else NestedFixture() }
+	}
+
+	/** Storages that only accept one kind of thing, and count their changes. */
+	private class FilteredFixture : NBTHolder by NBTHolder.create()
+	{
+		var changes = 0
+		val items by itemField(1, { it.isOf(Items.STONE) }) { changes++ }
+		val tank by fluidField(FluidStack.bucketAmount(), 1, { it.isOf(Fluids.WATER) }) { changes++ }
+	}
+
+	/** Loading fills a storage's slots. They keep their filter, and still report changes. */
+	@GameTest(template = EMPTY)
+	fun GameTestHelper.testStoragesKeepFilterAndCallbackAfterLoading()
+	{
+		val saved = FilteredFixture()
+		saved.items.insert(ItemResource.of(Items.STONE), 2, false)
+		saved.tank.insert(FluidResource.of(Fluids.WATER), 5, false)
+		val tag = CompoundTag().also(saved::saveToTag)
+
+		val loaded = FilteredFixture()
+		val slot = loaded.items.get(0)
+		loaded.loadFromTag(tag)
+		assertEquals(0, loaded.changes) { "Expected loading not to count as a change" }
+		assertTrue(slot === loaded.items.get(0)) { "Expected loading to keep the slot" }
+		assertEquals(2L, slot.getAmount())
+		assertEquals(5L, loaded.tank.get(0).getAmount())
+
+		assertEquals(2L, loaded.items.extract(ItemResource.of(Items.STONE), 2, false))
+		assertEquals(5L, loaded.tank.extract(FluidResource.of(Fluids.WATER), 5, false))
+		assertEquals(2, loaded.changes) { "Expected both changes to be reported" }
+		assertEquals(0L, loaded.items.insert(ItemResource.of(Items.DIRT), 1, false)) { "Expected the filter to refuse dirt" }
+		assertEquals(0L, loaded.tank.insert(FluidResource.of(Fluids.LAVA), 1, false)) { "Expected the filter to refuse lava" }
+		succeed()
+	}
+
+	/** Setting a storage by name changes its contents, not only the saved data. */
+	@GameTest(template = EMPTY)
+	fun GameTestHelper.testUpdatePropertyReachesStorages()
+	{
+		val holder = ResourceFixture()
+		holder.updateProperty("energy", ArchieEnergyStorage.serializer(), ArchieEnergyStorage(1_000).apply { set(40) })
+		assertEquals(40L, holder.energy.getStoredAmount())
+		succeed()
 	}
 
 	@GameTest(template = EMPTY)

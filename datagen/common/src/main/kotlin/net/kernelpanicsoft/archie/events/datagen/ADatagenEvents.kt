@@ -7,6 +7,7 @@ import dev.architectury.platform.Mod
 import net.kernelpanicsoft.archie.data.ADataGenerator
 import net.kernelpanicsoft.archie.events.base.Handler
 import net.kernelpanicsoft.archie.events.base.HandlerConstructor
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** The event for generating data. Register your mod with `ADatagenEvents += MOD`, then listen to [GATHER_DATA]. */
 object ADatagenEvents
@@ -14,7 +15,8 @@ object ADatagenEvents
 	/** Fired during datagen runs; handlers should gate by owning [Mod]. */
 	val GATHER_DATA: Event<GatherDataHandler> = EventFactory.createEventResult()
 
-	private val mods: MutableList<Mod> = mutableListOf()
+	// NeoForge starts several mods at the same time.
+	private val mods: MutableList<Mod> = CopyOnWriteArrayList()
 
 	/** Mods that opted into `archie-datagen`'s event plumbing via `ADatagenEvents += MOD`. */
 	val MODS: List<Mod>

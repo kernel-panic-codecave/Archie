@@ -145,6 +145,13 @@ class ArchieItemSlot(private val filter: Predicate<ItemResource> = Predicate { t
 
 	override fun getAmount(): Long = amount
 
+	/** Takes over the contents of [other], without calling [onUpdate]. */
+	internal fun copyFrom(other: ArchieItemSlot)
+	{
+		resource = other.resource
+		amount = other.amount
+	}
+
 	override fun createSnapshot(): NbtTag
 	{
 		return SerializationManager.nbt.encodeToNbtTagRootless(serializer(), this)

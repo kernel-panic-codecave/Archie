@@ -647,7 +647,9 @@ class NBTHolderImpl : NBTHolder
 
 	override fun <T> updateProperty(propertyName: String, serializer: KSerializer<T>, value: T)
 	{
-		this.data[propertyName] = SerializationManager.nbt.encodeToNbtTagRootless(serializer, value)
+		val storage = itemStorage[propertyName] ?: fluidStorage[propertyName] ?: energyStorage[propertyName]
+		if (storage != null) storage.replaceContents(value)
+		else data.putEncoded(propertyName, serializer, value)
 	}
 }
 

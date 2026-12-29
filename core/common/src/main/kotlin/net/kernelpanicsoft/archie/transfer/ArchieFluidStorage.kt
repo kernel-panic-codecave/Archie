@@ -79,12 +79,13 @@ open class ArchieFluidStorage private constructor(
 		onUpdate()
 	}
 
+	/** Loads a snapshot made by [createSnapshot] into the slots. They keep their filter, and [onUpdate] isn't called. */
 	override fun readSnapshot(snapshot: NbtTag)
 	{
 		val slots = SerializationManager.nbt.decodeFromNbtTagRootless(serializer(), snapshot).slots
 		for (i in 0 until min(this.slots.size, slots.size))
 		{
-			this.slots[i] = slots[i]
+			this.slots[i].copyFrom(slots[i])
 		}
 	}
 

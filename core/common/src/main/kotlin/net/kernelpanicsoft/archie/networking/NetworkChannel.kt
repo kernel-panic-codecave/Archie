@@ -375,31 +375,34 @@ open class NetworkChannel(private val id: ResourceLocation) {
      * Packets too large for Minecraft to send, over 32 KiB towards the server, are split and put back together.
      */
     fun register() {
-        EnvExecutor.runInEnv(Env.SERVER) {
-            Runnable {
-                NetworkManager.registerS2CPayloadType(serverPacketId, PayloadCodec, transformers())
-            }
-        }
-        EnvExecutor.runInEnv(Env.CLIENT) {
-            Runnable {
-                NetworkManager.registerReceiver(NetworkManager.Side.S2C, serverPacketId, PayloadCodec, transformers()) { payload, ctx ->
-                    decodeDispatchData(
-                        payload = payload,
-                        handlers = clientboundHandlers,
-                        missingHandlerMessage = "No handler was found on the clientside. Did you forget to do clientbound?",
-                        ctx = ctx,
-                    )
+        // Architectury keeps receivers in plain maps, and NeoForge starts several mods at the same time.
+        synchronized(NetworkManager::class.java) {
+            EnvExecutor.runInEnv(Env.SERVER) {
+                Runnable {
+                    NetworkManager.registerS2CPayloadType(serverPacketId, PayloadCodec, transformers())
                 }
             }
-        }
+            EnvExecutor.runInEnv(Env.CLIENT) {
+                Runnable {
+                    NetworkManager.registerReceiver(NetworkManager.Side.S2C, serverPacketId, PayloadCodec, transformers()) { payload, ctx ->
+                        decodeDispatchData(
+                            payload = payload,
+                            handlers = clientboundHandlers,
+                            missingHandlerMessage = "No handler was found on the clientside. Did you forget to do clientbound?",
+                            ctx = ctx,
+                        )
+                    }
+                }
+            }
 
-        NetworkManager.registerReceiver(NetworkManager.Side.C2S, clientPacketId, PayloadCodec, transformers()) { payload, ctx ->
-            decodeDispatchData(
-                payload = payload,
-                handlers = serverboundHandlers,
-                missingHandlerMessage = "No handler was found on the serverside. Did you forget to do serverbound?",
-                ctx = ctx,
-            )
+            NetworkManager.registerReceiver(NetworkManager.Side.C2S, clientPacketId, PayloadCodec, transformers()) { payload, ctx ->
+                decodeDispatchData(
+                    payload = payload,
+                    handlers = serverboundHandlers,
+                    missingHandlerMessage = "No handler was found on the serverside. Did you forget to do serverbound?",
+                    ctx = ctx,
+                )
+            }
         }
     }
 

@@ -139,7 +139,7 @@ The client gets `burnTime` when the chunk loads and again each time it changes, 
 Every change sends an update, so avoid syncing something that changes each tick unless the client needs it.
 
 !!! warning "Synced fields can be written by clients"
-	A screen can set a synced field, and the server accepts the new value while the player has that menu open. A modified client can do the same with any synced field of the menu. Don't use a synced field as the only record of something players shouldn't control. Keep the real value in a field without `@Sync`, or check it on the server before using it.
+	A screen can set a synced field, and the server accepts the new value while the player has that menu open. A modified client can do the same with any synced field of the menu, except for item, fluid and energy storages, which the server never lets clients change. Don't use a synced field as the only record of something players shouldn't control. Keep the real value in a field without `@Sync`, or check it on the server before using it.
 
 ## Data attachments
 

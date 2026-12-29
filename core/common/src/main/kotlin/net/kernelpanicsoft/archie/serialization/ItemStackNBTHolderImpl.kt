@@ -558,17 +558,14 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 
 	override fun <T> updateProperty(propertyName: String, serializer: KSerializer<T>, value: T)
 	{
-		// Storages hold their own contents, and saveToTag() copies those over `data`. So write to the storage.
-		val storage: UpdateManager<NbtTag>? = itemStorage[propertyName] ?: fluidStorage[propertyName] ?: energyStorage[propertyName]
-		if (storage != null && value is UpdateManager<*>)
+		val storage = itemStorage[propertyName] ?: fluidStorage[propertyName] ?: energyStorage[propertyName]
+		if (storage != null)
 		{
-			@Suppress("UNCHECKED_CAST")
-			storage.readSnapshot((value as UpdateManager<NbtTag>).createSnapshot())
+			// This also writes the change to the stack.
+			storage.replaceContents(value)
+			return
 		}
-		else
-		{
-			this.data[propertyName] = SerializationManager.nbt.encodeToNbtTagRootless(serializer, value)
-		}
+		data.putEncoded(propertyName, serializer, value)
 		// `data` is only a copy here, so the change is lost unless it's written to the stack.
 		saveToStack()
 	}
