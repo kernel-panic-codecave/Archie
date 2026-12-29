@@ -3,26 +3,17 @@ package net.kernelpanicsoft.archie.gui.blockentity
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.ExperimentalSerializationApi
 import net.kernelpanicsoft.archie.block.entity.NBTBlockEntity
+import net.kernelpanicsoft.archie.gui.ComposeBlockContainerMenu
 import net.kernelpanicsoft.archie.networking.ArchieNetworkChannel
 import net.kernelpanicsoft.archie.serialization.SerializationManager
 import net.minecraft.core.BlockPos
 import net.minecraft.server.level.ServerLevel
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Client-side registry of block entity states.
- *
- * Stores Compose state objects for active block entities so they can be updated
- * when network packets arrive.
- */
+/** The client's state for each block entity. */
 private val clientBlockEntityStates = ConcurrentHashMap<String, ComposeBlockEntityState>()
 
-/**
- * Gets or creates a Compose state for a block entity by position.
- *
- * @param pos The block position.
- * @return The [ComposeBlockEntityState] for that position.
- */
+/** The client's state for the block entity at [pos], created if needed. */
 fun getOrCreateBlockEntityState(pos: BlockPos): ComposeBlockEntityState {
     val key = "${pos.x}_${pos.y}_${pos.z}"
     return clientBlockEntityStates.computeIfAbsent(key) {
@@ -30,28 +21,21 @@ fun getOrCreateBlockEntityState(pos: BlockPos): ComposeBlockEntityState {
     }
 }
 
-/**
- * Removes a block entity state from the client registry.
- *
- * @param pos The block position.
- */
+/** Forgets the client's state for the block entity at [pos]. */
 fun removeBlockEntityState(pos: BlockPos) {
     val key = "${pos.x}_${pos.y}_${pos.z}"
     clientBlockEntityStates.remove(key)
 }
 
 /**
- * Registers block entity state packets with [ArchieNetworkChannel].
- *
- * Handles both directions: applying incoming [BlockEntityStatePacket]s to the client-side
- * [ComposeBlockEntityState] registry, and applying incoming [BlockEntityUpdatePacket]s (client
- * edits) to the server-side [BlockEntityStateManager]-tracked [NBTBlockEntity].
+ * Handles the packets that keep block entity fields in sync: [BlockEntityStatePacket] on the client
+ * and [BlockEntityUpdatePacket] on the server. The server ignores edits from players who don't have the block
+ * entity's menu open.
  */
 object BlockEntityStatePacketRegistry {
-    /** Registers the clientbound and serverbound packet handlers described above. */
+    /** Registers both handlers with [ArchieNetworkChannel]. */
     fun register() {
         ArchieNetworkChannel.clientbound<BlockEntityStatePacket> { packet, context ->
-            // Update the client-side state with new values from the packet
             val state = getOrCreateBlockEntityState(packet.pos)
             packet.updates.forEach { (propertyName, value) ->
                 state.updateProperty(propertyName, value)
@@ -62,6 +46,9 @@ object BlockEntityStatePacketRegistry {
             val player = context.player
             val level = player.level() as? ServerLevel ?: return@serverbound
             val blockEntity = level.getBlockEntity(packet.pos) as? NBTBlockEntity ?: return@serverbound
+            // Anyone can send this packet, so only accept it from a player who has the menu open.
+            val menu = player.containerMenu as? ComposeBlockContainerMenu<*, *> ?: return@serverbound
+            if (!menu.isFor(blockEntity) || !menu.stillValid(player)) return@serverbound
             val container = BlockEntityStateManager.getContainer(blockEntity) ?: return@serverbound
 
             packet.updates.forEach { (propertyName, serializedValue) ->
@@ -76,9 +63,7 @@ object BlockEntityStatePacketRegistry {
     }
 }
 
-/**
- * Extension function to convert SerializedValue back to its original Kotlin type.
- */
+/** The value this carries. Without a [serializer], CBOR is returned as its bytes. */
 @OptIn(ExperimentalSerializationApi::class)
 internal fun BlockEntityStatePacket.SerializedValue.deserialize(serializer: KSerializer<out Any>? = null): Any? = when (this) {
     is BlockEntityStatePacket.SerializedValue.IntValue -> this.value
@@ -93,14 +78,15 @@ internal fun BlockEntityStatePacket.SerializedValue.deserialize(serializer: KSer
         if (serializer != null) {
             SerializationManager.cbor.decodeFromByteArray(serializer, this.value)
         } else {
-            // If no serializer is provided, we can't deserialize CBOR, so return the raw bytes or null
             this.value
         }
     }
 }
 
 /**
- * Extension function to convert common Kotlin types to [BlockEntityStatePacket.SerializedValue].
+ * This value in the form it's sent in.
+ *
+ * @param serializer used for types that don't have a form of their own
  */
 @Suppress("UNCHECKED_CAST")
 @OptIn(ExperimentalSerializationApi::class)
