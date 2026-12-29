@@ -4,7 +4,7 @@ site_description: >
 site_author: Kernel Panic
 site_url: https://docs.kernelpanicsoft.net/Archie/
 repo_url: https://github.com/kernel-panic-codecave/Archie/
-edit_uri: edit/1.21.x/docs/
+edit_uri: edit/main/docs/
 use_directory_urls: false
 theme:
     name: material
@@ -109,16 +109,26 @@ markdown_extensions:
 nav:
   - Home:
       - index.md
+  - Getting Started: getting-started.md
   - Guides:
-      - Networking: networking.md
-      - Registries: registries.md
-      - Serialization: serialization.md
-      - Config System: config.md
-      - GUI Framework: gui.md
-      - GameTest: gametest.md
-      - Events: events.md
-      - Data Gen: datagen.md
-      - Transfer & Inventory: transfer.md
-      - Resource Packs: resource-packs.md
+      - Content:
+          - Registries: registries.md
+          - Serialization: serialization.md
+          - Storage: transfer.md
+          - Networking: networking.md
+          - Config: config.md
+      - Screens:
+          - Screens and Layout: gui.md
+          - Widgets: widgets.md
+          - Themes: themes.md
+          - Node Trees: node-trees.md
+      - Resources:
+          - Reload Listeners: resource-packs.md
+          - Models and Shaders: models.md
+      - Development:
+          - Data Generation: datagen.md
+          - GameTest: gametest.md
+          - Events: events.md
+          - Utilities: utilities.md
 # !!! EMBEDDED DOKKA START, DO NOT COMMIT !!! #
 # !!! EMBEDDED DOKKA END, DO NOT COMMIT !!! #

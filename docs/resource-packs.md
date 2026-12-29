@@ -1,57 +1,74 @@
-# Resource Pack Utilities
+# Reload listeners
 
-Archie provides a generic resource reload listener that automatically discovers and
-deserializes data files using kotlinx.serialization.
+`SerializationReloadListener` loads your own files from resource packs or data packs. You describe a file as a `@Serializable` class, and Archie finds and reads them each time packs are loaded.
 
----
-
-## SerializationReloadListener
-
-Extend `SerializationReloadListener<T>` to load a custom data type from resource packs:
+## Loading files
 
 ```kotlin
 @Serializable
-data class ThemeDefinition(val primaryColor: Int, val accentColor: Int)
+data class Planet(
+	val name: String,
+	val gravity: Float = 1f,
+)
 
-class ThemeLoader : SerializationReloadListener<ThemeDefinition>(
-    format        = Json { ignoreUnknownKeys = true },
-    serializer    = ThemeDefinition.serializer(),
-    directory     = "themes",       // looks under assets/<ns>/themes/
-    fileExtension = ".json",
+object Planets : SerializationReloadListener<Planet>(
+	format = Json { ignoreUnknownKeys = true },
+	serializer = Planet.serializer(),
+	directory = "planets",
+	fileExtension = ".json",
 ) {
-    override fun apply(
-        prepared: Map<ResourceLocation, ThemeDefinition>,
-        resourceManager: ResourceManager,
-        profiler: ProfilerFiller,
-    ) {
-        ThemeRegistry.THEMES.clear()
-        ThemeRegistry.THEMES += prepared
-        LOGGER.info("Loaded {} theme(s)", prepared.size)
-    }
+	var all: Map<ResourceLocation, Planet> = emptyMap()
+		private set
+
+	override fun apply(
+		prepared: Map<ResourceLocation, Planet>,
+		resourceManager: ResourceManager,
+		profiler: ProfilerFiller,
+	) {
+		all = prepared
+	}
 }
 ```
 
-Register the listener during `initClient()`:
+Register it when your mod starts:
 
 ```kotlin
-// Architectury:
-ReloadListenerRegistry.register(PackType.CLIENT_RESOURCES, ThemeLoader())
+ReloadListenerRegistry.register(PackType.SERVER_DATA, Planets, MyMod.MOD % "planets")
 ```
 
-Override `shouldLoadResource(fileLocation)` (default: always `true`) if your listener's
-`directory`/`fileExtension` pattern also matches files it shouldn't try to decode.
+`PackType.SERVER_DATA` reads from data packs (`data/<namespace>/planets/`). For resource packs (`assets/<namespace>/planets/`), use `PackType.CLIENT_RESOURCES` and only register it on the client:
 
----
+```kotlin
+withMinecraftClient {
+	ReloadListenerRegistry.register(PackType.CLIENT_RESOURCES, Skins, MyMod.MOD % "skins")
+}
+```
 
-## Supported formats
+## How files are found
 
-Any kotlinx.serialization `StringFormat` works:
+- Every namespace is searched, so other mods and packs can add files.
+- Subfolders are included. `data/mymod/planets/inner/mars.json` gets the id `mymod:inner/mars`.
+- If two packs have the same file, the one higher in the pack list is used.
+- A file that can't be read is logged and skipped. The others still load.
 
-| Format | Import |
-|--------|--------|
+If your folder also has files you don't want to read, override `shouldLoadResource`:
+
+```kotlin
+override fun shouldLoadResource(fileLocation: ResourceLocation) = !fileLocation.path.endsWith(".template.json")
+```
+
+## Other formats
+
+`format` can be any text format for kotlinx.serialization. Archie includes three:
+
+| Format | Class |
+|---|---|
 | JSON | `kotlinx.serialization.json.Json` |
-| JSON5 | via tomlkt or custom |
+| JSON5 | `io.github.xn32.json5k.Json5` |
 | TOML | `net.peanuuutz.tomlkt.Toml` |
 
-Files are discovered automatically by scanning the `directory` folder across all active
-resource packs, with later packs overriding earlier ones for the same resource ID.
+If your class has Minecraft types in it, such as `SResourceLocation`, use `SerializationManager.json` or give your own format `SerializationManager.module`. See [Serialization](serialization.md#minecraft-type-serializers).
+
+## Sending them to clients
+
+Data packs are only loaded on the server. If the client needs the data, send it in a [packet](networking.md) when a player joins and again after a reload.

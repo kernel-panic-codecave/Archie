@@ -1,212 +1,291 @@
 # Serialization
 
-Archie provides a multi-layered serialization stack built on top of
-[kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) and Mojang's
-[`Codec`](https://github.com/Mojang/DataFixerUpper) system.
+Most of this page is about saving data: declare a field on a block entity or an item, and Archie writes it to NBT and reads it back. The rest covers attaching data to things you didn't write, and using [kotlinx.serialization](https://github.com/Kotlin/kotlinx.serialization) with Minecraft's types and codecs.
 
-> This page covers the general-purpose NBT/Codec/kotlinx.serialization mechanisms (contextual
-> Minecraft-type serializers, the Codec bridge, `NBTHolder`, `@Sync`). Config file persistence
-> (`IConfigSerializer` and the JSON/JSON5/TOML/no-op implementations) is a separate, config-specific
-> layer documented in [config.md](config.md#formats).
+## Block entities
 
----
-
-## NBT helpers (`serialization/NBT.kt`)
-
-### `NBT` object
-
-A pre-configured `Nbt` instance (Java variant, no compression):
+Extend `NBTBlockEntity` and declare fields with `by`:
 
 ```kotlin
-NBT.encodeToNbtTag(MyData.serializer(), myData)
-NBT.decodeFromNbtTag(MyData.serializer(), tag)
-```
+class FurnaceBlockEntity(pos: BlockPos, state: BlockState) :
+	NBTBlockEntity(MyBlockEntities.FURNACE, pos, state) {
 
-### Builder functions
-
-```kotlin
-val tag: CompoundTag = buildCompoundTag {
-    put("count", NbtInt(42))
-    put("label", NbtString("hello"))
-}
-
-val listTag: ListTag = buildListTag<NbtInt> {
-    add(NbtInt(1)); add(NbtInt(2))
-}
-
-mergeToCompoundTag(existingTag) { put("extra", NbtString("value")) }
-
-forEachTag(listTag) { nbt -> println(nbt) }
-```
-
-### Extension conversions
-
-```kotlin
-// knbt ↔ Minecraft Tag
-val mcTag: Tag = myNbtTag.toMinecraft
-val knbtTag: NbtTag? = mcTag.fromMinecraft
-
-// Compound round-trip
-val compound: CompoundTag = nbtCompound.toMinecraft
-val back: NbtCompound = compound.fromMinecraft
-```
-
----
-
-## NBTHolder
-
-`NBTHolder` is an interface that lets you declare NBT-backed fields via Kotlin property delegation.
-
-```kotlin
-class MyBlockEntity(pos, state) : NBTBlockEntity(TYPE, pos, state) {
-    var count  by nbt.intField()
-    var label  by nbt.stringField { "default" }
-    val items  by nbt.itemField(9)                        // 9-slot inventory
-    val tank   by nbt.fluidField(FluidStack.bucketAmount() * 4) // 1 tank slot, 4 buckets
-    val energy by nbt.energyField(10_000)                 // a single energy buffer
-
-    // Generic field with custom serializer
-    var pos    by nbt.field(BlockPos.CODEC.serializer()) { BlockPos.ZERO }
+	var burnTime by intField()
+	var owner by stringField { "nobody" }
+	val items by itemField(3)
+	val energy by energyField(10_000)
 }
 ```
 
-Available field types: `boolean`, `byte`, `ubyte`, `short`, `ushort`, `int`, `uint`, `long`,
-`ulong`, `float`, `double`, `string`, `item`, `fluid`, `energy`, plus a generic
-`field(serializer, default)`. See [transfer.md](transfer.md) for the storage types `item`/`fluid`/
-`energy` fields produce.
+The braces hold the default. Fields are saved under their name in snake_case, so `burnTime` becomes `burn_time`.
 
----
+When you set a field, the block entity is marked as changed. You don't need to call `setChanged()`. If a saved value can't be read any more, for example because you changed the field's type, that field goes back to its default and the others still load.
 
-## Codec ↔ KSerializer bridge
+### Field types
 
-### `Codec<T>.serializer()` / `CodecSerializer`
+| Kind | Functions |
+|---|---|
+| Numbers | `byteField`, `shortField`, `intField`, `longField`, `floatField`, `doubleField`, and unsigned `ubyteField`, `ushortField`, `uintField`, `ulongField` |
+| Other simple values | `booleanField`, `stringField` |
+| Anything serializable | `field` |
+| Collections | `listField`, `mapField` |
+| Storage | `itemField`, `fluidField`, `energyField` |
+| Several storages | `itemListField`, `itemMapField`, `fluidListField`, `fluidMapField`, `energyListField`, `energyMapField` |
+| Other holders | `nestedField`, `nestedListField`, `nestedMapField` |
 
-Convert a Mojang `Codec` into a `KSerializer` so it can be used with kotlinx.serialization:
+`field` takes any `@Serializable` type:
 
 ```kotlin
 @Serializable
-data class MyData(
-    val biome: @Serializable(with = BiomeCodecSerializer::class) ResourceKey<Biome>,
-)
+data class Recipe(val input: SResourceLocation, val ticks: Int)
 
-object BiomeCodecSerializer : CodecSerializer<ResourceKey<Biome>>(Biome.CODEC)
-// or simply:
-val ser: KSerializer<ResourceKey<Biome>> = Biome.CODEC.serializer()
+var recipe by field<Recipe?> { null }
 ```
 
-### `KSerializer<T>.codec()` / `SerializerCodec`
-
-Convert a `KSerializer` into a Mojang `Codec`:
+Treat the value you get as read-only and assign a new one to change it. Changing something inside it won't be saved:
 
 ```kotlin
-@Serializable
-data class Config(val value: Int, val name: String)
-
-val CONFIG_CODEC: Codec<Config> = Config.serializer().codec()
-// Equivalent to RecordCodecBuilder.create { ... } but derived from @Serializable
+recipe = recipe?.copy(ticks = 100)
 ```
 
-### `KSerializer<T>.streamCodec`
+### Lists and maps
 
-An extension property that produces a `StreamCodec<RegistryFriendlyByteBuf, T>` backed by CBOR:
-
-```kotlin
-val STREAM_CODEC = MyPacket.serializer().streamCodec
-```
-
----
-
-## KOps
-
-`KOps` provides `DynamicOps` implementations for kotlinx.serialization's `JsonElement`,
-Toml's `TomlElement`, and knbt's `NbtTag`. These are used internally by `SerializerCodec`
-and `CodecSerializer` for Codec interop.
-
----
-
-## Minecraft type serializers
-
-Register contextual serializers for common Minecraft types by including `MinecraftSerializersModule`:
-
-| Type | Alias |
-|------|-------|
-| `BlockPos` | `SBlockPos` |
-| `ChunkPos` | `SChunkPos` |
-| `GlobalPos` | `SGlobalPos` |
-| `Vec3` | `SVec3` |
-| `Vec3i` | `SVec3i` |
-| `BlockHitResult` | `SBlockHitResult` |
-| `ResourceLocation` | `SResourceLocation` |
-| `ItemStack` | `SItemStack` |
-| `FriendlyByteBuf` | `SFriendlyByteBuf` |
-
-Each alias already carries `@Contextual`, so just use it as the field's type directly:
+These notice changes, so you can edit them directly:
 
 ```kotlin
-@Serializable
-data class MyPacket(
-    val pos: SBlockPos,
-    val dir: String,
-)
-```
+val history by listField<String> { emptyList() }
+val counts by mapField<Int> { emptyMap() }
 
----
-
-## `@Sync`
-
-`@Sync` is a marker annotation for `NBTHolder`-delegated properties:
-
-```kotlin
-class MyHolder : NBTHolder by NBTHolder.create() {
-    var serverOnly by intField { 0 }
-
-    @Sync
-    var visibleToClient by intField { 0 }
+fun record(name: String) {
+	history.add(name)
+	counts[name] = (counts[name] ?: 0) + 1
 }
 ```
 
-Only `@Sync`-annotated fields are included in `NBTHolder.getSyncTag()`. `NBTBlockEntity` calls
-this to build the tag sent to tracking clients, so annotate exactly the fields a block entity
-needs on the client (e.g. for rendering or GUI display) — everything else stays server-only and
-is only persisted via the normal save/load tag.
+Map keys are always strings.
 
----
+### Storage fields
 
-## Data attachments (`AttachmentRegistry`)
+Storage fields make an inventory, tank or battery that saves itself:
 
-Where `NBTHolder` is per-instance storage you own (a field on your own `BlockEntity`/`ItemStack`
-wrapper), `AttachmentRegistry` wraps Common Storage Lib's `DataManager` to attach data to holders
-you *don't* own the class of — `Entity`, `BlockEntity`, `ItemStack`, and (NeoForge only)
-`ServerLevel` - via a stateless, reusable `ArchieDataAttachment<T>` object rather than a delegate
-that owns its own storage:
+```kotlin
+val input by itemField(1, filter = { it.item == Items.COAL })
+val tank by fluidField(FluidStack.bucketAmount() * 4)
+val energy by energyField(10_000, onUpdate = { updateLight() })
+```
+
+`filter` limits what can go in, and `onUpdate` runs after each change. The list and map versions hold a number of storages you can add to while the game runs. See [Storage](transfer.md).
+
+### Nested holders
+
+If part of your block entity has fields of its own, put them in a separate `NBTHolder`:
+
+```kotlin
+class Module : NBTHolder by NBTHolder.create() {
+	var name by stringField()
+	var level by intField { 1 }
+}
+
+val modules by nestedListField { Module() }
+
+fun addModule() {
+	modules.add { Module() }.name = "Speed"
+	modules.touch()
+}
+```
+
+Call `touch()` after changing a field inside an entry, since the outer block entity can't see that on its own. Adding and removing entries is noticed.
+
+The function you give to `nestedListField` gets the entry's saved tag. If your entries come in different types, save the type as a field and read it there to decide which class to make.
+
+## Items
+
+`NBTHolder.item(stack)` stores fields on an item stack, using the same functions:
+
+```kotlin
+class BagData(stack: ItemStack) : NBTHolder by NBTHolder.item(stack) {
+	var uses by intField()
+	val items by itemField(27)
+}
+
+override fun use(level: Level, player: Player, hand: InteractionHand): InteractionResultHolder<ItemStack> {
+	val stack = player.getItemInHand(hand)
+	BagData(stack).uses++
+	return InteractionResultHolder.consume(stack)
+}
+```
+
+Changes are written to the stack as you make them. Make a new `BagData` each time you need one; it's only a view of the stack.
+
+`NBTHolder.fluid(stack)` does the same for a `FluidStack`. `NBTHolder.create()` isn't tied to anything, and you save and load it yourself with `saveToTag` and `loadFromTag`.
+
+## `@Sync` { #sync }
+
+Fields stay on the server unless you mark them with `@Sync`:
+
+```kotlin
+class FurnaceBlockEntity(pos: BlockPos, state: BlockState) :
+	NBTBlockEntity(MyBlockEntities.FURNACE, pos, state) {
+
+	@Sync
+	var burnTime by intField()
+
+	var internalCounter by intField()
+}
+```
+
+The client gets `burnTime` when the chunk loads and again each time it changes, so a renderer can read it from the block entity. Screens can watch it too, see [Showing synced values](gui.md#showing-synced-values).
+
+Every change sends an update, so avoid syncing something that changes each tick unless the client needs it.
+
+!!! warning "Synced fields can be written by clients"
+	A screen can set a synced field, and the server accepts the new value while the player has that menu open. A modified client can do the same with any synced field of the menu. Don't use a synced field as the only record of something players shouldn't control. Keep the real value in a field without `@Sync`, or check it on the server before using it.
+
+## Data attachments
+
+Attachments add data to things that aren't yours, such as players, mobs, vanilla block entities and items.
 
 ```kotlin
 object MyAttachments : AttachmentRegistry(MyMod.MOD_ID) {
-    val mana by intAttachment(sync = true, default = { 0 })
-    val label by stringAttachment(itemComponent = true, default = { "" })
+	val mana by intAttachment(sync = true, copyOnDeath = true) { 100 }
+	val nickname by stringAttachment(itemComponent = true)
 }
 
-var Entity.mana by MyAttachments.mana
-
-// mod init, after MyAttachments' properties above have already run:
-MyAttachments.init()
+var Player.mana: Int by MyAttachments.mana
 ```
 
-`attachment(serializer, sync, copyOnDeath, itemComponent, default)` (plus a reified variant and
-per-primitive-type wrappers - `booleanAttachment`, `intAttachment`, `stringAttachment`, etc. -
-mirroring `NBTHolder`'s field helpers) declares one attachment, keyed by the delegated property's
-snake_case name. `sync` and `itemComponent` are two genuinely different mechanisms: `sync` is a
-reactive push to tracking players on every write (Entity/BlockEntity on both loaders, ServerLevel
-NeoForge-only - Fabric silently never syncs world attachments even if a get/set happens to
-succeed there), while `itemComponent` backs the attachment with a vanilla `DataComponentType`
-instead, riding normal item/component replication rather than a reactive push.
+Call `MyAttachments.init()` when your mod starts. After that it's an ordinary property:
 
-Once declared, an attachment is used two ways - directly via `ArchieDataAttachment`'s
-`get`/`set`/`has`/`remove`/`modify` methods (any holder, e.g. `MyAttachments.mana.get(entity)`),
-or as the delegate for an extension property on a specific holder type, as `mana` is above. Watch
-out for one real platform quirk: on Entity/BlockEntity/ServerLevel holders, `get()` on an unset
-value silently creates *and persists* the default (both Fabric's `getAttachedOrCreate` and
-NeoForge's `getData` write through on a miss) - so `has()` can only tell "never touched" apart
-from "read once" if you call it *before* the first `get()`. `ItemStack`/`itemComponent` holders
-don't have this quirk. See `ArchieDataAttachment`'s KDoc for the full holder-support matrix and
-exception behavior for unsupported holder types.
+```kotlin
+player.mana -= 10
+```
+
+There's a function for each simple type, and `attachment` for anything serializable:
+
+```kotlin
+val home by attachment<SBlockPos> { BlockPos.ZERO }
+```
+
+| Option | What it does |
+|---|---|
+| `sync` | Sends changes to players who can see the entity or block entity |
+| `copyOnDeath` | Keeps the value when a player dies |
+| `itemComponent` | Lets you use it on item stacks, stored as a data component |
+
+You can also use the attachment directly, with `get`, `set`, `has`, `remove`, `modify`, `getOrThrow` and `getOrCreate`:
+
+```kotlin
+MyAttachments.mana.modify(player) { it + 5 }
+```
+
+A few things to know:
+
+- For item stacks you need `itemComponent = true`. Without it, using a stack throws.
+- `ServerLevel` works too and is saved with the world, but `sync` does nothing there. Send a [packet](networking.md) if clients need the value.
+- On entities, block entities and levels, reading a value that was never set saves the default. If you want to know whether it was set, call `has` before reading it.
+
+## Minecraft type serializers
+
+kotlinx.serialization doesn't know Minecraft's classes, so Archie has serializers for the common ones. Use these names as the property type:
+
+| Use | For |
+|---|---|
+| `SBlockPos` | `BlockPos` |
+| `SChunkPos` | `ChunkPos` |
+| `SGlobalPos` | `GlobalPos` |
+| `SVec3` | `Vec3` |
+| `SVec3i` | `Vec3i` |
+| `SBlockHitResult` | `BlockHitResult` |
+| `SResourceLocation` | `ResourceLocation` |
+| `SItemStack` | `ItemStack` |
+| `SFriendlyByteBuf` | `FriendlyByteBuf` |
+
+```kotlin
+@Serializable
+data class Waypoint(val name: String, val pos: SBlockPos, val icon: SItemStack)
+```
+
+They're the same types with a different name, so you can pass a normal `BlockPos` or `ItemStack`.
+
+They work in packets, NBT fields, attachments and configs. For your own formats, use the ready-made ones in `SerializationManager`, which are `json`, `nbt` and `cbor`:
+
+```kotlin
+val text = SerializationManager.json.encodeToString(Waypoint.serializer(), waypoint)
+```
+
+For a `ResourceKey`, make a `ResourceKeySerializer` with the registry it belongs to. `ResourceKeySerializer.DIMENSION` is there already.
+
+### Adding your own
+
+If you have a serializer for someone else's class, add it once and it works everywhere above:
+
+```kotlin
+SerializationManager {
+	module {
+		contextual(Vector3f::class, Vector3fSerializer)
+	}
+}
+```
+
+Then mark the property's type with `@Contextual`.
+
+## Codecs
+
+You can turn a codec into a serializer and back:
+
+```kotlin
+val biomeSerializer: KSerializer<Holder<Biome>> = Biome.CODEC.kSerializer
+
+val waypointCodec: Codec<Waypoint> = Waypoint.serializer().codec
+val waypointStreamCodec: StreamCodec<RegistryFriendlyByteBuf, Waypoint> = Waypoint.serializer().streamCodec
+```
+
+So you can write a `@Serializable` class once and use it where Minecraft asks for a `Codec`, such as a data component or a recipe.
+
+To use a codec inside a serializable class, make an object for it:
+
+```kotlin
+object RaritySerializer : KSerializer<Rarity> by Rarity.CODEC.kSerializer
+
+@Serializable
+data class Loot(@Serializable(with = RaritySerializer::class) val rarity: Rarity)
+```
+
+Codecs work with JSON and NBT. If you need one with another `DynamicOps`, register it with `SerializationManager { registerDynamicOp(...) { ... } }`.
+
+There are also shortcuts for writing to a buffer:
+
+```kotlin
+fun send(buf: RegistryFriendlyByteBuf, waypoint: Waypoint) {
+	buf.write(waypoint)
+}
+
+fun receive(buf: RegistryFriendlyByteBuf): Waypoint = buf.read()
+```
+
+## Working with NBT
+
+Archie uses [knbt](https://github.com/BenWoodworth/knbt) for NBT, and `toMinecraft` and `fromMinecraft` convert between its tags and Minecraft's:
+
+```kotlin
+val tag: CompoundTag = buildCompoundTag {
+	put("count", 42)
+	put("label", "hello")
+}
+
+val back: NbtCompound = tag.fromMinecraft
+val again: CompoundTag = back.toMinecraft
+```
+
+`buildListTag` builds a list, `mergeToCompoundTag` adds to a tag you already have, and `forEachTag` loops over either kind.
+
+To turn a class into a tag:
+
+```kotlin
+val encoded: Tag = SerializationManager.nbt.encodeToNbtTagRootless(waypoint).toMinecraft
+val decoded: Waypoint = SerializationManager.nbt.decodeFromNbtTagRootless(encoded.fromMinecraft!!)
+```
+
+Use the `Rootless` versions. knbt's own functions wrap the result in an extra tag.
+
+`buildComponentPatch` builds a `DataComponentPatch` in the same way.

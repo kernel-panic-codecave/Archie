@@ -1,297 +1,301 @@
-# Data Generation
+# Data generation
 
-Archie's datagen system is a Kotlin DSL over vanilla's `DataProvider` machinery (blockstates,
-models, languages, recipes, tags) plus a cross-loader condition system for gating datapack
-entries. It hooks into Fabric's and NeoForge's separate native datagen entrypoints once, in
-platform code, so mod authors write one `ADatagenEventObject` and never touch either loader's
-datagen API directly.
+Data generation writes your JSON files for you: blockstates, models, translations, recipes and tags. You describe them once in common code, and it works from either loader.
 
----
+It's a separate artifact, since players don't need it:
 
-## Running datagen
+```kotlin
+modImplementation("net.kernelpanicsoft.archie:archie-core-datagen-fabric:0.1.0-SNAPSHOT")
+```
 
-Datagen runs as a separate Gradle run configuration per loader, from the repo root (or
-`archie-test-{fabric,neoforge}` for the playground mod):
+Use `-common` and `-neoforge` in your other modules, and make sure it doesn't end up as a dependency of your released mod.
+
+## Setting it up
+
+Put your providers in an `ADatagenEventObject`:
+
+```kotlin
+object MyModDatagen : ADatagenEventObject(MyMod.MOD) {
+	override fun ADataGenerator.handler() {
+		client {
+			blockStates { simpleBlockWithItem(MyBlocks.CASING) }
+			itemModels { basicItem(MyItems.GEAR) }
+			languages {
+				add(MyBlocks.CASING, "Machine Casing")
+				add(MyItems.GEAR, "Gear")
+			}
+		}
+		common {
+			blockTags { BlockTags.MINEABLE_WITH_PICKAXE += MyBlocks.CASING }
+			recipes { output ->
+				// ...
+			}
+		}
+	}
+}
+```
+
+And start it from your mod's setup, only when generating data:
+
+```kotlin
+if (ADataGeneratorPlatform.isDataGen) {
+	ADatagenEvents += MyMod.MOD
+	MyModDatagen.init()
+}
+```
+
+### Run configurations
+
+Add a run to each loader's `build.gradle.kts`. These are for Architectury Loom:
+
+=== "Fabric"
+
+	```kotlin
+	loom {
+		runs {
+			create("datagen") {
+				client()
+				property("archie.datagen", "true")
+				property("archie.datagen.client", "true")
+				property("archie.datagen.server", "true")
+				property("fabric-api.datagen")
+				property("fabric-api.datagen.modid", "mymod")
+				property("fabric-api.datagen.output-dir", file("src/main/generated").absolutePath)
+				runDir = "build/datagen"
+			}
+		}
+	}
+	```
+
+=== "NeoForge"
+
+	```kotlin
+	loom {
+		runs {
+			create("datagen") {
+				data()
+				property("archie.datagen", "true")
+				property("archie.datagen.client", "true")
+				property("archie.datagen.server", "true")
+				property("kotlinx.coroutines.debug", "off")
+				programArgs("--all", "--mod", "mymod")
+				programArgs("--output", file("src/main/generated").absolutePath)
+			}
+		}
+	}
+	```
+
+Then add the output to your resources and run it:
+
+```kotlin
+sourceSets.main {
+	resources.srcDir("src/main/generated")
+}
+```
 
 ```bash
-./gradlew archie-datagen-fabric:runDatagen
-./gradlew archie-datagen-neoforge:runDatagen
+./gradlew :fabric:runDatagen
 ```
 
-This sets the `archie.datagen` system property, which `ADataGeneratorPlatform.isDataGen` reads to
-decide whether to run datagen registration at all, plus `archie.datagen.client`/
-`archie.datagen.server`, which `ADataGenerator.isClient`/`isServer` read to decide whether
-client-only providers (models, languages) or server-only providers (tags, recipes) run in this
-particular invocation — a dedicated server datagen run skips client providers and vice versa.
+You don't need a `fabric-datagen` entrypoint in `fabric.mod.json`.
 
----
+Set `archie.datagen.client` or `archie.datagen.server` to `false` to skip that half.
 
-## Wiring a mod in
+## What you can generate
 
-A mod opts into datagen the same way it opts into [events](events.md) generally: register with
-`AEvents`, then subclass `ADatagenEventObject` to hook `AEvents.GATHER_DATA` and call `.init()`
-once `ADataGeneratorPlatform.isDataGen` is true. `ADatagenEventObject` is a thin
-`ADatagenEventObject`/`AEventObject` binding — see [events.md](events.md) for how the underlying
-mod-scoped event plumbing works.
-
-```kotlin
-internal object MyModDatagen : ADatagenEventObject(MyMod.MOD) {
-    override fun ADataGenerator.handler() {
-        client { /* models, languages */ }
-        common { /* tags, recipes */ }
-    }
-}
-
-object MyMod {
-    fun init() {
-        AEvents += MOD
-        if (ADataGeneratorPlatform.isDataGen)
-            MyModDatagen.init()
-    }
-}
-```
-
-This mirrors Archie's own wiring in `Archie.kt` (`if (ADataGeneratorPlatform.isDataGen)
-ArchieDatagen.init()`) and the test mod's `ArchieTest.init()`.
-
----
-
-## The `ADataGenerator` DSL
-
-`handler()` receives an `ADataGenerator` and organizes providers into `client { }` and
-`common { }` scopes, since client-only and server-only providers must be skippable independently
-(see [Running datagen](#running-datagen)). Each DSL method registers a provider (gated by
-`isClient`/`isServer`) and returns it, so later providers can depend on earlier ones (e.g. item
-tags copying from block tags):
-
-| Scope | Method | Registers |
+| In | Function | Makes |
 |---|---|---|
-| `client` | `blockStates { }` | `ABlockStateProvider` |
-| `client` | `itemModels { }` | `AItemModelProvider` |
-| `client` | `blockModels { }` | `ABlockModelProvider` |
-| `client` | `languages { }` | `ALanguageProvider` |
-| `common` | `blockTags { }` | `ATagsProvider.BlockTagsProvider` |
-| `common` | `itemTags { }` | `ATagsProvider.ItemTagsProvider` |
-| `common` | `biomeTags { }` | `ATagsProvider.BiomeTagsProvider` |
-| `common` | `entityTags { }` | `ATagsProvider.EntityTypeTagsProvider` |
-| `common` | `fluidTags { }` | `ATagsProvider.FluidTagsProvider` |
-| `common` | `recipes { }` | `ARecipeProvider` |
+| `client` | `blockStates` | Blockstates, with their block and item models |
+| `client` | `blockModels`, `itemModels` | Models on their own |
+| `client` | `languages` | Translations |
+| `common` | `blockTags`, `itemTags`, `fluidTags`, `entityTags`, `biomeTags` | Tags |
+| `common` | `recipes` | Recipes and their advancements |
 
-For anything not covered above, `addProvider { output -> MyProvider(output) }` (or the
-`HolderLookup.Provider`-aware overload) registers an arbitrary `DataProvider`, gated by an
-explicit `run: Boolean` you pass yourself.
-
-Every Archie data provider implements `IADataProvider`, which adds `mod`, `exitOnError`, and the
-`modLoc`/`mcLoc` resource-location helpers used throughout the DSL below. When `generate()` throws,
-a provider logs the error and continues (or calls `exitProcess(-1)` if `exitOnError` is set)
-instead of crashing the whole datagen run.
-
----
-
-## Client model data
-
-`ABlockStateProvider` builds `blockstates/*.json`, and owns an embedded `ABlockModelProvider` and
-`AItemModelProvider` (reachable via `blockModels { }`/`itemModels { }` inside it) so a block's
-state, model, and item model can be declared together. Register variants with `getVariantBuilder`
-(a `variants` blockstate) or `getMultipartBuilder` (a `multipart` blockstate); both return a
-builder keyed by block property combinations. Vanilla-shape helpers — `simpleBlock`,
-`simpleBlockWithItem`, `axisBlock`/`logBlock`, `stairsBlock`, `slabBlock`, `fenceBlock`,
-`fenceGateBlock`, `wallBlock`, `paneBlock`, `doorBlock`, `trapdoorBlock`, `buttonBlock`,
-`pressurePlateBlock`, `signBlock` — mirror NeoForge's vanilla `BlockStateProvider` datagen helpers
-1:1 in name and parameters. Blocks passed in are typically ones registered through a
-[registry helper](registries.md).
+For anything else, use `addProvider` with a vanilla `DataProvider`:
 
 ```kotlin
-client {
-    blockStates { output ->
-        object : ABlockStateProvider(output, MyMod.MOD, false) {
-            override fun generate() {
-                simpleBlockWithItem(MyBlocks.MY_BLOCK)
-                stairsBlock(MyBlocks.MY_STAIRS, blockTexture(MyBlocks.MY_BLOCK))
-            }
-        }
-    }
-    itemModels { output ->
-        object : AItemModelProvider(output, MyMod.MOD, false) {
-            override fun generate() {
-                withExistingParent("my_item", "item/handheld")
-            }
-        }
-    }
+addProvider { output -> MyProvider(output) }
+```
+
+If something goes wrong in a provider, the error is logged and the others still run. To stop instead, create the provider yourself and pass `true` for `exitOnError`:
+
+```kotlin
+blockStates { output ->
+	object : ABlockStateProvider(output, MyMod.MOD, true) {
+		override fun generate() {
+			simpleBlockWithItem(MyBlocks.CASING)
+		}
+	}
 }
 ```
 
-Below the blockstate layer, `AModelProvider<T>` (subclassed as `ABlockModelProvider`/
-`AItemModelProvider`) builds the individual model JSONs via `getBuilder`/`withExistingParent` plus
-vanilla-shape helpers (`cubeAll`, `cubeColumn`, `orientable`, `stairs`, `slab`, `fenceGate`,
-`trapdoorBottom`, ...), again matching NeoForge's `ModelProvider` 1:1. Each model builder
-(`AModelBuilder`, via `ABlockModelBuilder`/`AItemModelBuilder`) configures `parent`, `texture`,
-`renderType`, inline `element`s, display `transforms`, and (on Forge-like loaders) a
-`customLoader` (`ACustomLoaderBuilder`) replacing vanilla geometry entirely. `AConfiguredModel`
-wraps a model reference with rotation/weight/uvlock for use in a blockstate variant.
-`AModelFile` is just a resource-location reference to a model, usable as a `parent` or a variant's
-model without requiring the model be built by the same provider. `AVariantBlockStateBuilder`
-requires every possible `BlockState` of the owning block to be covered before it serializes —
-use `forAllStates`/`forAllStatesExcept` to cover every combination at once, or `partialState()` +
-`setModels`/`addModels` one combination at a time. `AMultiPartBlockStateBuilder`'s parts apply
-their models when their `condition`/`nestedGroup` (AND/OR) clauses match instead.
+## Blockstates and models
 
-Root-level model transforms and the `"TRSR"` transform JSON format used by `rootTransforms` are
-backed by `TransformationHelper` (interpolation, quaternion, and Gson-deserializer helpers for
-`Transformation`) — most model code never needs to touch it directly.
-
----
-
-## Language and translations
-
-`ALanguageProvider` writes `assets/<mod_id>/lang/<locale>.json`. Call `add` (or the
-`Block`/`Item`/`ItemStack`/`MobEffect`/`EntityType` convenience overloads, which translate the
-target's vanilla `descriptionId`) inside `generate()`; a duplicate key throws.
+There's a function for each of the vanilla shapes:
 
 ```kotlin
-client {
-    languages { // defaults to "en_us"
-        add(MyBlocks.MY_BLOCK, "My Block")
-        add(MyItems.MY_ITEM, "My Item")
-        add("mymod.some.key", "Some Text")
-    }
+blockStates {
+	val texture = blockTexture(MyBlocks.CASING)
+
+	simpleBlockWithItem(MyBlocks.CASING)
+	logBlock(MyBlocks.LOG)
+	stairsBlock(MyBlocks.STAIRS, texture)
+	slabBlock(MyBlocks.SLAB, texture, texture)
 }
 ```
 
----
+There are also ones for fences, gates, walls, panes, doors, trapdoors, buttons, pressure plates and signs. If you know NeoForge's `BlockStateProvider`, the names and parameters are the same.
+
+When a block's model depends on its state, go through the states:
+
+```kotlin
+getVariantBuilder(MyBlocks.LAMP).forAllStates { state ->
+	val name = if (state.getValue(BlockStateProperties.LIT)) "lamp_on" else "lamp_off"
+	AConfiguredModel.builder()
+		.modelFile(blockModels().cubeAll(name, modLoc("block/$name")))
+		.build()
+}
+```
+
+Every state needs a model, or generation fails. `forAllStatesExcept` ignores properties that don't change the look, such as `waterlogged`. For blocks made of separate parts, use `getMultipartBuilder`.
+
+Item models:
+
+```kotlin
+itemModels {
+	basicItem(MyItems.GEAR)
+	withExistingParent("wrench", "item/handheld").texture("layer0", modLoc("item/wrench"))
+}
+```
+
+`modLoc` makes an id in your mod and `mcLoc` one in `minecraft`.
+
+## Translations
+
+```kotlin
+languages {
+	add(MyBlocks.CASING, "Machine Casing")
+	add("message.mymod.full", "The tank is full")
+}
+
+languages("de_de") {
+	add(MyBlocks.CASING, "Maschinengehäuse")
+}
+```
+
+Adding the same key twice is an error.
 
 ## Recipes
 
-`ARecipeProvider` wraps vanilla's `RecipeProvider`. Build recipes with the `shaped`/`shapeless`/
-`smelting`/`blasting`/`smoking`/`cooking` DSL builders (or vanilla's own `RecipeBuilder`s
-directly), then `save` into the given `RecipeOutput`. `unlockedBy(ingredient: ItemLike)`/
-`unlockedBy(tag: TagKey<Item>)` extension functions add a criterion named after the
-ingredient/tag automatically.
-
 ```kotlin
-common {
-    recipes { recipeOutput ->
-        shaped {
-            category = RecipeCategory.MISC
-            result = MyItems.MY_ITEM
-            count = 4
-            pattern {
-                +"XXX"
-                +"X X"
-                +"XXX"
-            }
-            key { 'X' to MyItems.INGREDIENT }
-        }.unlockedBy(MyItems.INGREDIENT).save(recipeOutput)
+recipes { output ->
+	shaped {
+		category = RecipeCategory.MISC
+		result = MyItems.GEAR
+		count = 4
+		pattern {
+			+" X "
+			+"X X"
+			+" X "
+		}
+		key { 'X' to Items.IRON_INGOT }
+	}.unlockedBy(Items.IRON_INGOT).save(output)
 
-        shapeless {
-            category = RecipeCategory.MISC
-            result = MyItems.OTHER_ITEM
-            ingredients {
-                2 of MyItems.INGREDIENT
-                1 of ItemTags.PLANKS
-            }
-        }.save(recipeOutput)
-    }
+	shapeless {
+		category = RecipeCategory.MISC
+		result = MyBlocks.CASING
+		ingredients {
+			2 of MyItems.GEAR
+			1 of ItemTags.PLANKS
+		}
+	}.unlockedBy(MyItems.GEAR).save(output)
+
+	smelting {
+		category = RecipeCategory.MISC
+		result = Items.IRON_INGOT
+		ingredient = Ingredient.of(MyItems.GEAR)
+		experience = 0.1f
+		cookingTime = 200
+	}.unlockedBy(MyItems.GEAR).save(output)
 }
 ```
 
-`IARecipeBuilder.save(recipeOutput, id = null) { ... }` attaches an `IACondition` (built with
-`AConditionBuilder` in scope) to the saved recipe — see [Conditions](#conditions).
+`blasting` and `smoking` work like `smelting`. For cooking recipes, all five values are required.
+
+`unlockedBy` makes the recipe show up in the recipe book once the player has that item. Without it, the recipe still works but isn't unlocked.
 
 ### Custom ingredients
 
-`IACustomIngredient` lets a mod define recipe-matching behavior beyond vanilla `Ingredient`
-(ported from Fabric's custom ingredient API to work cross-loader). Implement `test`,
-`matchingStacks`, `requiresTesting`, and `serializer`, then convert to a vanilla `Ingredient` via
-the `.vanilla` property so it can be used anywhere an `Ingredient` is expected. Archie registers
-its own built-ins on init (`ABuiltinIngredients.init()`, called from `Archie.init()`):
+These go beyond a list of items, and work on both loaders:
 
-| Type | Matches |
+| Ingredient | Matches |
 |---|---|
-| `AAllIngredient` | Every sub-ingredient matches (AND) |
-| `AAnyIngredient` | At least one sub-ingredient matches (OR) |
-| `AComponentsIngredient` | A base ingredient, plus a required data-component patch |
-| `ACustomDataIngredient` | A base ingredient, plus a partial `minecraft:custom_data` NBT match |
-
-`ACombinedIngredient` is the shared base that `AAllIngredient`/`AAnyIngredient` build on.
+| `AAllIngredient` | Items that match all of the given ingredients |
+| `AAnyIngredient` | Items that match at least one |
+| `AComponentsIngredient` | Items with certain components |
+| `ACustomDataIngredient` | Items with certain custom data |
 
 ```kotlin
-val onlyStrippedLogs: Ingredient = AAllIngredient.of(
-    Ingredient.of(ItemTags.LOGS),
-    Ingredient.of(MyItemTags.STRIPPED),
+val burnableLogs: Ingredient = AAllIngredient.of(
+	Ingredient.of(ItemTags.LOGS),
+	Ingredient.of(ItemTags.LOGS_THAT_BURN),
 )
 ```
 
----
+To make your own, implement `IACustomIngredient`, give it a serializer, and register that with `IACustomIngredientSerializer.register` in your mod's setup. Its `vanilla` property turns it into a normal `Ingredient`. The ingredient classes are in the main Archie artifact, since the game needs them to load the recipes.
 
 ## Tags
 
-`ATagsProvider<T>` wraps vanilla's `TagsProvider`; use the `BlockTagsProvider`/`ItemTagsProvider`/
-`FluidTagsProvider`/`EntityTypeTagsProvider`/`BiomeTagsProvider` subclasses registered via the
-`blockTags`/`itemTags`/`fluidTags`/`entityTags`/`biomeTags` DSL methods. An `ItemTagsProvider`
-constructed with a `blockTagsProvider` (which the `ADataGenerator.Common.itemTags` DSL wires up
-automatically when `blockTags { }` was called first in the same `common { }` block) gets `copy`,
-mirroring a block tag into an item tag.
-
-Inside `generate`, calling a `TagKey<T>` builds (or reuses) its `IATagBuilder<T>` — either
-explicitly via `invoke`/`invoke { }`, or through operator shorthand:
-
-| Operator | Effect |
-|---|---|
-| `tag += element` / `tag += ResourceKey` / `tag += ResourceLocation` | `add` |
-| `tag += otherTag` (`TagKey<T>`) | `addTag` — a nested tag reference |
-| `tag *= element` / `tag *= otherTag` | `addOptional`/`addOptionalTag` |
+```kotlin
+val MACHINES: TagKey<Block> = TagKey.create(Registries.BLOCK, MyMod.MOD % "machines")
+val MACHINE_ITEMS: TagKey<Item> = TagKey.create(Registries.ITEM, MyMod.MOD % "machines")
+```
 
 ```kotlin
-val MY_LOGS: TagKey<Block> = TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath(MyMod.MOD_ID, "my_logs"))
-val MY_LOGS_ITEM: TagKey<Item> = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(MyMod.MOD_ID, "my_logs"))
+blockTags {
+	MACHINES += MyBlocks.CASING
+	BlockTags.MINEABLE_WITH_PICKAXE += MACHINES
+}
 
-common {
-    blockTags { registries ->
-        MY_LOGS += MyBlocks.MY_LOG
-        MY_LOGS += BlockTags.LOGS // nests a reference to the vanilla tag, not its elements
-    }
-    itemTags { registries ->
-        copy(MY_LOGS, MY_LOGS_ITEM)
-    }
+itemTags {
+	copy(MACHINES, MACHINE_ITEMS)
+	ACommonTags.Items.INGOTS_COPPER += MyItems.COPPER_INGOT
 }
 ```
 
-`ACommonTags` holds `TagKey` constants for the `c:` (common) convention tags shared across the
-modding ecosystem, grouped by registry (`ACommonTags.Blocks`, `.Items`, `.Fluids`,
-`.EntityTypes`, `.Biomes`) — use these directly instead of redeclaring the same conventional tags,
-e.g. `ACommonTags.Items.INGOTS_COPPER`.
+`+=` takes an entry, an id or another tag. Use `*=` for ids and tags that might not exist, such as ones from another mod. `copy` fills an item tag from a block tag, and needs `blockTags` to come first.
 
----
+`ACommonTags` has the shared `c:` tags that most mods use.
 
 ## Conditions
 
-`IACondition` is a cross-loader condition, evaluated at datapack load time, that gates whether the
-entry it's attached to (currently: a recipe, via `IARecipeBuilder.save`) is active — mirroring
-Fabric's/NeoForge's native condition systems but decoded through one shared `IACondition.CODEC` so
-the same condition classes work on both loaders. `AConditionBuilder` is a DSL for building
-condition trees with infix combinators; it's the implicit receiver inside a `save { }` condition
-block or `buildCondition { }`.
-
-| Function/operator | Condition |
-|---|---|
-| `mod("modid", ...)` | `AModLoadedCondition` — every mod id is loaded |
-| `registry(registryKey, id, ...)` | `ARegistryCondition` — every id is registered |
-| `platform(FABRIC \| NEOFORGE)` | `APlatformCondition` — running loader matches |
-| `TRUE` / `FALSE` | `ATrueCondition` / `AFalseCondition` |
-| `a and b`, `a or b`, `a xor b`, `a eql b` | `AAndCondition`/`AOrCondition`/`AXorCondition`/`AEqualsCondition` |
-| `!a`, `a nand b`, `a nor b`, `a xnor b`, `a neql b` | Negated forms (`ANotCondition` wrapping the above) |
+A condition decides whether a recipe is loaded. Put it after `save`:
 
 ```kotlin
-shaped {
-    category = RecipeCategory.MISC
-    result = MyItems.MY_ITEM
-    pattern { +"X" }
-    key { 'X' to Items.DIAMOND }
-}.save(recipeOutput) {
-    mod("architectury") and platform(FABRIC)
+shapeless {
+	category = RecipeCategory.MISC
+	result = MyItems.GEAR
+	ingredients { 1 of Items.IRON_NUGGET }
+}.unlockedBy(Items.IRON_NUGGET).save(output, MyMod.MOD % "gear_from_nugget") {
+	mod("create") and !platform(NEOFORGE)
 }
 ```
 
-Register a custom condition type with `IACondition.register(identifier, codec)`, mirroring how
-`ABuiltinConditions.init()` registers Archie's own set during `Archie.init()`.
+| Condition | True when |
+|---|---|
+| `mod("create")` | The mod is installed. With several ids, all of them |
+| `registry(Registries.ITEM, id)` | The entry exists |
+| `platform(FABRIC)`, `platform(NEOFORGE)` | Running on that loader |
+| `TRUE`, `FALSE` | Always, or never |
+
+Combine them with `and`, `or`, `xor`, `eql` and `!`. There are opposites too: `nand`, `nor`, `xnor` and `neql`.
+
+To use one condition for several recipes, wrap the output:
+
+```kotlin
+val withCreate = output.withCondition { mod("create") }
+```
+
+The files are written so that both loaders understand them, so you only need to generate once.
+
+To add a condition type, implement `IACondition` and register it with `IACondition.register` in your mod's setup.

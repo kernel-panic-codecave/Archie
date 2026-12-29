@@ -1,136 +1,142 @@
-# Transfer & Inventory
+# Storage
 
-Archie provides cross-platform item and fluid storage abstractions, built on top of
-[Common Storage Lib](https://github.com/Fuzss/CommonStorageLib)'s resource/slot model, that work
-on both Fabric and NeoForge without platform-specific code. They're designed to back a block
-entity's or an item stack's inventory/tank and expose it through Archie's [GUI framework](gui.md)
-— the slot types below plug directly into `ComposeContainerMenuBase` (via either
-`ComposeBlockContainerMenu` or `ComposeItemContainerMenu`).
+Archie has item, fluid and energy storage that works the same on both loaders. It's built on [Common Storage Lib](https://github.com/terrarium-earth/Common-Storage-Lib), which is included in Archie.
 
----
+## Making a storage
 
-## ArchieItemStorage
-
-`ArchieItemStorage` is Archie's platform-agnostic item container: a fixed-size list of
-`ArchieItemSlot`s that implements Common Storage Lib's `CommonStorage<ItemResource>` (so it
-supports resource-based `insert`/`extract` for capability interop) and Archie's `NbtTag`
-serialization for save/load. Create one via `NBTHolder`:
+The simplest way is a field on a block entity or item, which also saves it:
 
 ```kotlin
-class MyBlockEntity(pos, state) : NBTBlockEntity(TYPE, pos, state) {
-    val items by nbt.itemField(9)  // 9-slot ArchieItemStorage
+class TankBlockEntity(pos: BlockPos, state: BlockState) :
+	NBTBlockEntity(MyBlockEntities.TANK, pos, state) {
+
+	val items by itemField(9)                              // 9 slots
+	val tank by fluidField(FluidStack.bucketAmount() * 4)  // 1 tank, 4 buckets
+	val energy by energyField(10_000)                      // holds 10,000
 }
 ```
 
-Public surface is deliberately small — `size(): Int` and `get(slot: Int): ArchieItemSlot`. Read
-or mutate the `ItemStack` in a slot through the `ArchieItemSlot` it returns (see below), not
-directly on the storage.
+Use `fluidField(limit, size = 3)` for more than one tank. `limit` applies to each tank.
 
----
+You can also make one directly, with `ArchieItemStorage(9)`, `ArchieFluidStorage(limit, 1)` or `ArchieEnergyStorage(10_000)`.
 
-## ArchieFluidStorage
-
-The fluid equivalent of `ArchieItemStorage`: a fixed-size list of `ArchieFluidSlot`s (each capped
-at a shared `limit`), implementing Common Storage Lib's `CommonStorage<FluidResource>` and
-Archie's NBT serialization, following the exact same shape:
+Item and fluid storages take a `filter` for what they accept, and all of them take an `onUpdate` that runs when the contents change:
 
 ```kotlin
-class MyBlockEntity(pos, state) : NBTBlockEntity(TYPE, pos, state) {
-    val tank by nbt.fluidField(FluidStack.bucketAmount() * 4)  // 1 tank slot, 4 buckets
-}
+val fuel by itemField(1, filter = { it.item == Items.COAL }, onUpdate = { startBurning() })
 ```
 
-Display it in a screen with the [`FluidTank`](gui.md#progress-energy-and-fluid-indicators)
-composable, which renders the real fluid texture and tint (not a placeholder color) via a
-per-loader render bridge — Fabric's `FluidRenderHandlerRegistry` and NeoForge's
-`IClientFluidTypeExtensions` expose a fluid's client appearance through unrelated APIs, so this
-one spot needed platform-specific code rather than a single cross-loader call.
+## Items
 
----
-
-## ArchieEnergyStorage
-
-Implements Common Storage Lib's `ValueStorage` — the energy analogue of the
-`CommonStorage<ItemResource>`/`CommonStorage<FluidResource>` `ArchieItemStorage`/
-`ArchieFluidStorage` implement — plus Archie's NBT serialization, mirroring their shape:
-a `capacity`-capped `Long` buffer with resource-style `insert`/`extract`.
-
-Archie doesn't register this with Common Storage Lib's `EnergyApi.BLOCK`/`ITEM`/`ENTITY` lookups
-for you, the same way it doesn't for `ArchieItemStorage`/`ArchieFluidStorage` today — wire that
-lookup registration, and any platform-specific capability bridge (NeoForge's `IEnergyStorage`,
-Fabric's Team Reborn Energy API) you still want on top of it, in your own mod. Read/write through
-`getStoredAmount()`/`getCapacity()`/`insert()`/`extract()`.
+Each slot has the usual `ItemStack` operations:
 
 ```kotlin
-class MyBlockEntity(pos, state) : NBTBlockEntity(TYPE, pos, state) {
-    val energy by nbt.energyField(10_000)
-}
-
-val accepted = tile.energy.insert(amount = 500, simulate = false)
-```
-
-Display it with the [`EnergyBar`](gui.md#progress-energy-and-fluid-indicators) composable:
-`EnergyBar(storage = tile.energy)`.
-
----
-
-## ArchieItemSlot / ArchieFluidSlot
-
-`ArchieItemSlot` is one resource-backed slot inside an `ArchieItemStorage`. It tracks an
-`ItemResource` + amount internally and exposes plain `ItemStack` access:
-
-```kotlin
-val slot = myStorage[0]
-val current: ItemStack = slot.getItem()
+val slot = items[0]
+val stack: ItemStack = slot.getItem()
 slot.set(ItemStack(Items.DIAMOND, 4))
+val taken: ItemStack = slot.remove(2)
 ```
 
-`ArchieFluidSlot` is the fluid analogue, backed by `FluidResource` and a per-slot capacity limit.
+`getItem()` gives you a copy. Changing it does nothing until you `set` it.
 
----
+To put something in wherever it fits, insert it into the storage:
+
+```kotlin
+val inserted: Long = items.insert(ItemResource.of(Items.IRON_INGOT), 64, false)
+```
+
+An `ItemResource` is an item and its components, without an amount. The last argument is `simulate`. Pass `true` to find out how much would fit without changing anything. `extract` works the same way.
+
+## Fluids
+
+```kotlin
+val fluid: FluidStack = tank[0].getFluid()
+val filled: Long = tank.insert(FluidResource.of(Fluids.WATER), FluidStack.bucketAmount(), false)
+```
+
+!!! note "Amounts differ between loaders"
+	A bucket is 81,000 on Fabric and 1,000 on NeoForge. Use `FluidStack.bucketAmount()` instead of writing a number.
+
+## Energy { #archieenergystorage }
+
+```kotlin
+val accepted: Long = energy.insert(500, false)
+val used: Long = energy.extract(20, false)
+val stored = energy.getStoredAmount()
+val capacity = energy.getCapacity()
+```
+
+`energy.set(amount)` sets the stored amount directly.
+
+## Letting other mods use your storage
+
+Pipes and cables can't see your storage until you expose it. Do that where you register the block entity:
+
+```kotlin
+object MyBlockEntities : ADeferredRegistryHolder<BlockEntityType<*>>(MyMod.MOD, Registries.BLOCK_ENTITY_TYPE) {
+	val TANK: BlockEntityType<TankBlockEntity> by register("tank") {
+		blockEntityType(::TankBlockEntity) { add(MyBlocks.TANK) }
+	}.apply {
+		exposeItemStorage { tank -> tank.items }
+		exposeFluidStorage { tank -> tank.tank }
+		exposeEnergyStorage { tank -> tank.energy }
+	}
+}
+```
+
+This registers with the loader's own system, so it works with mods that have never heard of Archie.
+
+To treat sides differently, take the direction as well. Return `null` for a side that shouldn't connect:
+
+```kotlin
+exposeItemStorage { tank, side -> if (side == Direction.DOWN) null else tank.items }
+```
+
+`side` is `null` when whoever is asking doesn't care about the side.
+
+Items can expose an inventory with `exposeItemStorage` too. Only mods that use Common Storage Lib can see those:
+
+```kotlin
+MyItems.BAG.exposeItemStorage { stack, _ -> BagData(stack).items }
+```
+
+## Using other blocks' storage
+
+To move things into or out of a neighbour, look it up through Common Storage Lib:
+
+```kotlin
+val target = ItemApi.BLOCK.find(level, pos.above(), Direction.DOWN)
+val moved = target?.insert(ItemResource.of(Items.IRON_INGOT), 1, false) ?: 0
+```
+
+`FluidApi.BLOCK` and `EnergyApi.BLOCK` work the same way. The direction is the side of the *target* that you're touching.
 
 ## Wiring storage into a menu
 
-You don't usually build `net.minecraft.world.inventory.Slot`s by hand. `ComposeContainerMenuBase`
-(see [`gui.md`](gui.md)) takes a declarative approach instead: implement `registerSlotHandlers()`
-and register each storage under a named group with `handler(group, storage, filter)`. The same
-mechanism works identically whether the menu is backed by a block entity
-(`ComposeBlockContainerMenu`) or an item stack (`ComposeItemContainerMenu`) — only how you get at
-the storage in the first place differs.
+In a [container menu](gui.md#container-screens), give each storage a name:
 
 ```kotlin
-// Block-entity-backed
-class MyMenu(
-    id: Int, playerInventory: Inventory, blockEntity: MyBlockEntity,
-) : ComposeBlockContainerMenu<MyBlockEntity, MyMenu>(MY_MENU_TYPE, id, playerInventory, blockEntity) {
-    override fun registerSlotHandlers() {
-        handler("inventory", tile.items)   // ties the "inventory" group to the block entity's storage
-    }
-}
+class TankMenu(id: Int, inventory: Inventory, tank: TankBlockEntity) :
+	ComposeBlockContainerMenu<TankBlockEntity, TankMenu>(MyMenus.TANK, id, inventory, tank) {
 
-// Item-backed (e.g. a backpack) - see gui.md's ComposeItemContainerMenu section for the full shape
-class MyBackpackMenu(
-    id: Int, playerInventory: Inventory, access: ItemContainerAccess,
-) : ComposeItemContainerMenu<MyBackpackMenu>(MY_BACKPACK_MENU_TYPE, id, playerInventory, access) {
-    override fun registerSlotHandlers() {
-        handler("inventory", holder.itemField(27))
-    }
+	override fun registerSlotHandlers() {
+		handler("items", tile.items)
+	}
 }
 ```
 
-A `Slot` composable placed in the screen's layout (matched by group name) is what actually
-determines each slot's on-screen position and how many slots from the group are shown — the menu
-creates and manages the underlying `ArchieItemMenuSlot`/`VanillaMenuSlot` instances for you based
-on that layout. `ArchieItemMenuSlot` bridges an `ArchieItemStorage` slot; `VanillaMenuSlot` does
-the same for a Common Storage Lib `AbstractVanillaContainer`, for adapting an existing
-vanilla-style container instead of an `ArchieItemStorage`. Both accept an `ItemStack -> Boolean`
-filter for `mayPlace`.
+Then place the slots in the screen with the same name:
 
-See [`gui.md`](gui.md) for how `ComposeContainerMenuBase`/`ComposeContainerScreen` fit together.
+```kotlin
+Slots("items", width = 9, height = 1)
+```
 
----
+The third argument of `handler` decides what players can put in. This makes an output slot that nothing can be placed in:
 
-## Slot composable
+```kotlin
+handler("output", tile.output) { false }
+```
 
-The `Slot` composable (`gui/Slot.kt`) renders an item-slot widget that visually tracks the
-container menu's slot positions, enabling accurate item rendering inside a `ComposeContainerScreen`.
+`handler` takes any Common Storage Lib item storage, including vanilla containers that library has wrapped.
+
+To show a tank or energy, use the [`FluidTank` and `EnergyBar`](widgets.md#progress-energy-and-fluids) widgets.

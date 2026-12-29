@@ -1,75 +1,48 @@
-# Welcome to Archie
+# Archie
 
-**Archie** is a Kotlin-first library mod for Minecraft (1.21.x) that provides a comprehensive
-set of utilities for [Kernel Panic's](https://github.com/kernel-panic-codecave) mods.
-It targets both **Fabric** and **NeoForge** via [Architectury](https://github.com/architectury/architectury-api).
+Archie is a library for writing Minecraft mods in Kotlin. It works on Fabric and NeoForge for Minecraft 1.21.1, and uses [Architectury](https://docs.architectury.dev/) so most of your code can be shared between them.
 
----
+New here? Start with [Getting started](getting-started.md). It covers the Gradle setup and builds a small block with an inventory and a screen.
 
-## Feature Overview
+## Guides
 
-| Area | Description |
+**Content**
+
+| Guide | What it covers |
 |---|---|
-| **Networking** | Strongly-typed, CBOR-serialized packet channels |
-| **Registries** | Deferred-register helpers for blocks, items, and creative tabs |
-| **Serialization** | Kotlinx serialization + Mojang Codec bridge; NBT holders; data attachments; Minecraft type serializers |
-| **Config** | Hierarchical, multi-format config system (JSON5, TOML, JSON) with Cloth Config UI and optional client↔server sync |
-| **GUI** | Compose-for-Minecraft UI framework with layout, modifiers, composables, and themes |
-| **Events** | Architectury event wrappers |
-| **Data Gen** | Data generation provider utilities |
-| **Transfer** | Cross-platform item storage and inventory slot helpers |
-| **Block Entities** | NBT-backed block entity base class |
-| **Resource Packs** | Deserialization-based resource reload listeners |
-| **GameTest** | Server-side `GameTestHelper` registration plus a client GameTest DSL for driving/asserting Compose screens |
+| [Registries](registries.md) | Registering blocks, items, block entities and creative tabs |
+| [Serialization](serialization.md) | Saved fields for block entities and items, syncing them, data attachments, codecs |
+| [Storage](transfer.md) | Item, fluid and energy storage, and letting other mods use it |
+| [Networking](networking.md) | Sending packets |
+| [Config](config.md) | Config files and their settings screen |
 
----
+**Screens**
 
-## Quick Start
+| Guide | What it covers |
+|---|---|
+| [Screens and layout](gui.md) | Screens, container menus, layout, modifiers, input, dialogs |
+| [Widgets](widgets.md) | Every built-in widget |
+| [Themes](themes.md) | Dark mode, and changing how widgets look |
+| [Node trees](node-trees.md) | Skill trees, quest maps and node editors |
 
-### Gradle (Fabric)
+**Resources**
 
-```kotlin
-repositories {
-    maven("https://maven.kernelpanicsoft.net/snapshots")
-}
+| Guide | What it covers |
+|---|---|
+| [Reload listeners](resource-packs.md) | Loading your own files from resource packs and data packs |
+| [Models and shaders](models.md) | Models built in code, custom model loaders, core shaders |
 
-dependencies {
-    modImplementation("net.kernelpanicsoft.archie:archie-core-fabric:0.1.0-SNAPSHOT")
-}
-```
+**Development**
 
-### Gradle (NeoForge)
+| Guide | What it covers |
+|---|---|
+| [Data generation](datagen.md) | Models, translations, recipes, tags and load conditions |
+| [GameTest](gametest.md) | Testing on a server, and testing screens in a real client |
+| [Events](events.md) | The hooks behind data generation and GameTest |
+| [Utilities](utilities.md) | Small helpers for ids, text, sides and properties |
 
-```kotlin
-repositories {
-    maven("https://maven.kernelpanicsoft.net/snapshots")
-}
+The **API** section of this site lists every class and function.
 
-dependencies {
-    modImplementation("net.kernelpanicsoft.archie:archie-core-neoforge:0.1.0-SNAPSHOT")
-}
-```
+## Project status
 
-### Mod initialization
-
-```kotlin
-object MyMod {
-    const val MOD_ID = "mymod"
-
-    fun init() {
-        MyItems.init()
-        MyBlocks.init()
-        MyChannel.register()
-    }
-}
-```
-
----
-
-## Where to add new code
-
-- Put shared logic in `core/common/src/main/kotlin/...` first.
-- Add loader differences with `expect/actual` triplets: `*.common.kt`, `*.fabric.kt`, `*.neoforge.kt`.
-- Keep Fabric and NeoForge entrypoints thin (`ArchieFabric`, `ArchieNeoForge`) and delegate to `Archie.init*()`.
-- Register packet handlers before calling `register()` on your `NetworkChannel`.
-
+Archie is still in development and only has snapshot builds, so things can change between them. If a guide is wrong or something doesn't work, please [open an issue](https://github.com/kernel-panic-codecave/Archie/issues).

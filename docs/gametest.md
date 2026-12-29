@@ -1,381 +1,281 @@
 # GameTest
 
-Archie has two layers of GameTest support: vanilla server-side `GameTestHelper` tests, registered
-through a small mod-scoped wrapper around Architectury's event system, and a from-scratch
-**client GameTest DSL** for driving and asserting against Archie's [GUI](gui.md) framework —
-clicking, hovering, typing into, and reading state off of Compose screens without vanilla's
-GameTest structures (which only run server-side) ever being involved.
+GameTests run inside a real copy of the game. Archie supports two kinds:
 
----
+- **Server tests** use Minecraft's own GameTest system, for testing blocks, storage and other game logic.
+- **Client tests** open a real client and use your screens by clicking and typing.
 
-## Registering tests
-
-Both layers share one registration mechanism, built on `AEvents.REGISTER_GAME_TEST` (see
-[Events](events.md) for `AEventObject`/`ABasicEventObject` in general). Subclass
-`AGameTestEventObject` and declare test classes against an `AEvents.ArchieGameTestBuilder`:
+It's a separate artifact, for development only:
 
 ```kotlin
-internal object ArchieGameTest : AGameTestEventObject(Archie.MOD) {
-    override fun AEvents.ArchieGameTestBuilder.handler() = archieGameTests()
-}
+modImplementation("net.kernelpanicsoft.archie:archie-core-gametest-fabric:0.1.0-SNAPSHOT")
+```
 
-internal fun AEvents.ArchieGameTestBuilder.archieGameTests() {
-    server {
-        register<BlockEntityStateManagerTests>()
-    }
-    client {
-        register<InputComponentsGameTest>()
-    }
-    common {
-        // registered regardless of side
-    }
+Use `-common` and `-neoforge` in your other modules.
+
+## Setting it up
+
+List your test classes in an `AGameTestEventObject`:
+
+```kotlin
+object MyModTests : AGameTestEventObject(MyMod.MOD) {
+	override fun AGametestEvents.ArchieGameTestBuilder.handler() {
+		server { register<CrateTests>() }
+		client { register<CrateScreenTests>() }
+	}
 }
 ```
 
-`server { }` and `client { }` only collect their `register<T>()` calls when `AGameTestPlatform.side`
-matches (`AGameTestSide.SERVER`/`CLIENT`); `common { }` always collects. Collected classes are
-handed to `AGameTestPlatform.register(clazz, mod)`, an `expect object` with Fabric/NeoForge
-`actual`s that stash them in a per-mod map for the loader's GameTest bootstrap to pick up.
-`AGameTestPlatform.isGameTest`/`side` read Archie-owned system properties set only on its own
-`gametest`/`gametestClient` Gradle runs, so they can't leak into a plain `runClient` invocation.
-
-A mod with zero registered test *functions* for a side crashes vanilla's `GameTestServer` boot
-outright (`IllegalArgumentException: No test functions were given!`). `NoOpGameTest` is a
-trivially-succeeding placeholder class Archie registers on each loader whenever a mod's suite
-comes up empty for the current side — e.g. a client-only test mod's server invocation.
-
-Every mod's `AEvents.MODS` list is shared JVM-wide, which matters for composite builds:
-`AGameTestModFilter.selectMods(mods)` narrows a run down to the mod(s) named by the
-`archie.gametest.modid` system property, so `Archie-Test`'s own `runGametest`/`runGametestClient`
-doesn't also re-run Archie's entire internal suite in the same process. Both loaders' test
-collection call this before iterating registered classes — you don't normally need to touch it
-unless you're wiring up a similar composite-build setup yourself.
-
----
-
-## Server-side tests
-
-Server-side GameTests are ordinary vanilla `GameTestHelper` tests. Archie's own convention writes
-each test as an **extension function on `GameTestHelper`**, not a function taking a helper
-parameter — this keeps `succeed()`/`assertEquals()`/etc. callable unqualified:
+There's also `common { }` for tests that run on both. Start it from your mod's setup, only when testing:
 
 ```kotlin
-@Suppress("unused")
-class ArchieItemHandlerTests {
-    @GameTest(template = EMPTY)
-    fun GameTestHelper.testInsertRespectsMaxStackSize() {
-        val storage = ArchieItemStorage(1)
-        val stone = ItemResource.of(ItemStack(Items.STONE, 1))
-
-        val inserted = storage.insert(stone, 80, false)
-
-        assertEquals(64L, inserted)
-        assertEquals(64, storage.get(0).getItem().count)
-        succeed()
-    }
+if (AGameTestPlatform.isGameTest) {
+	AGametestEvents += MyMod.MOD
+	MyModTests.init()
 }
 ```
 
-(`EMPTY` is `"archie:gametest/empty"`, the empty structure template most tests that don't need
-actual world geometry reference.) `assertEquals`/`assertTrue`/`expectThrows` here are Archie's own
-public `GameTestHelper` extension helpers (`net.kernelpanicsoft.archie.gametest.GameTestAssertions.kt`,
-import them like any other Archie API), not part of vanilla — they exist purely to make failures
-read like a normal assertion library instead of manually calling `fail(...)`. Consuming mods can
-(and should) use them too instead of hand-rolling `if (...) fail(...)` checks.
+### Run configurations
 
-A consuming mod writes the same shape. `Archie-Test`'s own suite exercises a real block-entity-backed
-menu end to end:
+=== "Fabric"
+
+	```kotlin
+	loom {
+		runs {
+			create("gametest") {
+				server()
+				property("fabric-api.gametest")
+				property("archie.gametest", "true")
+				property("archie.gametest.side", "server")
+				property("archie.gametest.modid", "mymod")
+			}
+			create("gametestClient") {
+				client()
+				property("fabric-api.gametest")
+				property("archie.gametest", "true")
+				property("archie.gametest.side", "client")
+				property("archie.gametest.modid", "mymod")
+			}
+		}
+	}
+	```
+
+=== "NeoForge"
+
+	```kotlin
+	loom {
+		runs {
+			create("gametest") {
+				server()
+				property("neoforge.enableGameTest", "true")
+				property("neoforge.gameTestServer", "true")
+				property("archie.gametest", "true")
+				property("archie.gametest.side", "server")
+				property("archie.gametest.modid", "mymod")
+				property("kotlinx.coroutines.debug", "off")
+			}
+			create("gametestClient") {
+				client()
+				property("neoforge.enableGameTest", "true")
+				property("archie.gametest", "true")
+				property("archie.gametest.side", "client")
+				property("archie.gametest.modid", "mymod")
+				property("kotlinx.coroutines.debug", "off")
+			}
+		}
+	}
+	```
+
+`archie.gametest.modid` picks which mods to test. Without it, Archie's own tests run too.
+
+Run them with:
+
+```bash
+./gradlew :fabric:runGametest
+./gradlew :fabric:runGametestClient
+```
+
+The task fails if any test does.
+
+## Server tests
+
+Write each test as an extension of `GameTestHelper`:
 
 ```kotlin
-internal object ArchieTestGameTest : AGameTestEventObject(ArchieTest.MOD) {
-    override fun AEvents.ArchieGameTestBuilder.handler() = archieTestGameTests()
-}
+class CrateTests {
+	@GameTest(template = EMPTY)
+	fun GameTestHelper.stacksStopAt64() {
+		val storage = ArchieItemStorage(1)
+		val inserted = storage.insert(ItemResource.of(Items.STONE), 80, false)
 
-internal fun AEvents.ArchieGameTestBuilder.archieTestGameTests() {
-    client {
-        register<TestScreenGameTest>()
-    }
+		assertEquals(64L, inserted)
+		assertEquals(64, storage[0].getItem().count)
+		succeed()
+	}
 }
 ```
 
-(That particular suite is client-side — see [`TestScreenGameTest`](#lightweight-probe-screens-vs-world-backed-tests)
-below.) A server-side suite registers the same way under `server { }`.
+`EMPTY` is an empty structure that comes with Archie, for tests that don't need any blocks. A test has to call `succeed()`, or it times out.
 
----
+`assertEquals`, `assertTrue` and `expectThrows` come from Archie. Everything else on `GameTestHelper` is vanilla.
 
 ## Client GameTest DSL
 
-Vanilla's `GameTest` framework only runs on a dedicated/integrated server — there's no equivalent
-for driving a real client `Screen`. Archie's client harness fills that gap: it boots a client
-(optionally with a world), executes annotated test methods against a `ClientGameTestContext`, and
-reports pass/fail without any pixel-perfect rendering assumptions.
-
-### Writing a test
-
-Mark a method `@ClientGameTest`, written as an extension function on `ClientGameTestContext`:
+A client test extends `ClientGameTestContext`:
 
 ```kotlin
-class InputComponentsGameTest {
-    @ClientGameTest
-    fun ClientGameTestContext.testCheckboxHoverAndClickRenderState() {
-        setScreen { InputComponentsProbeScreen() }
-        waitForScreen<InputComponentsProbeScreen> {
-            waitForLayer(0) {
-                node("Checkbox") {
-                    assertRenderState(TextureStates.DEFAULT)
-
-                    hover()
-                    waitForComposeIdle()
-                    assertRenderState(TextureStates.FOCUSED)
-
-                    click()
-                    waitForComposeIdle()
-                    assertRenderState(TextureStates.CLICKED_AND_FOCUSED)
-                }
-            }
-        }
-    }
+class CounterScreenTests {
+	@ClientGameTest
+	fun ClientGameTestContext.buttonAddsOne() {
+		setScreen { CounterScreen() }
+		waitForScreen<CounterScreen> {
+			node("Button") {
+				click()
+				waitForComposeIdle()
+			}
+			assertEquals(1, computeOnClient { screen.count })
+		}
+	}
 }
 ```
 
-Register the class under `client { register<InputComponentsGameTest>() }` in your
-`AGameTestEventObject`, same as any other test class (see [Registering tests](#registering-tests)).
-`AClientGameTestHarness.run` collects every `@ClientGameTest` method across the registered
-classes and runs them sequentially on the client thread, logging `[ClientGameTest] PASS/FAIL`
-lines per test and returning the client to the title screen afterward.
+Tests run one after another. If a screen doesn't need a world, open it straight from the title screen as above, which is much faster.
 
-### `ClientGameTestContext`
+Tests run on their own thread, so read the game's state inside `computeOnClient { }` and change it inside `runOnClient { }`.
 
-The context passed to (or, idiomatically, received by) every client test method:
+### Finding widgets
 
-| Member | Purpose |
-|---|---|
-| `setScreen { MyScreen() }` | Opens a screen and waits for the client to report it active |
-| `waitForScreen<S> { ... }` / `waitForScreen(Class)` | Waits for a `LayerManagerProvider` screen of type `S`, then runs a [`ComposeScreenTestContext<S>`](#finding-nodes) block against it |
-| `getInput()` | Raw [`TestInput`](#raw-input-testinput) — most tests use [`TestNodeScope`](#interacting-with-a-node) instead |
-| `waitForComposeIdle()` | Waits for async Compose recomposition triggered by a prior input action to settle |
-| `waitFor { client -> ... }` / `waitTick()` / `waitTicks(n)` | Polls a predicate, or advances the client a fixed number of ticks |
-| `computeOnClient { }` / `runOnClient { }` | Runs arbitrary code on the client thread and returns its result |
-| `withWorld { }` | Opens a `TestWorldBuilder` for a singleplayer world or dedicated server (see below) |
-| `takeScreenshot(name)` / `assertScreenshotEquals(...)` / `assertScreenshotContains(...)` | Pixel screenshot capture/comparison (see [Screenshot comparison](#screenshot-comparison)) |
-| `assertTrue` / `assertEquals` / `fail` | Plain assertions, same shape as the server-side helpers |
-
-### Finding nodes
-
-Every Archie composable creates a `LayoutNode` (see [GUI](gui.md) for the layout system itself).
-Nodes are located by their `name` (e.g. `"Checkbox"`, `"Button"`, `"Column"`) via
-`LayoutNode.findNode`/`findAllNodes`, which walk the subtree depth-first. `ComposeScreenTestContext<S>`
-(returned into `waitForScreen<S> { ... }`) is the entry point for that lookup:
-
-```kotlin
-waitForScreen<ModalComponentsProbeScreen> {
-    assertEquals(1, layerCount)                    // number of layers on the LayerManager stack
-    val triggers = baseLayer.rootNode { nodes("Button") }
-
-    triggers[0] { click() }
-    waitFor { _ -> layerCount == 2 }                // a modal pushed a second layer
-
-    node("Surface", layer = LayerSelector.Top) {
-        val buttons = nodes("Button")
-        buttons[0] { click() }
-    }
-}
-```
-
-- `node(name, layer = LayerSelector.Top, timeout = ...) { ... }` waits for a descendant named
-  `name` to appear on the selected layer, then runs the block against it as a `TestNodeScope`.
-- `Layer.node(name) { ... }` does the same scoped to an already-resolved `Layer`.
-- `layerCount`, `topLayer`, `baseLayer`, `layer(index)`, `waitForLayer(index) { ... }` navigate the
-  `LayerManager` stack directly — `LayerSelector.Top` is the frontmost layer (a modal if one is
-  open), `LayerSelector.Base` is always the screen's original layer.
-- `hasNode(name)` checks existence without waiting or failing.
-
-`TestNodeScope.node(name) { ... }` (and `nodes(name)`, for the rare case a subtree has more than
-one match — e.g. every "Button" in a dialog's action row) do the same lookup scoped to a node's
-own subtree instead of a whole layer, so nested lookups read as plain nesting:
+Each widget is a node with a name, such as `"Button"`, `"Checkbox"` or `"Column"`. `node` waits for one to appear and then runs the block on it. Nest them to be more exact:
 
 ```kotlin
 node("Column") {
-    node("Row") {
-        assertChildNames("Box", "Text")
-        node("Box") { assertHasDescendant("RadioButton") }
-    }
+	node("Row") {
+		assertChildNames("Box", "Text")
+	}
 }
 ```
 
-Both `ComposeScreenTestContext` and `TestNodeScope` also support `someResolvedNode { ... }` —
-`operator fun invoke` on an already-resolved `LayoutNode` — for wrapping a node pulled out of
-`nodes(name)` without constructing a `TestNodeScope` by hand (as `triggers[0] { click() }` above).
+If there's more than one, `nodes` gives you all of them in order:
 
-### Interacting with a node
+```kotlin
+node("Column") {
+	val buttons = nodes("Button")
+	buttons[1] { click() }
+}
+```
 
-`TestNodeScope` wraps one resolved `LayoutNode` plus the enclosing `ClientGameTestContext`:
+Your own widgets are named by the first argument of `Layout`.
 
-| Method | Effect |
+### Using them
+
+| Function | What it does |
 |---|---|
-| `click(button = 0)` | Clicks the node's on-screen center |
-| `hover()` | Moves the cursor to the node's center without clicking |
-| `pressKey(keyCode, ...)` / `type(value)` | Dispatches key/char input to the active screen (not scoped to the node — click/hover it first if it needs focus) |
-| `scroll(x, y)` | Moves the cursor to the node's center, then scrolls |
-| `renderState` / `assertRenderState(expected)` | Reads/asserts the node's [render-state hook](#render-state-assertions) |
-| `childNames()` / `assertChildNames(vararg)` | This node's direct children's names, in composition order |
-| `hasDescendant(name)` / `assertHasDescendant(name)` | Whether a named descendant exists anywhere in the subtree |
-| `assertAllDescendantsSized()` | Fails if this node or any descendant has non-positive width/height |
-| `nodes(name)` | Every descendant named `name`, depth-first |
-| `describeTree()` | A recursive dump of the subtree, useful in custom failure messages |
+| `click()` | Clicks the middle of it. Pass a number for another mouse button |
+| `hover()` | Moves the mouse over it |
+| `scroll(x, y)` | Scrolls over it |
+| `type("text")` | Types into whatever has focus, so click a text field first |
+| `pressKey(key)` | Presses a key |
 
-`centerCoords()` (used internally by `click`/`hover`/`scroll`) calls `waitForComposeIdle()` first —
-a node's very first interaction right after it's found can otherwise read a transient pre-layout
-position and miss it silently.
+Call `waitForComposeIdle()` afterwards to let the screen update.
 
-### Raw input (`TestInput`)
-
-`ClientGameTestContext.getInput()` exposes the lower-level primitives `TestNodeScope` builds on:
-`click`/`holdMouse`/`releaseMouse`, `pressKey`/`holdKey`/`releaseKey`, `holdControl`/`holdShift`/
-`holdAlt` (and their `release*` counterparts), `charTyped`/`typeChars`, `scroll`, `setCursor`/
-`moveCursor`, and `clearInputs()`. Reach for this directly only when a test needs input that isn't
-scoped to a single node — e.g. holding a modifier key across several node interactions, as in:
+For anything lower-level, such as holding a button down, use `getInput()`:
 
 ```kotlin
 node("Slider") {
-    hover()
-    context.getInput().holdMouse(0)
-    waitForComposeIdle()
-    assertRenderState(TextureStates.CLICKED)
-    context.getInput().releaseMouse(0)
+	hover()
+	context.getInput().holdMouse(0)
+	waitForComposeIdle()
+	assertRenderState(TextureStates.CLICKED)
+	context.getInput().releaseMouse(0)
 }
 ```
 
-### Render-state assertions
+### Checking them
 
-Stateful renderers (`Checkbox`, `Switch`, `Radio.kt`'s `RadioButton`, and similar theme-driven
-composables) set `UINode.renderState` — a test-only hook — to the `TextureStates` key they most
-recently resolved (e.g. `"focused"`, `"clicked_and_focused"`) just before drawing. The framework
-never reads it back; it exists purely so a test can assert *which visual state a component
-resolved to* without a pixel comparison:
+| Function | What it checks |
+|---|---|
+| `assertRenderState(state)` | Which [theme state](themes.md) it's drawn in, such as `TextureStates.FOCUSED` |
+| `assertChildNames(...)` | The names of its children, in order |
+| `assertHasDescendant(name)` | That something is inside it |
+| `assertAllDescendantsSized()` | That nothing inside it has a size of zero |
+
+`describeTree()` returns the whole tree as text, which helps when a test can't find something.
+
+### Dialogs
+
+Dialogs open on a layer above the screen. `node` looks at the top one unless you tell it otherwise:
 
 ```kotlin
-node("Switch") {
-    assertRenderState(TextureStates.CLICKED)   // probe's initial `switched = true`
-
-    click()
-    waitForComposeIdle()
-    assertRenderState(TextureStates.DEFAULT)
-}
+node("Button", layer = LayerSelector.Base) { click() }
+waitFor { _ -> layerCount == 2 }
+node("Button", layer = LayerSelector.Top) { click() }
+waitFor { _ -> layerCount == 1 }
 ```
 
-This is the primary way component tests verify visual/interaction state in this codebase — it's
-cheaper and far less flaky than screenshot comparison, and it fails with a readable
-`expected/got` message instead of an opaque image diff.
+### In a world
 
-### Lightweight probe screens vs. world-backed tests
-
-Most component/widget tests run against a small, purpose-built `ComposeScreen` — a "probe screen"
-with no world, menu, or player, just enough composition to exercise the widget under test:
+Container screens need a real block, so open a world first:
 
 ```kotlin
-private class InputComponentsProbeScreen(
-    private val onButtonClick: () -> Unit = {},
-) : ComposeScreen(Component.literal("Input Components Probe")) {
-    override fun init() {
-        super.init()
-        start {
-            Theme {
-                Column {
-                    Checkbox(checked = false, onCheckedChange = {})
-                    Button(onClick = onButtonClick) { Text(Component.literal("Click me")) }
-                }
-            }
-        }
-    }
+@ClientGameTest
+fun ClientGameTestContext.crateOpens() {
+	withWorld {
+		withSingleplayer {
+			val pos = waitForPlayer().blockPosition().above()
+			placeTileAndWaitForScreen<CrateBlockEntity, CrateScreen>(pos, MyBlocks.CRATE.defaultBlockState()) {
+				assertTrue(hasNode("Slot")) { "There are no slots" }
+			}
+		}
+	}
 }
 ```
 
-This is enough for anything that doesn't depend on a container menu's slot contents or a block
-entity's synced state — hierarchy shape, hover/click/type behavior, render-state transitions,
-scroll offsets, modal stacking.
+`placeTileAndWaitForScreen` places the block, opens its menu and waits for the screen. To do it in steps, use `placeTileAndOpenMenu` and `waitForTile`.
 
-Slot/menu rendering and block-entity-backed sync genuinely need a world instead:
-`ComposeBlockContainerMenu<T : BlockEntity, SELF>` is hard-typed to a real `BlockEntity` (its
-item-backed sibling, `ComposeItemContainerMenu<SELF>`, needs a real player inventory instead), and
-`ComposeContainerScreen<T : ComposeContainerMenuBase<T>>` works uniformly across both, so there's
-no probe-screen shortcut for either. Those tests open a real world and place a real block:
+`withSingleplayer` also gives you the server, with `server.runCommand("time set day")`, `runOnServer` and `computeOnServer`.
+
+To test against a dedicated server, which is slower but catches code that relies on both sides being in one game:
 
 ```kotlin
-class TestScreenGameTest {
-    @ClientGameTest
-    fun ClientGameTestContext.testShowcaseScreenOpensAndConfirmDialogRoundTrips() {
-        withWorld {
-            withSingleplayer {
-                val player = waitForPlayer()
-                val pos = player.blockPosition().above()
-                placeTileAndWaitForScreen<TestTile, TestScreen>(pos, BlockRegistry.TestBlock.defaultBlockState()) {
-                    node("Button", layer = LayerSelector.Base) { click() }
-                    waitFor { _ -> layerCount == 2 }
-                    node("Button", layer = LayerSelector.Top) { click() }
-                    waitFor { _ -> layerCount == 1 }
-                }
-            }
-        }
-    }
+withWorld {
+	withServer(Properties()) {
+		withConnection {
+			waitForPlayer()
+		}
+	}
 }
 ```
 
-`withWorld { withSingleplayer { ... } }` opens a real singleplayer world via `TestWorldBuilder`;
-`placeTileAndWaitForScreen<T, S>(pos, state)` (a `TestSingleplayerContext` extension) places the
-block, waits for its block entity, opens its menu server-side, and waits for the client screen —
-one call replacing what would otherwise be several manual `runOnServer`/`waitFor` steps.
+### Screenshots
 
-For a same-JVM dedicated server instead of an integrated singleplayer server (needed for anything
-that depends on a real client↔server boundary), use `withWorld { withServer(serverProperties) { ... } }`
-— backed by the loader-specific `ADedicatedServerPlatform.start`/`stop`. This is a heavier,
-slower path than `withSingleplayer` and only worth it when the integrated server's shortcuts
-(same JVM, same thread scheduling) would mask what the test is actually checking.
+`takeScreenshot("name")` saves a picture. `assertScreenshotEquals("name")` compares the screen to a template image, and `assertScreenshotContains("name")` looks for the template somewhere on it.
 
-### Screenshot comparison
+They're in `build/gametests/screenshots/`, with your templates in `templates` and the new ones in `captures`. Pictures change with the window size and graphics card, so check nodes and states where you can.
 
-`ClientGameTestContext.takeScreenshot(name)` captures the client's main render target to
-`build/gametests/screenshots/captures/`; `assertScreenshotEquals`/`assertScreenshotContains`
-compare it against a template resolved from `build/gametests/screenshots/templates/` via
-`ScreenshotManager`, using either exact pixel matching (`ExactScreenshotComparisonAlgorithm`) or
-fuzzy matching within a mean-squared-difference tolerance (`MeanSquaredDifferenceAlgorithm`,
-`ScreenshotComparer.findInImageFuzzy`). This plumbing is real and functional, but Archie's own
-suite doesn't currently ship any committed template images — there's no baseline directory checked
-into the repo. In practice, node-tree assertions (`assertRenderState`, `assertChildNames`,
-`assertAllDescendantsSized`) are the primary way this codebase verifies UI correctness: they're
-deterministic across displays/GUI scales and fail with a specific, readable diff, where a
-screenshot diff would just say "doesn't match" and require guessing which pixel region changed.
-Reach for screenshot comparison only when a node-tree assertion genuinely can't express what
-you're checking (e.g. a custom `Renderer` painting something that isn't a theme-state texture).
+## Running from JUnit
 
-### Test layers, don't conflate
+`GameTestRunner` starts the game from a JUnit test, so each GameTest shows up in your IDE's results:
 
-Client GameTests (`@ClientGameTest`, run via `AClientGameTestHarness`) and server GameTests
-(`@GameTest`) both run inside a real launched Minecraft process, under `runGametest`/
-`runGametestClient`. Separately, `common/src/test/kotlin/.../testing/GameTests.kt` and
-`GuiClientHarnessTests.kt` are plain JVM-level JUnit 5 tests (`./gradlew test`), a different layer
-entirely:
-
-- `GuiClientHarnessTests` unit-tests pure helper functions (slider normalization, scrollable axis
-  resolution, and similar) with no client, world, or screen involved at all.
-- `GameTests` uses `GameTestRunner.tests(...)` to shell out to the loader's `runGametest`/
-  `runGametestClient` Gradle tasks per `loader:side` and report each declared test as its own
-  JUnit `DynamicTest`, parsed from the launched process's log output — a way to surface the real
-  in-game suite's pass/fail inside a JUnit run/report. It's disabled by default (opt in with
-  `-Darchie.junit.gametest=true`) since it boots a full Minecraft process per matrix entry.
-
----
-
-## Running the tests
-
-From the repo root (or `archie-test-{fabric,neoforge}` for the playground mod's own suite):
-
-```bash
-./gradlew archie-gametest-fabric:runGametest
-./gradlew archie-gametest-neoforge:runGametest
-./gradlew archie-gametest-fabric:runGametestClient
-./gradlew archie-gametest-neoforge:runGametestClient
+```kotlin
+class GameTests {
+	@TestFactory
+	fun tests() = GameTestRunner.tests("mymod", "mymod") {
+		server { register<CrateTests>() }
+	}
+}
 ```
 
-`runGametest` runs server-side `@GameTest`s; `runGametestClient` runs `@ClientGameTest`s via
-`AClientGameTestHarness`. Both fail the Gradle task if any test fails.
+The first argument is your mod id. The second is how your Gradle projects are named: `"mymod"` means it runs `:mymod-fabric:runGametest` and `:mymod-neoforge:runGametest`.
+
+It does nothing until you turn it on, since it launches the game. Do that in your test task:
+
+```kotlin
+tasks.test {
+	useJUnitPlatform()
+	systemProperty("archie.junit.gametest", "true")
+	systemProperty("archie.junit.gametest.root", rootProject.rootDir.absolutePath)
+	systemProperty("archie.junit.gametest.matrix", "fabric:server,fabric:client")
+}
+```
+
+The matrix picks which loaders and sides to run. Leave it out for all four. If you use Stonecutter and have projects like `:mymod:fabric:1.21.1`, set `archie.junit.gametest.version` to the Minecraft version as well.

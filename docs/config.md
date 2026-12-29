@@ -1,193 +1,216 @@
-# Config System
+# Config
 
-Archie's config system provides a hierarchical, multi-format configuration API with automatic
-Cloth Config UI generation and optional client↔server sync. Configs are organized into
-`ConfigContainer` (per-mod, one or more configs) → `ConfigSpec` (a config's load timing/lifecycle)
-→ `CategorySpec` (sections and nested subsections) → individual field delegates.
-
----
-
-## Formats
-
-Three serializers are built in:
-
-| Class | Format | File extension |
-|-------|--------|---------------|
-| `JsonConfigSerializer` | JSON | `.json` |
-| `Json5ConfigSerializer` | JSON5 (comments allowed) | `.json5` |
-| `TomlConfigSerializer` | TOML | `.toml` |
-
-Fabric defaults to JSON5, NeoForge defaults to TOML. Override `fileSerializer` on a `ConfigSpec`
-to force a specific format.
-
----
+You describe your settings as Kotlin properties. Archie reads and writes the file, builds the settings screen, and sends server settings to players.
 
 ## Defining a config
 
-Every mod declares exactly one `ConfigContainer` — a singleton `object` that aggregates one or
-more `ConfigSpec`s (discovered automatically from nested objects, same as categories below).
-Each `ConfigSpec` subclasses one of four types depending on when it should load:
-
-| Type | Loads | Where |
-|------|-------|-------|
-| `ConfigSpec.Startup` | Eagerly, synchronously, inside `init()` | Global config folder |
-| `ConfigSpec.Common` | `LifecycleEvent.SETUP` (both sides) | Global config folder |
-| `ConfigSpec.Client` | `ClientLifecycleEvent.CLIENT_SETUP` (client only) | Global config folder |
-| `ConfigSpec.Server` | `LifecycleEvent.SERVER_BEFORE_START` | Per-world `serverconfig/`, synced to clients over the network |
-
 ```kotlin
-object Config : ConfigContainer(MyMod.MOD) {
-    object MyConfig : ConfigSpec.Common(MyMod.MOD, Component.literal("My Config")) {
-        object General : CategorySpec(Component.literal("General"), "general") {
-            val enableFeature by boolean(title = Component.literal("Enable Feature"), default = true)
-            val maxItems      by int(title = Component.literal("Max Items"), default = 64)
-            val prefix        by string(title = Component.literal("Prefix"), default = "prefix")
-        }
-
-        object Advanced : CategorySpec(Component.literal("Advanced"), "advanced") {
-            override val isEnabled get() = General.enableFeature  // hide when parent is off
-
-            val threshold by float(title = Component.literal("Threshold"), default = 0.5f)
-            val mode      by enumSelector(
-                title  = Component.literal("Mode"),
-                kclass = Mode::class,
-                default = Mode.FAST,
-            )
-
-            enum class Mode { FAST, SAFE }
-        }
-    }
-}
-
-// In mod init (common side, both physical sides):
-Config.init()
-```
-
-`categories` (on `ConfigSpec`) and `configs` (on `ConfigContainer`) are **not** overridden lists —
-they're discovered by reflecting over nested objects that subclass `CategorySpec` / `ConfigSpec`
-respectively. Just declare the nested `object`s; there's nothing else to wire up.
-
-`ConfigContainer.init()` is the one entry point to call from common mod init. It initializes every
-nested `ConfigSpec` and, on the client, registers the Cloth Config screen(s) — there is no separate
-client-side init step.
-
-### Multiple configs in one container
-
-A container can hold more than one spec, e.g. separate `Common`/`Client`/`Server` configs:
-
-```kotlin
-object Config : ConfigContainer(MyMod.MOD) {
-    object Common : ConfigSpec.Common(MyMod.MOD) { /* ... */ }
-    object Client : ConfigSpec.Client(MyMod.MOD) { /* ... */ }
-    object Server : ConfigSpec.Server(MyMod.MOD) { /* ... */ }
+object MyConfig : ConfigContainer(MyMod.MOD) {
+	object Common : ConfigSpec.Common(MyMod.MOD) {
+		object Machines : CategorySpec(Component.literal("Machines")) {
+			val speed by intSlider(
+				title = Component.literal("Speed"),
+				comment = Component.literal("Ticks per operation"),
+				min = 1,
+				max = 200,
+				default = 20,
+			)
+			val explode by boolean(Component.literal("Explode when overheated"), default = true)
+		}
+	}
 }
 ```
 
-If the container has exactly one `ConfigSpec`, its screen opens directly. With more than one, the
-container screen shows an "Edit" entry per spec that drills into that spec's own screen (a
-`Server` spec's entry is hidden while not in a world, since it has nothing to load yet).
+There are three levels:
+
+- **`ConfigContainer`**: all of your mod's configs. Make one.
+- **`ConfigSpec`**: one file.
+- **`CategorySpec`**: a section of that file, shown as a tab in the settings screen.
+
+Nested objects are found automatically, so there's no list to keep up to date. Call `init()` once when your mod starts, on both the client and the server:
+
+```kotlin
+MyConfig.init()
+```
+
+Then read a setting like any other property:
+
+```kotlin
+if (MyConfig.Common.Machines.explode) {
+	// boom
+}
+```
+
+## Kinds of config
+
+| Class | Loaded | Saved in |
+|---|---|---|
+| `ConfigSpec.Startup` | Right away, during `init()` | `config/<modid>/` |
+| `ConfigSpec.Common` | During mod setup | `config/<modid>/` |
+| `ConfigSpec.Client` | During client setup | `config/<modid>/` |
+| `ConfigSpec.Server` | When a world starts | `serverconfig/<modid>/` in the world folder |
+
+Reading a setting before its config is loaded throws an exception. So does reading a client config on a dedicated server. If you need a value while registering blocks or items, use `Startup`.
+
+You can have several in one container:
+
+```kotlin
+object MyConfig : ConfigContainer(MyMod.MOD) {
+	object Client : ConfigSpec.Client(MyMod.MOD) { /* ... */ }
+	object Server : ConfigSpec.Server(MyMod.MOD) { /* ... */ }
+}
+```
+
+The file is named after the config's title. Pass `title` and `id` to change the name shown on screen and the file name.
 
 ### Server configs sync over the network
 
-A `ConfigSpec.Server` lives in the world save's `serverconfig/` folder rather than the shared
-config folder, and is `synchronized`: the server pushes it to each joining player (skipped in
-singleplayer), and a client saving changes sends them back to the server to persist and apply,
-instead of writing a local file. No extra wiring is needed for this — it falls out of subclassing
-`ConfigSpec.Server`.
+A `ConfigSpec.Server` belongs to a world. Players receive its values when they join, so the client and the server always agree.
 
----
+Operators (permission level 3 and up) can edit it from the settings screen while they're connected. The change is sent to the server, saved there and passed on to everyone. If anyone else tries, they get a message and the change is undone.
 
-## Field types
+## Settings
 
-Every field-declaration function also takes a `needsRestart: Boolean = false` parameter, wired to
-Cloth Config's "requires restart" indicator on that field.
+Every setting takes a `title`. These are optional:
 
-| Method | Type |
-|--------|------|
+| Parameter | What it does |
+|---|---|
+| `default` | The starting value |
+| `comment` | Shown as a tooltip, and written above the setting in JSON5 and TOML files |
+| `resetKey` | The text of the reset button |
+| `needsRestart` | Tells the player to restart after changing it |
+
+Titles and comments can be translatable. For the comment in the file, Archie uses the player's language if it's loaded and your `en_us.json` if not.
+
+| Function | Value |
+|---|---|
 | `boolean` | `Boolean` |
-| `int` | `Int` |
-| `long` | `Long` |
-| `float` | `Float` |
-| `double` | `Double` |
+| `int`, `long`, `float`, `double` | A number |
+| `intSlider`, `longSlider` | A number between `min` and `max`, shown as a slider |
 | `string` | `String` |
-| `intSlider` | `Int` (with min/max) |
-| `longSlider` | `Long` (with min/max) |
-| `color` | `Color` (ARGB) |
-| `keycode` | `ModifierKeyCode` |
-| `registry` | Any registry entry |
-| `enumSelector` | Any `enum class` |
-| `selector` | Arbitrary list of values |
-| `spec` | Nested `DataSpec` |
+| `color` | `KColor`. Set `alpha = true` to allow transparency |
+| `gradient` | `KGradient`, edited on a preview bar |
+| `keycode` | `CommonKeyCode`, a key with modifiers |
+| `registry` | A block, item or other registry entry |
+| `enumSelector` | An enum value |
+| `selector` | One of a fixed set of values |
+| `spec` | A group of settings, see [Nested settings](#nested-settings) |
+| `configRef` | One of several other configs |
 
-Most types also have list and map variants: `intList`/`intMap`, `longList`/`longMap`,
-`floatList`/`floatMap`, `doubleList`/`doubleMap`, `stringList`/`stringMap`, `specList`/`specMap`,
-`registryList`/`registryMap`, `keycodeList`/`keycodeMap`, `colorList`/`colorMap`. `boolean`,
-`intSlider`, `longSlider`, `enumSelector`, and `selector` don't have list/map variants.
-
----
-
-## Reading values
-
-Config values are plain Kotlin properties — just access them directly:
+Some of these need a bit more information:
 
 ```kotlin
-if (MyConfig.General.enableFeature) {
-    processItems(MyConfig.General.maxItems)
+enum class Mode { FAST, SAFE }
+
+val mode by enumSelector(Component.literal("Mode"), kclass = Mode::class, default = Mode.FAST)
+
+val fuel by registry(
+	title = Component.literal("Fuel"),
+	default = Items.COAL,
+	registry = BuiltInRegistries.ITEM,
+	subclass = Item::class,
+)
+
+val size by selector(
+	title = Component.literal("Size"),
+	kclass = String::class,
+	default = "small",
+	entries = arrayOf("small", "large"),
+)
+```
+
+### Lists and maps
+
+Add `List` or `Map` to the name: `intList`, `stringMap`, `colorList`, `registryList` and so on. Maps have string keys. This works for the number types, `string`, `spec`, `registry`, `keycode` and `color`.
+
+```kotlin
+val blockedDimensions by stringList(Component.literal("Blocked dimensions"))
+val weights by intMap(Component.literal("Weights"), default = mapOf("iron" to 10))
+```
+
+## Nested settings
+
+For a group of settings that belong together, or a list of them, extend `DataSpec`:
+
+```kotlin
+class Ore : DataSpec(Component.literal("Ore")) {
+	var name by string(Component.literal("Name"))
+	var amount by int(Component.literal("Amount"), default = 8)
+}
+
+object World : CategorySpec(Component.literal("World")) {
+	val ores by specList(Component.literal("Ores"), factory = ::Ore)
 }
 ```
 
----
-
-## `CategorySpec` vs `DataSpec`
-
-`DataSpec` is the base class that actually owns the field-declaration DSL (`boolean()`, `int()`,
-`spec()`, ...). `CategorySpec` is a thin `DataSpec` subclass that additionally supports
-`subcategories` for UI grouping under a `ConfigSpec`.
-
-Use `DataSpec` directly (not `CategorySpec`) for nested value types passed to `spec`/`specList`/
-`specMap` — these aren't top-level config sections, so they don't need `subcategories`:
-
-```kotlin
-class Entry : DataSpec(Component.literal("Entry")) {
-    val amount by int(title = Component.literal("Amount"), default = 1)
-}
-
-object General : CategorySpec(Component.literal("General"), "general") {
-    val entries by specList(title = Component.literal("Entries"), factory = ::Entry)
-}
-```
-
----
+`factory` makes an empty one, which Archie then fills in from the file.
 
 ## Subcategories
 
-Use nested `CategorySpec` objects for nested grouping in the UI — like `categories`, `subcategories`
-is discovered automatically, not overridden:
+Categories can contain more categories:
 
 ```kotlin
-object Parent : CategorySpec(Component.literal("Parent"), "parent") {
-    object Child : CategorySpec(Component.literal("Child"), "child") {
-        val value by boolean(title = Component.literal("Toggle"))
-    }
+object World : CategorySpec(Component.literal("World")) {
+	object Caves : CategorySpec(Component.literal("Caves")) {
+		val enabled by boolean(Component.literal("Enabled"), default = true)
+	}
 }
 ```
 
----
+To hide a category when it doesn't apply, override `isEnabled`:
 
-## Cloth Config UI
+```kotlin
+object Overheating : CategorySpec(Component.literal("Overheating")) {
+	override val isEnabled get() = Machines.explode
 
-You don't build the settings screen yourself. `ConfigContainer.client` lazily builds a
-`ClientConfigContainer`, which builds a `ClientConfigSpec` per config (and each `DataSpec` a
-matching `ClientDataSpec`) that mirrors your spec into a Cloth Config `ConfigBuilder` — one
-category per enabled entry. Saving routes through `ConfigSpec.save()` for `Common`/`Client`/
-`Startup` configs, or over the network via `ConfigSpec.Server`'s channel for `Server` configs.
-`ConfigContainer.init()` registers the resulting screen via Architectury's
-`Mod.registerConfigurationScreen`, which surfaces it wherever the platform normally exposes a mod's
-config screen — Mod Menu's mod list on Fabric, the vanilla mod list's "Config" button on NeoForge.
-There's no more Archie-specific Mod Menu/Catalogue entrypoint to register yourself — the dedicated
-`ArchieModMenu`/`ArchieCatalogue` bridge classes were retired along with the old
-`AConfigPlatform.registerScreenHandler` mechanism they depended on. Catalogue still works, though:
-MrCrayfish's [MenuLogue](https://www.curseforge.com/minecraft/mc-mods/menulogue) (a
-`modLocalRuntime` dev dependency on Fabric) bridges Mod Menu's registered config screens into
-Catalogue automatically, so registering via `Mod.registerConfigurationScreen` is enough to reach
-both.
+	val temperature by int(Component.literal("Temperature"), default = 1200)
+}
+```
+
+## Folders
+
+If you have a lot of configs, group them with `ConfigGroup`. It becomes a folder on disk and a page in the settings screen:
+
+```kotlin
+object MyConfig : ConfigContainer(MyMod.MOD) {
+	object Gui : ConfigGroup(Component.literal("GUI")) {
+		// config/mymod/gui/hud.json5
+		object Hud : ConfigSpec.Client(MyMod.MOD, Component.literal("HUD")) { /* ... */ }
+	}
+}
+```
+
+## Changing settings from code
+
+Declare the setting with `var`, assign it, then save:
+
+```kotlin
+MyConfig.Common.Machines.speed = 40
+MyConfig.Common.save()
+```
+
+## Formats
+
+| Class | File | Notes |
+|---|---|---|
+| `Json5ConfigSerializer` | `.json5` | Default on Fabric. Has comments |
+| `TomlConfigSerializer` | `.toml` | Default on NeoForge. Has comments |
+| `JsonConfigSerializer` | `.json` | No comments |
+
+To use the same format on both loaders:
+
+```kotlin
+object Common : ConfigSpec.Common(MyMod.MOD) {
+	override val fileSerializer = Json5ConfigSerializer
+}
+```
+
+The file is written again each time it's loaded, which adds any settings that are new in this version. If it can't be read, Archie logs the error, renames it to end in `.corrupted` and starts over with the defaults.
+
+For another format, implement `IConfigSerializer`.
+
+## The settings screen
+
+`init()` registers the screen for you if [Cloth Config](https://modrinth.com/mod/cloth-config) is installed. Players open it from Mod Menu on Fabric, or from the mod list on NeoForge.
+
+With one config, it opens straight away. With more, there's a page to choose from first. Server configs only show up there while you're in a world.
