@@ -18,11 +18,8 @@ public final class SlotLayerDepthContext
     }
 
     /**
-     * Hands off a depth override computed while still inside {@code renderSlot} (see
-     * AbstractContainerScreenMixin) to the loader-specific mixin that wraps the actual
-     * {@code GuiGraphics#renderItem} call - NeoForge moved that call out of {@code renderSlot}
-     * into its own {@code renderSlotContents} method, so the two can no longer share a
-     * {@code @Unique} field on one mixin class.
+     * Sets the depth to draw the next item at. It's worked out in {@code renderSlot}, but on NeoForge the item is drawn by
+     * another method, so the two mixins share it here.
      */
     public static void setPendingOverride(Float depth)
     {

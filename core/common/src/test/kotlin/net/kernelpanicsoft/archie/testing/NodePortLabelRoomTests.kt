@@ -8,12 +8,8 @@ import org.junit.jupiter.api.Test
 import kotlin.math.roundToInt
 
 /**
- * A node is sized so that its own nodule labels fit beside what it draws, rather than on top of it.
- *
- * The assertions restate the geometry the drawing actually uses - a label starts `radius + gap` from
- * the nodule and runs `width × scale`, and nodules divide an edge into one more part than there are
- * of them - so a change to either side that drifts from the other fails here rather than in a
- * screenshot.
+ * Tests that a node leaves enough room for the labels of its ports beside its content. A label starts `radius + gap` from
+ * the port and is `width * scale` wide, the same as when it's drawn.
  */
 class NodePortLabelRoomTests {
 
@@ -23,7 +19,7 @@ class NodePortLabelRoomTests {
         const val SCALE = 0.5f
     }
 
-    /** Where a label ends, measured inward from the node's own edge, in screen pixels. */
+    /** How far a label reaches into the node, in pixels. */
     private fun labelReach(labelWidth: Int, radius: Int, scale: Float) = radius + GAP + labelWidth * scale
 
     @Test
@@ -39,10 +35,7 @@ class NodePortLabelRoomTests {
         }
     }
 
-    /**
-     * The nodule's own radius is drawn at the canvas's scale, not the label's, so it cannot be
-     * folded into the scaled width - room that ignored it would be short by exactly one radius.
-     */
+    /** The port has the scale of the canvas, and not that of the label. */
     @Test
     fun testRoomCountsTheNoduleAtCanvasScale() {
         val near = resolveNodeLabelRoom(40, portRadius = 1, labelScale = SCALE)
@@ -50,13 +43,13 @@ class NodePortLabelRoomTests {
         assertEquals(8, far - near) { "Four more pixels of radius on each side is eight of width" }
     }
 
-    /** Both sides are served, because the frame centres what it holds. */
+    /** There's the same room on both sides, as the content is centred. */
     @Test
     fun testRoomIsLeftOnBothSides() {
         assertEquals(2 * (2 + GAP + (30 * SCALE)).roundToInt(), resolveNodeLabelRoom(30, 2, SCALE))
     }
 
-    /** A node whose ports have no names at all is left exactly as it was. */
+    /** Without labels, the node's size doesn't change. */
     @Test
     fun testUnnamedPortsAskForNothing() {
         assertEquals(0, resolveNodeLabelRoom(0, 2, SCALE))
@@ -74,7 +67,7 @@ class NodePortLabelRoomTests {
         }
     }
 
-    /** Zoomed out, a label shrinks with the canvas, and so must the room kept for it. */
+    /** Labels get smaller when zooming out, and so does the room for them. */
     @Test
     fun testRoomFollowsTheCanvasZoom() {
         val zoomedOut = resolveNodeLabelRoom(40, portRadius = 1, labelScale = 0.25f)

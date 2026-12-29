@@ -6,15 +6,10 @@ import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
-/**
- * `Table`'s column sizing - the part that makes it a table rather than a stack of rows.
- *
- * A track is measured against every cell crossing it before anything is placed, which is what lets
- * a column of numbers share an edge however many digits each row has.
- */
+/** Tests how the columns and rows of a `Table` are sized. */
 class TableLayoutTests {
 
-    /** Cell widths as [row][column]. */
+    /** Cell widths, as [row][column]. */
     private val widths = arrayOf(
         intArrayOf(20, 60, 30),
         intArrayOf(8, 90, 30),
@@ -39,7 +34,7 @@ class TableLayoutTests {
         }
     }
 
-    /** Rows use the same function with the axes swapped, so a tall cell sets its whole row's height. */
+    /** Rows are sized in the same way, so a high cell makes its row higher. */
     @Test
     fun testRowHeightsUseTheSameSizing() {
         val heights = arrayOf(
@@ -62,7 +57,7 @@ class TableLayoutTests {
         assertEquals(0, tableExtent(intArrayOf(), spacing = 6)) { "An empty table takes no room" }
     }
 
-    /** A table with no rows still has to produce a width per column rather than failing. */
+    /** A table without rows has columns without a width. */
     @Test
     fun testAnEmptyTableSizesToNothing() {
         val columns = tableTrackSizes(trackCount = 2, crossCount = 0, fixedSize = { null }, sizeOf = ::widthOf)

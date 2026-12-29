@@ -8,14 +8,11 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * Hit-testing stops at a clipping ancestor's bounds - see
+ * Tests that nodes can't be clicked where an ancestor cuts them off, see
  * [net.kernelpanicsoft.archie.gui.modifiers.ClipToBoundsModifier].
  *
- * The geometry throughout mirrors the case that exposed this: a 9-wide item grid in a
- * three-row-tall scroll viewport, with far more rows of content than fit. A scissor hid the
- * overflow, but the overflowing rows kept real coordinates further down the screen - on top of
- * the inventory slots below the viewport - and stayed clickable there, so clicking a slot
- * triggered whatever invisible grid cell happened to overlap it instead.
+ * They use a grid in a scrollable area three rows high. The rows further down are hidden, but still have a position, which
+ * can be on top of the slots below.
  */
 class ClipToBoundsHitTestTests {
 
@@ -34,9 +31,8 @@ class ClipToBoundsHitTestTests {
         }
 
     /**
-     * A viewport of [VIEWPORT_HEIGHT] over ten rows of content, scrolled down by [scrolledRows]
-     * the way [net.kernelpanicsoft.archie.gui.composables.containers.Scrollable] does it - by
-     * placing the whole content column at a negative offset. Returns the row at [rowIndex].
+     * A row of ten in an area [VIEWPORT_HEIGHT] high, scrolled down by [scrolledRows] in the same way as a
+     * [net.kernelpanicsoft.archie.gui.composables.containers.Scrollable].
      */
     private fun rowInViewport(rowIndex: Int, scrolledRows: Int = 0, clipped: Boolean = true): LayoutNode {
         val viewport = node(
@@ -59,15 +55,14 @@ class ClipToBoundsHitTestTests {
 
     @Test
     fun testRowOverflowingBelowTheViewportIsNotHitTested() {
-        // Row 5 sits 90px into the content, i.e. well past the 54px viewport - invisible, and
-        // physically over whatever the layout put underneath the scroller.
+        // 90 pixels down, in an area 54 pixels high.
         val hiddenRow = rowInViewport(rowIndex = 5)
         assertFalse(hiddenRow.isBounded(10, VIEWPORT_TOP + 95)) {
             "A row scissored out of the viewport must not take clicks meant for what is under it"
         }
     }
 
-    /** The same geometry with no clipping ancestor still hit-tests - the exclusion comes from the clip, not the coordinates. */
+    /** Without the modifier, a hidden row can still be clicked. */
     @Test
     fun testAnUnclippedContainerStillHitTestsItsOverflow() {
         val overflowingRow = rowInViewport(rowIndex = 5, clipped = false)
@@ -76,7 +71,7 @@ class ClipToBoundsHitTestTests {
         }
     }
 
-    /** Scrolling a row up into view makes it hit-testable, and pushes another out. */
+    /** Scrolling makes one row clickable, and another not. */
     @Test
     fun testScrollingMovesWhichRowsAreHitTestable() {
         val scrolledIntoView = rowInViewport(rowIndex = 4, scrolledRows = 3)
@@ -90,7 +85,7 @@ class ClipToBoundsHitTestTests {
         }
     }
 
-    /** Every clipping ancestor counts, not just the nearest one. */
+    /** An ancestor further up counts as well. */
     @Test
     fun testAnOuterClipAlsoExcludes() {
         val outer = node(x = 0, y = 0, width = 100, height = 40, modifier = Modifier.clipToBounds())

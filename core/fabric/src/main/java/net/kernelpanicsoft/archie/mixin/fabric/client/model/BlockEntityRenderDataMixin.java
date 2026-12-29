@@ -5,10 +5,9 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 
 /**
- * Gives every block entity a {@code getRenderData()} answering from its {@link ModelDataSource},
- * where it is one - so a {@link net.kernelpanicsoft.archie.client.model.DataModel} is handed its data
- * the way Fabric hands any model its block entity's. A block entity overriding the method itself
- * keeps its own answer.
+ * Makes {@code getRenderData()} return the data of a {@link ModelDataSource}, which a
+ * {@link net.kernelpanicsoft.archie.client.model.DataModel} then gets. A block entity that overrides the method isn't
+ * affected.
  */
 @Mixin(BlockEntity.class)
 public abstract class BlockEntityRenderDataMixin {

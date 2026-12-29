@@ -13,12 +13,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Wraps the {@code GuiGraphics#renderItem} call with the depth override
- * {@code AbstractContainerScreenMixin#archie$adjustSlotLayer} computed just before it.
- * NeoForge's own patched {@code AbstractContainerScreen} moves this call out of vanilla's
- * {@code renderSlot} into its own {@code renderSlotContents} extension point (added between
- * NeoForge 20.6.5-beta and 21.1.80), so this targets that method instead - see the Fabric
- * module's own copy of this class, which targets {@code renderSlot} directly.
+ * Draws a slot's item at the depth set by {@code AbstractContainerScreenMixin#archie$adjustSlotLayer}. NeoForge draws it in
+ * {@code renderSlotContents} and not in {@code renderSlot}, so Fabric has its own version of this mixin.
  */
 @Mixin(AbstractContainerScreen.class)
 public abstract class AbstractContainerScreenItemRenderMixin<T extends AbstractContainerMenu> extends Screen implements MenuAccess<T>

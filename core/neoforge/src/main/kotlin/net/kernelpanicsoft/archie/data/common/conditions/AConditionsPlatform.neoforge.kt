@@ -15,11 +15,8 @@ import java.util.stream.Stream
 import net.kernelpanicsoft.archie.data.common.conditions.IACondition as ArchieCondition
 
 /**
- * NeoForge implementation of [AConditionsPlatform], adapting Archie's platform-neutral
- * [ArchieCondition] onto NeoForge's `ICondition` API.
- *
- * Every [ArchieCondition] is wrapped as a [NeoForgeCondition] to cross into NeoForge's condition
- * system, and unwrapped again via [ICondition.archie] when Archie code needs the original back.
+ * Makes each [ArchieCondition] a NeoForge `ICondition`, by wrapping it in a [NeoForgeCondition]. [ICondition.archie] gets
+ * it back.
  */
 actual object AConditionsPlatform
 {

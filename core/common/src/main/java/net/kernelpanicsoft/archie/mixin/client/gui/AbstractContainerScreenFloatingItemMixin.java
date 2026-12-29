@@ -20,14 +20,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Holds back the item that follows the cursor - carried, mid-drag, or snapping back - for screens
- * that asked to draw it themselves; see {@link ScreenOverlayDeferral} for why re-ordering is the
- * only fix available here.
- * <p>
- * Both {@code renderFloatingItem} call sites in {@code render} go through this one redirect, so a
- * snapback animation is deferred on the same terms as the carried stack. Unlike the slot highlight,
- * this needs no per-loader copy: {@code renderFloatingItem(GuiGraphics, ItemStack, int, int,
- * String)} is private and untouched by NeoForge, which patches only its body.
+ * Holds back the item on the cursor for screens that draw it themselves later, see {@link ScreenOverlayDeferral}. This
+ * includes one that is moving back to its slot.
  */
 @Mixin(AbstractContainerScreen.class)
 public abstract class AbstractContainerScreenFloatingItemMixin<T extends AbstractContainerMenu> extends Screen implements MenuAccess<T>, DeferredFloatingItems
@@ -37,12 +31,7 @@ public abstract class AbstractContainerScreenFloatingItemMixin<T extends Abstrac
         super(title);
     }
 
-    /**
-     * What this frame's {@code render} held back. A list because {@code render} can reach the call
-     * twice - a stack snapping back while another is carried - and cleared as it is replayed, so a
-     * frame that defers and then never replays (the screen stopped deferring mid-frame) cannot leak
-     * a stale draw into the next one.
-     */
+    /** The items held back in this frame. There can be two: one on the cursor, and one moving back to its slot. */
     @Unique
     private final List<FloatingItemDraw> archie$deferredFloatingItems = new ArrayList<>();
 

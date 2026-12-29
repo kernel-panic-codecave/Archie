@@ -10,14 +10,7 @@ import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent
 import net.neoforged.fml.event.lifecycle.FMLConstructModEvent
 import net.neoforged.fml.loading.FMLEnvironment
 
-/**
- * NeoForge entrypoint for the mod, registered via the `@Mod` annotation.
- *
- * Delegates all real initialization to [Archie], wiring its lifecycle calls into the NeoForge
- * mod-bus events ([FMLConstructModEvent], [FMLClientSetupEvent], [FMLCommonSetupEvent]),
- * registering the client tick pump used by [ThreadingImpl], and, on a client, the model and shader
- * hooks in [ArchieNeoForgeClient].
- */
+/** Archie's entrypoint on NeoForge. */
 @Mod(Archie.MOD_ID)
 object ArchieNeoForge {
     init {

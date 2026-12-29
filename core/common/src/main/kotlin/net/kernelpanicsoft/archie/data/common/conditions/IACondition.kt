@@ -38,8 +38,7 @@ interface IACondition
 		}
 
 		/**
-		 * Return all the loaded tags for the passed registry, or an empty map if none is available.
-		 * Note that the map and the tags are unmodifiable.
+		 * All tags loaded for [registry], or an empty map if there are none. The map and the tags can't be changed.
 		 */
 		fun <T> getAllTags(registry: ResourceKey<out Registry<T>>): Map<ResourceLocation, Collection<Holder<T>>>
 

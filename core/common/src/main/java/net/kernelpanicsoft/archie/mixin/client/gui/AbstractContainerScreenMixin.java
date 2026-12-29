@@ -26,11 +26,8 @@ public abstract class AbstractContainerScreenMixin<T extends AbstractContainerMe
     }
 
     /**
-     * Computes the depth override and hands it off via {@link SlotLayerDepthContext} rather than
-     * a {@code @Unique} field - the actual {@code GuiGraphics#renderItem} call this override
-     * applies to is wrapped by a loader-specific mixin (NeoForge moved it out of this method into
-     * its own {@code renderSlotContents}, see AbstractContainerScreenItemRenderMixin in each
-     * loader module), so the two can no longer be @Unique fields on the same mixin class.
+     * Works out the depth of a slot's item, and passes it on through {@link SlotLayerDepthContext}. The item is drawn in a
+     * different method on each loader, see AbstractContainerScreenItemRenderMixin.
      */
     @ModifyArgs(method = "renderSlot", at = @At(value = "INVOKE", target = "Lcom/mojang/blaze3d/vertex/PoseStack;translate(FFF)V"))
     private void archie$adjustSlotLayer(Args args, GuiGraphics guiGraphics, Slot slot)

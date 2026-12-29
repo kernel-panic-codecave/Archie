@@ -21,9 +21,8 @@ import java.util.concurrent.Executor
 import java.util.function.Function
 
 /**
- * [ModelLoaders] on Fabric, which has no `"loader"` key of its own: model files naming a registered
- * loader are found and read before models load, then handed to the game as models through Fabric's
- * model resolver.
+ * [ModelLoaders] on Fabric, which doesn't support the `"loader"` key itself. Model files with a registered loader are read
+ * before the others, and given to the game through Fabric's model resolver.
  */
 object FabricGeometry {
 	private val LOGGER = LoggerFactory.getLogger("Archie/ModelLoaders")
@@ -53,7 +52,7 @@ object FabricGeometry {
 			models
 		}, executor)
 
-	/** Deserializes the parts of a vanilla model file, as the game's own model reader does. */
+	/** Reads the parts of a model file in the same way as Minecraft. */
 	private val CONTEXT = object : JsonDeserializationContext {
 		override fun <T> deserialize(json: JsonElement, typeOfT: Type): T = BlockModel.GSON.fromJson(json, typeOfT)
 	}

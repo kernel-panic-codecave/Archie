@@ -11,13 +11,10 @@ actual object AGameTestPlatform
 	private const val GAMETEST_PROP = "archie.gametest"
 
 	/**
-	 * True when running under one of Archie's own GameTest run configs.
+	 * Whether this is a game test run.
 	 *
-	 * Deliberately reads [GAMETEST_PROP] instead of `FabricGameTestHelper.ENABLED` - Loom's
-	 * generated dev-launch config shares a single property bucket per environment, so a flag set
-	 * on the `gametestClient` run can leak into the plain `client` run's bucket too (observed on
-	 * the NeoForge side; kept consistent here). [GAMETEST_PROP] is a property Archie's own build
-	 * sets exclusively on its `gametest`/`gametestClient` runs, so it isn't affected by that leak.
+	 * Uses a property of Archie's own. Loom can pass those of the test run to the normal client as well, so Fabric's can't be
+	 * relied on.
 	 */
 	actual val isGameTest: Boolean
 		get() = System.getProperty(GAMETEST_PROP)?.toBoolean() == true

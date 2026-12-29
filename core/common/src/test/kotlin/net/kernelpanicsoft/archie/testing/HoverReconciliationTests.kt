@@ -10,17 +10,12 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * Hover is reconciled from each node's own recorded state, not from cursor deltas.
- *
- * Two failures motivated this. Hover transitions used to be derived by comparing the current
- * cursor position against the previous one, so anything that moved *under* a stationary cursor -
- * a scroll, a filter, results arriving - fired nothing and left the old cell highlighted. And
- * ENTER/EXIT were dispatched as one shared consumable event, so the first node to handle it
- * consumed it and any other node that also needed to transition was skipped, stranding it hovered.
+ * Tests that hovering depends on where the nodes are now, and not on the mouse moving, and that every node that changes is
+ * told about it.
  */
 class HoverReconciliationTests {
 
-    /** Records the enter/exit events a node receives, in order, as "+name" / "-name". */
+    /** The events a node gets, in order, as "+name" for entering and "-name" for leaving. */
     private class Recorder {
         val events = mutableListOf<String>()
     }
@@ -49,7 +44,7 @@ class HoverReconciliationTests {
         reconcilePointerHover(root, 5.0, 5.0)
         assertEquals(listOf("+cell"), recorder.events)
 
-        // Still inside - no repeat.
+        // Still inside, so there's no other event.
         reconcilePointerHover(root, 6.0, 6.0)
         assertEquals(listOf("+cell"), recorder.events)
 
@@ -57,7 +52,7 @@ class HoverReconciliationTests {
         assertEquals(listOf("+cell", "-cell"), recorder.events)
     }
 
-    /** The scroll case: the cursor never moves, the content does. */
+    /** The content moves, as when scrolling, and the mouse doesn't. */
     @Test
     fun testContentMovingUnderAStationaryCursorReconciles() {
         val recorder = Recorder()
@@ -68,7 +63,7 @@ class HoverReconciliationTests {
         reconcilePointerHover(root, 5.0, 5.0)
         assertEquals(listOf("+cell"), recorder.events)
 
-        // Scrolled out from under the cursor, which has not moved.
+        // Moved away from the mouse.
         cell.y = 100
         reconcilePointerHover(root, 5.0, 5.0)
         assertEquals(listOf("+cell", "-cell"), recorder.events) {
@@ -76,7 +71,7 @@ class HoverReconciliationTests {
         }
     }
 
-    /** Two nodes transitioning in one pass: neither may swallow the other's event. */
+    /** Two nodes change at once, and both get their event. */
     @Test
     fun testEveryTransitioningNodeIsNotified() {
         val recorder = Recorder()
@@ -89,14 +84,14 @@ class HoverReconciliationTests {
         reconcilePointerHover(root, 5.0, 5.0)
         assertEquals(listOf("+left"), recorder.events)
 
-        // One move that leaves `left` and enters `right`.
+        // Leaves `left` and enters `right`.
         reconcilePointerHover(root, 25.0, 5.0)
         assertEquals(setOf("-left", "+right"), recorder.events.drop(1).toSet()) {
             "Both the node being left and the node being entered must be notified in one pass"
         }
     }
 
-    /** A node and the ancestor containing it both track the pointer. */
+    /** A node and its parent are both hovered. */
     @Test
     fun testNestedNodesBothTransition()
     {

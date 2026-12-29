@@ -11,11 +11,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
 /**
- * Fabric implementation of [ADedicatedServerPlatform].
- *
- * Boots a real dedicated server ([Main.main]) on a daemon thread and hands the resulting
- * [DedicatedServer] back through [ADedicatedServerPlatformInternal], which `ServerMixin` feeds
- * via [ADedicatedServerPlatformInternal.captureRunningServer] once the server instance exists.
+ * Starts a dedicated server on a thread of the same process. `ServerMixin` reports it to
+ * [ADedicatedServerPlatformInternal] once it exists.
  */
 actual object ADedicatedServerPlatform {
     /** Baseline `server.properties` for a headless, single-player-only GameTest server; overridden by caller-supplied properties. */
@@ -27,10 +24,8 @@ actual object ADedicatedServerPlatform {
     }
 
     /**
-     * Writes `server.properties`/`eula.txt` into [serverDirectory], launches vanilla's dedicated
-     * server entrypoint on a background thread, and blocks up to [timeoutSeconds] for it to report
-     * back via [ADedicatedServerPlatformInternal]. Falls back to the last captured server instance
-     * if the wait times out but a server is already up and listening.
+     * Starts a dedicated server and waits until it's running, for up to [timeoutSeconds]. Writes `server.properties` and
+     * `eula.txt` to [serverDirectory] first.
      */
     actual fun start(serverDirectory: Path, serverProperties: Properties, timeoutSeconds: Long): Any {
         Files.createDirectories(serverDirectory)

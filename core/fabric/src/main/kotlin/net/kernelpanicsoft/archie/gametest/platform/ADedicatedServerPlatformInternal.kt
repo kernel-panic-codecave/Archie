@@ -13,7 +13,11 @@ object ADedicatedServerPlatformInternal {
     private val bootstrapFutureRef = AtomicReference<CompletableFuture<DedicatedServer>?>(null)
     private val latestCapturedServerRef = AtomicReference<DedicatedServer?>(null)
 
-    /** Starts a new bootstrap wait, clearing any previously captured server. Throws if a bootstrap is already in progress. */
+    /**
+     * Starts waiting for a server, forgetting the last one.
+     *
+     * @throws IllegalStateException if it's already waiting for one
+     */
     fun beginBootstrap(): CompletableFuture<DedicatedServer> {
         val future = CompletableFuture<DedicatedServer>()
         latestCapturedServerRef.set(null)

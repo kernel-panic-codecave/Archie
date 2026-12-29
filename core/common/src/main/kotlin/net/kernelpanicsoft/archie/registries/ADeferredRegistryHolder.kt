@@ -37,14 +37,14 @@ abstract class ADeferredRegistryHolder<T> private constructor(
 	private val registry: DeferredRegister<T> = DeferredRegister.create(mod.modId, registryKey)
 
 	/**
-	 * Registers the entries. Call once when your mod starts. On the client, [initClient] runs once they exist,
-	 * see [waitForRegistry].
+	 * Registers the entries. Call once when your mod starts.
 	 */
 	open fun init()
 	{
 		registry.register()
 	}
 
+	/** Runs [listener] once the entries exist, for example to register a screen or renderer for one. */
 	fun listen(listener: () -> Unit)
 	{
 		waitForRegistry(mod, registryKey, listener)

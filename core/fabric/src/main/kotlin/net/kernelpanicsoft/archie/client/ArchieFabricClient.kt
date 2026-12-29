@@ -5,8 +5,8 @@ import net.kernelpanicsoft.archie.client.model.FabricGeometry
 import net.kernelpanicsoft.archie.client.shader.ArchieShaders
 
 /**
- * Archie's client hooks on Fabric - kept out of [net.kernelpanicsoft.archie.ArchieFabric] because
- * the events they name exist only on the client.
+ * Archie's client setup on Fabric. Separate from [net.kernelpanicsoft.archie.ArchieFabric], because the classes it uses
+ * don't exist on a server.
  */
 object ArchieFabricClient {
 	/** Hooks what Archie's cross-loader client registries need into Fabric's client events. */

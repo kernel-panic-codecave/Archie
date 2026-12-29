@@ -6,14 +6,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * [LayoutNode.isAttachedTo] is what lets a cached node be trusted across recompositions.
+ * Tests [LayoutNode.isAttachedTo], which tells whether a stored node is still part of the tree. One that was removed is
+ * never measured again, so its position would be out of date.
  *
- * `Layer.rootContainerNode` used to be a `by lazy`, so once recomposition replaced the
- * RootContainer node the layer kept folding `screenPos`/`screenSize` over the detached original -
- * which is never measured again, so a container screen's origin, and the clip rect its vanilla
- * slots render through, froze at pre-recomposition values until the GUI was reopened.
- *
- * Attach/detach here mirrors what `LayoutNodeApplier` does: insert sets `parent`, remove clears it.
+ * As in `LayoutNodeApplier`, adding a node sets its `parent`, and removing it clears that.
  */
 class NodeAttachmentTests {
 
@@ -51,7 +47,7 @@ class NodeAttachmentTests {
         }
     }
 
-    /** Detaching a subtree's top strands everything under it, however deep. */
+    /** Removing a node also detaches everything below it. */
     @Test
     fun testDetachingASubtreeStrandsItsDescendants() {
         val root = LayoutNode("Root")
@@ -64,7 +60,7 @@ class NodeAttachmentTests {
         assertFalse(leaf.isAttachedTo(root)) { "A descendant of a removed node must not report as attached" }
     }
 
-    /** Replacing the container, the case that actually bit: the old one must not still look live. */
+    /** A container that was replaced isn't attached any more. */
     @Test
     fun testAReplacedContainerDoesNotMasqueradeAsCurrent() {
         val root = LayoutNode("Root")

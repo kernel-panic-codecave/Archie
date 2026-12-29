@@ -18,15 +18,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * NeoForge-specific counterpart to AbstractContainerScreenMixin#archie$clipSlotHighlight: NeoForge
- * moved the per-slot highlight draw out of the plain static {@code renderSlotHighlight(GuiGraphics,
- * int, int, int)} helper vanilla's {@code render} calls directly, replacing that call site with a
- * new protected instance overload {@code renderSlotHighlight(GuiGraphics, Slot, int, int, float)}
- * (added between NeoForge 20.6.5-beta and 21.1.80) that computes the slot's own pixel position and
- * highlight color before delegating to a *different* static overload. The clip rect this mixin
- * applies is keyed on the highlight's actual pixel position, so it reads that from the Slot
- * directly (slot.x/slot.y) rather than from this overload's int/int params, which are mouseX/mouseY
- * here, not the highlight position.
+ * Cuts off the highlight of a hovered slot at the edge of a scrollable area. NeoForge has its own method for the
+ * highlight, so Fabric has its own version of this mixin. The method's int parameters are the mouse's position, so that of
+ * the highlight is taken from the slot.
  */
 @Mixin(AbstractContainerScreen.class)
 public abstract class AbstractContainerScreenSlotHighlightMixin<T extends AbstractContainerMenu> extends Screen implements MenuAccess<T>, DeferredSlotHighlights
@@ -44,8 +38,7 @@ public abstract class AbstractContainerScreenSlotHighlightMixin<T extends Abstra
     {
         if (this instanceof ScreenOverlayDeferral deferral && deferral.defersScreenOverlays())
         {
-            // Held back rather than drawn here - see ScreenOverlayDeferral. Only the args are kept;
-            // the clip is recomputed at replay time, when the layout it depends on has settled.
+            // Drawn later, see ScreenOverlayDeferral. The area to cut it off at is worked out then, once the layout is known.
             this.archie$deferredHighlight = slot;
             this.archie$deferredMouseX = mouseX;
             this.archie$deferredMouseY = mouseY;
@@ -55,7 +48,7 @@ public abstract class AbstractContainerScreenSlotHighlightMixin<T extends Abstra
         this.archie$drawSlotHighlight(guiGraphics, slot, mouseX, mouseY, partialTick);
     }
 
-    /** The one hovered slot's highlight, held back this frame - at most one, since only one slot is hovered. */
+    /** The slot whose highlight was held back in this frame. There's at most one, the hovered slot. */
     @Unique
     private Slot archie$deferredHighlight;
     @Unique

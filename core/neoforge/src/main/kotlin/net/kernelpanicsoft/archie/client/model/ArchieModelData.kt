@@ -5,9 +5,8 @@ import net.neoforged.neoforge.client.model.data.ModelData
 import net.neoforged.neoforge.client.model.data.ModelProperty
 
 /**
- * How a [ModelDataSource]'s answer rides in NeoForge model data. Kept apart from [ArchieModels]
- * because every block entity reaches it, on a dedicated server too, where nothing of a model may be
- * loaded.
+ * Puts the data of a [ModelDataSource] into NeoForge's model data. Separate from [ArchieModels], because block entities use
+ * it on a server too, where the model classes don't exist.
  */
 object ArchieModelData {
 	/** Where a [ModelDataSource]'s answer is kept in a block's model data. */

@@ -9,11 +9,8 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * How a turned backdrop layer moves when the canvas is panned - see [ParallaxStyle].
- *
- * The offset is applied in the texture's own space while what is drawn through it has already been
- * turned, so the two interact. These pin which way round that goes for each style, because the
- * difference is invisible in the code and obvious only on screen.
+ * Tests how a rotated background layer moves when the canvas is panned, see [ParallaxStyle]. The offset is applied to the
+ * texture before it's rotated, so each style has to handle the angle in its own way.
  */
 class CanvasLayerParallaxTests {
 
@@ -27,16 +24,16 @@ class CanvasLayerParallaxTests {
 		parallax = 1f,
 	)
 
-	/** A quarter turn sends a sideways pan straight down the other axis. */
+	/** At a quarter turn, panning sideways moves the texture along its other axis. */
 	@Test
     fun testAnOrthogonalLayerTurnsItsPanToMatchItsSampling() {
 		val offset = resolveLayerOffset(layer(90f, ParallaxStyle.ORTHOGONAL), panX = 100, panY = 0, seconds = 0.0)
-		// -100 along x, turned a quarter clockwise, is -100 along y and nothing along x.
+		// -100 along x becomes -100 along y.
 		assertEquals(0f, offset[0]) { "Expected a quarter turn to leave nothing on the first axis" }
 		assertEquals(900f, offset[1]) { "Expected the pan to land on the second axis, wrapped into the tile" }
 	}
 
-	/** The same layer left relative keeps the pan on the axis it was made on. */
+	/** A relative layer keeps the pan on the same axis of the texture. */
 	@Test
 	fun testARelativeLayerLeavesItsPanAlone() {
 		val offset = resolveLayerOffset(layer(90f, ParallaxStyle.RELATIVE), panX = 100, panY = 0, seconds = 0.0)
@@ -44,7 +41,7 @@ class CanvasLayerParallaxTests {
 		assertEquals(0f, offset[1]) { "Expected nothing on the other axis" }
 	}
 
-	/** With nothing turned, the two styles cannot differ. */
+	/** Without rotation, both styles do the same. */
 	@Test
 	fun testTheStylesAgreeOnAnUnturnedLayer() {
 		val relative = resolveLayerOffset(layer(0f, ParallaxStyle.RELATIVE), 37, -19, 0.0)
@@ -53,12 +50,7 @@ class CanvasLayerParallaxTests {
 		assertEquals(relative[1], orthogonal[1])
 	}
 
-	/**
-	 * A drift is the layer's own movement and keeps the layer's own axes, whatever the style.
-	 *
-	 * The counterpart to [testAnOrthogonalLayerTurnsItsPanToMatchItsSampling]: an orthogonal layer
-	 * answers the *viewer* squarely, while a starfield still rises the way it is angled.
-	 */
+	/** A layer drifts along the texture's own axes in either style. */
 	@Test
 	fun testDriftKeepsItsOwnAngleWhateverTheStyle() {
 		for (style in ParallaxStyle.entries) {
@@ -76,7 +68,7 @@ class CanvasLayerParallaxTests {
 		}
 	}
 
-	/** Whatever the angle, an offset stays inside one tile - the sampling wraps and so must this. */
+	/** The texture repeats, so an offset is always within one tile. */
 	@Test
 	fun testAnOffsetAlwaysLandsInsideOneTile() {
 		for (rotation in intArrayOf(0, 17, 90, 180, 271, 8642)) {

@@ -14,11 +14,8 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 
 /**
- * Fabric implementation of [AConditionsPlatform], adapting Archie's platform-neutral [IACondition]
- * onto Fabric's `ResourceCondition` API (`fabric-resource-conditions-api-v1`).
- *
- * Every [IACondition] is wrapped as a [FabricCondition] to cross into Fabric's condition system,
- * and unwrapped again via [ResourceCondition.archie] when Archie code needs the original back.
+ * Makes each [IACondition] a Fabric `ResourceCondition`, by wrapping it in a [FabricCondition]. [ResourceCondition.archie]
+ * gets it back.
  */
 actual object AConditionsPlatform
 {

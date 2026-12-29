@@ -10,8 +10,8 @@ import net.neoforged.neoforge.client.event.ModelEvent
 import net.neoforged.neoforge.client.event.RegisterShadersEvent
 
 /**
- * Archie's client hooks on NeoForge's mod bus - kept out of [net.kernelpanicsoft.archie.ArchieNeoForge]
- * because the events they name exist only on the client.
+ * Archie's client setup on NeoForge. Separate from [net.kernelpanicsoft.archie.ArchieNeoForge], because the classes it
+ * uses don't exist on a server.
  */
 object ArchieNeoForgeClient {
 	/** Listens on [bus] for what Archie's cross-loader client registries need. */

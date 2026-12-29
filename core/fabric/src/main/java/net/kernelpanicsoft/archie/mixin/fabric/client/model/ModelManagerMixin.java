@@ -15,8 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Map;
 
 /**
- * Runs {@link ModelBakeEvents} once every model is baked and before any block state is matched to
- * one - the point NeoForge fires {@code ModelEvent.ModifyBakingResult}, over the same map.
+ * Runs {@link ModelBakeEvents} after the models are baked and before block states use them, when NeoForge fires
+ * {@code ModelEvent.ModifyBakingResult}.
  */
 @Mixin(ModelManager.class)
 public abstract class ModelManagerMixin {

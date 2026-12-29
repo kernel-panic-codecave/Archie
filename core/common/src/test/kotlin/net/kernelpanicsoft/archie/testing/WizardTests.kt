@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** Navigation and slide geometry for `Wizard`, both of which are easy to get off by one or backwards. */
+/** Tests changing the pages of a `Wizard`, and where they are during the animation. */
 class WizardTests {
 
     private fun state(initialIndex: Int = 0) = WizardState(initialIndex)
@@ -52,7 +52,7 @@ class WizardTests {
         assertEquals(1, wizard.direction) { "A jump forward is still a forward slide" }
     }
 
-    /** A move to the page already showing is not a transition and must not restart one. */
+    /** Going to the current page doesn't start an animation. */
     @Test
     fun testMovingToTheCurrentPageIsInert() {
         val wizard = state()
@@ -65,7 +65,7 @@ class WizardTests {
         assertEquals(-1, wizard.direction) { "A no-op move must leave the slide direction alone" }
     }
 
-    /** A page list that shrinks under the wizard must not leave the index off the end. */
+    /** If there are fewer pages than before, the index is still that of a page. */
     @Test
     fun testIndexIsClampedWhenPagesDisappear() {
         val wizard = state()
@@ -88,7 +88,7 @@ class WizardTests {
         assertEquals(-1, wizard.direction) { "Reset reads as going back, not forward" }
     }
 
-    /** Forward: the new page enters from the right, the old one leaves to the left. */
+    /** Going forward, the new page comes from the right and the old one leaves to the left. */
     @Test
     fun testForwardSlideBringsTheNewPageInFromTheRight() {
         val width = 162
@@ -102,7 +102,7 @@ class WizardTests {
         assertEquals(0, inEnd) { "The incoming page ends filling the viewport" }
     }
 
-    /** Back mirrors it exactly. */
+    /** Going back is the other way round. */
     @Test
     fun testBackSlideMirrorsForward() {
         val width = 162
@@ -116,7 +116,7 @@ class WizardTests {
         assertEquals(0, inEnd)
     }
 
-    /** Mid-slide the two pages stay exactly one width apart, so no gap or overlap shows. */
+    /** The pages are always next to each other, without a gap. */
     @Test
     fun testPagesStayAdjacentThroughoutTheSlide() {
         val width = 162
@@ -132,22 +132,18 @@ class WizardTests {
     }
 
     /**
-     * The composition that starts a transition must keep the outgoing page.
-     *
-     * This is the regression that made the slide do nothing at all: the animation's progress still
-     * reads as finished on that pass, and clearing the outgoing page from it left a single composed
-     * page with nothing to slide against.
+     * The old page is kept right after the change. The animation still reads as finished then, but it's only about to start.
      */
     @Test
     fun testTheOutgoingPageSurvivesTheFirstPass() {
         val transition = WizardTransition(initialIndex = 0)
         val pages = 0..2
 
-        // Settled on page 0: no transition, nothing outgoing.
+        // On page 0, without an animation.
         assertEquals(1f, transition.advance(currentIndex = 0, pageIndices = pages, rawProgress = 1f))
         assertNull(transition.outgoingIndex)
 
-        // The page changed, but the animation has not restarted yet and still reports 1f.
+        // The page has changed, and the animation still reports 1 from before.
         val startProgress = transition.advance(currentIndex = 1, pageIndices = pages, rawProgress = 1f)
         assertEquals(0, transition.outgoingIndex) { "The page being left must stay composed to slide against" }
         assertEquals(0f, startProgress) { "A stale 1f must be drawn as the start of the slide, not its end" }
@@ -181,7 +177,7 @@ class WizardTests {
         assertNull(transition.outgoingIndex) { "A settled wizard must compose one page only" }
     }
 
-    /** A page change part-way through another one restarts against whatever was showing. */
+    /** If the page changes during an animation, a new one starts from the page shown. */
     @Test
     fun testAChangeMidSlideRetargetsTheTransition() {
         val transition = WizardTransition(initialIndex = 0)
@@ -196,7 +192,7 @@ class WizardTests {
         assertEquals(0f, progress) { "The new slide starts from the beginning" }
     }
 
-    /** A page that no longer exists cannot be composed to slide against. */
+    /** A page that was removed isn't shown as the old one. */
     @Test
     fun testAnOutgoingPageOutsideTheListIsDropped() {
         val transition = WizardTransition(initialIndex = 5)

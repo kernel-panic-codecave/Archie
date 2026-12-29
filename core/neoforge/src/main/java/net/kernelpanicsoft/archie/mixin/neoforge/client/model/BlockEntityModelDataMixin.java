@@ -6,14 +6,13 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import org.spongepowered.asm.mixin.Mixin;
 
 /**
- * Gives every block entity a {@code getModelData()} answering from its
- * {@link net.kernelpanicsoft.archie.client.model.ModelDataSource}, where it is one - so a
- * {@link net.kernelpanicsoft.archie.client.model.DataModel} is handed its data the way NeoForge
- * hands any model its own. A block entity overriding the method itself keeps its own answer.
+ * Makes {@code getModelData()} return the data of a {@link net.kernelpanicsoft.archie.client.model.ModelDataSource}, which a
+ * {@link net.kernelpanicsoft.archie.client.model.DataModel} then gets. A block entity that overrides the method isn't
+ * affected.
  */
 @Mixin(BlockEntity.class)
 public abstract class BlockEntityModelDataMixin {
-	/** This block entity's model data - see {@link ArchieModelData#of}. */
+	/** The block entity's model data, see {@link ArchieModelData#of}. */
 	public ModelData getModelData() {
 		return ArchieModelData.of((BlockEntity) (Object) this);
 	}

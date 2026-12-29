@@ -16,12 +16,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
 /**
- * Vanilla's per-slot hover highlight is drawn via a static helper that only takes the slot's raw
- * x/y/blitOffset - there's no per-slot instance override point to clip it the way
- * AbstractContainerScreenMixin#archie$adjustSlotLayer clips the item icon, so this redirects the
- * call site directly instead. NeoForge's own patched {@code AbstractContainerScreen} calls a
- * different, newer overload here, hence a per-loader mixin - see the NeoForge module's own copy
- * of this class.
+ * Cuts off the highlight of a hovered slot at the edge of a scrollable area. NeoForge calls a different method for it, so
+ * it has its own version of this mixin.
  */
 @Mixin(AbstractContainerScreen.class)
 public abstract class AbstractContainerScreenSlotHighlightMixin<T extends AbstractContainerMenu> extends Screen implements MenuAccess<T>, DeferredSlotHighlights
@@ -36,8 +32,7 @@ public abstract class AbstractContainerScreenSlotHighlightMixin<T extends Abstra
     {
         if (this instanceof ScreenOverlayDeferral deferral && deferral.defersScreenOverlays())
         {
-            // Held back rather than drawn here - see ScreenOverlayDeferral. Only the args are kept;
-            // the clip is recomputed at replay time, when the layout it depends on has settled.
+            // Drawn later, see ScreenOverlayDeferral. The area to cut it off at is worked out then, once the layout is known.
             this.archie$deferredHighlightX = x;
             this.archie$deferredHighlightY = y;
             this.archie$deferredBlitOffset = blitOffset;
@@ -47,7 +42,7 @@ public abstract class AbstractContainerScreenSlotHighlightMixin<T extends Abstra
         this.archie$drawSlotHighlight(guiGraphics, x, y, blitOffset);
     }
 
-    /** The one hovered slot's highlight, held back this frame - at most one, since only one slot is hovered. */
+    /** Whether a highlight was held back in this frame. There's at most one, for the hovered slot. */
     @Unique
     private boolean archie$hasDeferredHighlight;
     @Unique
