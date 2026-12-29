@@ -83,8 +83,7 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 	fun content()
 	{
 		val layerManager = LocalLayerManager.current
-		var syncedValue by observeProperty("test", "")
-		val test = syncedValue ?: ""
+		var test by observeProperty { "" }
 		Theme {
 			Box(modifier = Modifier.width(contentWidth + 16)) {
 				TabContainerPanel(contentWidth) {
@@ -105,10 +104,10 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 
 								when (showcase) {
 									TestKind.LAYOUTS -> LayoutsShowcase(test)
-									TestKind.INPUTS -> InputsShowcase(test) { syncedValue = it }
+									TestKind.INPUTS -> InputsShowcase(test) { test = it }
 									TestKind.SCROLLING -> ScrollingShowcase()
 									TestKind.LAYERS -> LayerShowcase(test) { updated ->
-										syncedValue = updated
+										test = updated
 									}
 									TestKind.TABS -> TabShowcase()
 									TestKind.TREE -> TreeShowcase()
@@ -117,7 +116,7 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 								Button(onClick = {
 									layerManager.confirmDialog(
 										title = Component.literal("Update Synced Value"),
-										onConfirm = { syncedValue = "Saved @ ${System.currentTimeMillis() % 100000}" },
+										onConfirm = { test = "Saved @ ${System.currentTimeMillis() % 100000}" },
 									) {
 										Text(Component.literal("This writes to the synced block-entity property."), dropShadow = false)
 									}

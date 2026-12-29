@@ -12,6 +12,7 @@ import net.kernelpanicsoft.archie.gametest.internal.tests.ComposeRenderingTests
 import net.kernelpanicsoft.archie.gametest.internal.tests.InputComponentsGameTest
 import net.kernelpanicsoft.archie.gametest.internal.tests.LayoutComponentsGameTest
 import net.kernelpanicsoft.archie.gametest.internal.tests.NodeTreeViewGameTest
+import net.kernelpanicsoft.archie.gametest.internal.tests.SyncedStateGameTest
 import net.kernelpanicsoft.archie.gametest.internal.tests.ModalComponentsGameTest
 import net.kernelpanicsoft.archie.gametest.internal.tests.TreeSerializationGameTest
 
@@ -42,6 +43,7 @@ internal fun AGametestEvents.ArchieGameTestBuilder.archieGameTests()
 		register<NodeTreeViewGameTest>()
 		register<ClientModelGameTest>()
 		register<ModalComponentsGameTest>()
+		register<SyncedStateGameTest>()
 		register<TreeSerializationGameTest>()
 	}
 	server {

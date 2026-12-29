@@ -4,25 +4,27 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import net.kernelpanicsoft.archie.config.toSnakeCase
 import net.kernelpanicsoft.archie.networking.ArchieNetworkChannel
 import net.minecraft.core.BlockPos
 
 /**
- * Client-side state holder for a block entity's synchronized properties.
+ * The client's copy of a block entity's synced fields, as Compose state. Fields go by the snake_case
+ * name they're saved under.
  *
- * Each property is wrapped in a Compose [MutableState], allowing composables to react
- * to changes automatically through recomposition.
- *
- * @param pos The block position of the block entity.
+ * @param pos the block entity's position
  */
 class ComposeBlockEntityState(
     val pos: BlockPos,
 ) {
-    /** Map of property names to their Compose state values */
+    /** The state of each field. */
     val propertyStates = mutableMapOf<String, MutableState<Any?>>()
 
-    /** Serializers used to encode/decode each observed property, keyed by property name. */
+    /** The serializer of each field that has been observed. */
     val propertySerializers = mutableMapOf<String, KSerializer<out Any>>()
+
+    /** Values received before their field was observed, which can't be decoded without its serializer. */
+    private val undecoded = mutableMapOf<String, BlockEntityStatePacket.SerializedValue>()
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> anySerializer(serializer: KSerializer<T>): KSerializer<out Any> = serializer as KSerializer<out Any>
@@ -38,26 +40,25 @@ class ComposeBlockEntityState(
     }
 
     /**
-     * Gets or creates a Compose state for a property with a specific type.
+     * The state of a field, created if needed. Setting its value also sends it to the server.
      *
-     * @param propertyName The name of the property.
-     * @param initialValue The initial value (optional, defaults to null).
-     * @param T The expected type of the property.
-     * @return A [MutableState] of type T that can be observed in composables.
+     * @param propertyName the field's name, in camelCase or snake_case
+     * @param serializer reads and writes the field's type
+     * @param initialValue the value until the server has sent one
      */
     fun <T> observeProperty(
         propertyName: String,
         serializer: KSerializer<T>,
         initialValue: T? = null,
     ): MutableState<T?> {
-        propertySerializers[propertyName] = anySerializer(serializer)
-        return getOrCreateState(propertyName, initialValue)
+        val key = propertyName.toSnakeCase()
+        propertySerializers[key] = anySerializer(serializer)
+        @Suppress("UNCHECKED_CAST")
+        val received = undecoded.remove(key)?.deserialize(serializer as KSerializer<out Any>) as T?
+        return getOrCreateState(key, received ?: initialValue)
     }
 
-    /**
-     * A [MutableState] delegate that forwards writes to [ComposeBlockEntityState.sendUpdatedProperty],
-     * so setting [value] from a composable both updates local state and pushes the change to the server.
-     */
+    /** State that sends its value to the server when set. */
     class PropertyState<T>(private val state: ComposeBlockEntityState, private val propertyName: String, internal val mutableState: MutableState<T>) : MutableState<T> by mutableState
     {
         override var value: T
@@ -69,30 +70,20 @@ class ComposeBlockEntityState(
             }
     }
 
-    /**
-     * Updates a property value from a network packet.
-     *
-     * If the property doesn't exist yet, it will be created.
-     *
-     * @param propertyName The name of the property.
-     * @param value The new serialized value from the network packet.
-     */
+    /** Applies a value received from the server. */
     fun updateProperty(propertyName: String, value: BlockEntityStatePacket.SerializedValue) {
-        val deserializedValue = value.deserialize(propertySerializers[propertyName])
-        val state = propertyStates.computeIfAbsent(propertyName) {
-            mutableStateOf(deserializedValue)
+        val serializer = propertySerializers[propertyName]
+        if (serializer == null && value is BlockEntityStatePacket.SerializedValue.CBORValue) {
+            undecoded[propertyName] = value
+            return
         }
-        state.value = deserializedValue
+        val deserializedValue = value.deserialize(serializer)
+        // Set underneath the PropertyState: setting its own value would send this straight back to the
+        // server, over whatever the field has become since.
+        (getOrCreateState<Any?>(propertyName, deserializedValue) as PropertyState<Any?>).mutableState.value = deserializedValue
     }
 
-    /**
-     * Updates a property value and sends the change to the server.
-     *
-     * This method should be called when a client-side interaction changes a property.
-     *
-     * @param propertyName The name of the property.
-     * @param value The new value.
-     */
+    /** Sends a value to the server. Does nothing if the field has never been observed. */
     fun <T> sendUpdatedProperty(propertyName: String, value: T) {
         val serializer = typedSerializer<T>(propertyName) ?: run {
             println("No serializer found for property $propertyName. Cannot send update to server.")
@@ -106,42 +97,23 @@ class ComposeBlockEntityState(
 
 
 
-    /**
-     * Gets the current value of a property.
-     *
-     * @param propertyName The name of the property.
-     * @return The property value, or null if not tracked.
-     */
+    /** The current value of a field, or `null` if there is none. */
     fun getProperty(propertyName: String): Any? {
         return propertyStates[propertyName]?.value
     }
 
-    /**
-     * Gets the current value of a property with type casting.
-     *
-     * @param propertyName The name of the property.
-     * @param T The expected type.
-     * @return The property value cast to T, or null if not found/wrong type.
-     */
+    /** The current value of a field, or `null` if there is none. The type isn't checked. */
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> getPropertyTyped(propertyName: String): T? {
         return propertyStates[propertyName]?.value as? T
     }
 
-    /**
-     * Clears all tracked properties.
-     *
-     * Useful when the block entity is unloaded or the state is no longer needed.
-     */
+    /** Forgets every field. */
     fun clear() {
         propertyStates.clear()
     }
 
-    /**
-     * Gets all currently tracked properties.
-     *
-     * @return A map of property names to their current values.
-     */
+    /** The current value of every field. */
     fun getAllProperties(): Map<String, Any?> {
         return propertyStates.mapValues { (_, state) -> state.value }
     }
