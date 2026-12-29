@@ -33,32 +33,17 @@ import kotlin.coroutines.CoroutineContext
 val LocalScreen: ProvidableCompositionLocal<ComposeScreen> =
     compositionLocalOf { throw IllegalStateException("Screen has not been provided") }
 
-/**
- * Provides the hosting vanilla [Screen], regardless of whether it's a [ComposeScreen] or a
- * [ComposeContainerScreen] - unlike [LocalScreen]/`LocalContainerScreen`, which are mutually
- * exclusive depending on the screen type, this is provided by both.
- *
- * `Screen.setFocused`/`getFocused`/`clearFocus` are all public vanilla API (unlike
- * `setInitialFocus`/`changeFocus`, which are `protected`), so composables that need to register
- * or release vanilla keyboard/controller focus explicitly - e.g. a pointer-driven text field
- * syncing its local focus state back to vanilla, so Tab navigation and a modal opening over it
- * both stay consistent with what's actually focused - can reach them through this without
- * needing a reference to the concrete screen subclass.
- */
+/** The current [Screen], of either kind. Use it to set or clear Minecraft's focus from a widget. */
 val LocalVanillaScreen: ProvidableCompositionLocal<Screen> =
     compositionLocalOf { throw IllegalStateException("Screen has not been provided") }
 
-/**
- * Implemented by Compose-driven screens that recompose asynchronously, so test harnesses can
- * poll for a settled frame (no pending or in-flight recomposition) before asserting on rendered
- * output - e.g. before taking a screenshot right after simulating a click.
- */
+/** A screen that can tell whether it has finished recomposing. Tests wait for this before checking the result. */
 interface ComposeIdleAware {
     /** `true` when there is no snapshot-write notification, frame request, or recompose job pending. */
     fun isComposeIdle(): Boolean
 }
 
-/** Implemented by hosts (screens) that own a [LayerStackManager] for their layer stack. */
+/** A screen that has a [LayerStackManager]. */
 interface LayerManagerProvider
 {
     /** The layer stack owned by this host. */
@@ -66,51 +51,30 @@ interface LayerManagerProvider
 }
 
 /**
- * Test-only override, installed by the client GameTest harness (`AClientGameTestHarness.kt`),
- * that swaps [ComposeScreen]'s real-time coroutine dispatcher for a virtual one so a composable's
- * `delay(...)` (e.g. a dialog's close animation) resolves deterministically against a scheduler
- * the harness drives itself, instead of racing real wall-clock time, real thread scheduling, and
- * the harness's tick-based polling - the same class of flakiness Jetpack Compose's own test
- * tooling (`ComposeTestRule`/`runComposeUiTest`) avoids by construction, backing composition with
- * a virtual clock/dispatcher that `waitForIdle()` drives forward instead of polling real
- * concurrency. `null` unless a client GameTest explicitly installs one; the running game never
- * touches this.
+ * Lets client tests replace the clock of [ComposeScreen]s, so that delays and animations don't depend on real time.
+ * `null` outside of tests.
  *
- * Deliberately untyped against `kotlinx-coroutines-test` (`CoroutineDispatcher` is a
- * kotlinx-coroutines-core type; `pump` is a plain lambda) - that dependency is dev/test-only
- * (`compileOnly` in `common`, `runtimeLibrary` - present for local runs, never bundled - in the
- * loader modules; see `common/build.gradle.kts`). [ComposeScreen] is loaded by every screen in
- * the mod, so its own class file must never reference a symbol that isn't resolvable in a real
- * player's game; only `AClientGameTestHarness`'s method bodies (never invoked outside
- * `AGameTestPlatform.isGameTest`) construct the actual `StandardTestDispatcher`/
- * `TestCoroutineScheduler` instances installed here.
+ * It must not use anything from `kotlinx-coroutines-test`, which isn't there in a normal game, while every screen
+ * loads this class.
  */
 object ComposeTestClockOverride {
     /** The dispatcher to back new [ComposeScreen]s' coroutine scope with, in place of [kotlinx.coroutines.Dispatchers.Default]. */
     @Volatile
     var dispatcher: CoroutineDispatcher? = null
 
-    /**
-     * Called once per real rendered frame by every live [ComposeScreen] while installed - drains
-     * all outstanding virtual-time work (recomposition, effects, `delay(...)`) synchronously on
-     * the render thread. Set alongside [dispatcher] to `{ scheduler.advanceUntilIdle() }`.
-     */
+    /** Runs all outstanding work. Every open [ComposeScreen] calls it once a frame. Set together with [dispatcher]. */
     @Volatile
     var pump: (() -> Unit)? = null
 }
 
 /**
- * A Compose-driven Minecraft [Screen] base class with layer support, async recomposition,
- * and full pointer/keyboard input dispatch.
- *
- * Extend this class and call [start] inside your `init()` override:
- *
+ * A screen made with Compose. Call [start] in [init]:
  * ```kotlin
- * class MyScreen : ComposeScreen(Component.literal("My Screen")) {
+ * class HelloScreen : ComposeScreen(Component.literal("Hello")) {
  *     override fun init() {
  *         super.init()
  *         start {
- *             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+ *             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
  *                 Text(Component.literal("Hello!"))
  *             }
  *         }
@@ -118,10 +82,8 @@ object ComposeTestClockOverride {
  * }
  * ```
  *
- * @param title        The screen title passed to the vanilla [Screen] constructor.
- * @param asynchronous When `true` (default), recomposition runs off the main thread and
- *   the result is joined at the start of the next frame for smooth, non-blocking updates.
- *   Set to `false` to force synchronous recomposition (simpler but may stutter).
+ * @param title the title
+ * @param asynchronous whether recomposition runs off the main thread. Synchronous is simpler but may stutter.
  */
 abstract class ComposeScreen(
     title: Component,
@@ -131,9 +93,7 @@ abstract class ComposeScreen(
     private var hasFrameWaiters = false
     private val clock = BroadcastFrameClock { hasFrameWaiters = true }
 
-    // Captured once at construction (not read live from ComposeTestClockOverride elsewhere) so
-    // this screen keeps working consistently even if a later test installs/clears the override
-    // while this screen is still disposing.
+    // Kept, so that this screen isn't affected if the next test changes it while this one is closing.
     private val testPump = ComposeTestClockOverride.pump
 
     private val composeScope = CoroutineScope(ComposeTestClockOverride.dispatcher ?: Dispatchers.Default) + clock
@@ -155,52 +115,31 @@ abstract class ComposeScreen(
         }
     }
 
-    // Not 0.0 - a node can legitimately sit at the literal origin (e.g. the first item in a
-    // top-left-aligned Column), and mouseMoved()'s ENTER condition (`nowBounded && !wasBounded`)
-    // would then read the initial "no prior position" sentinel as if the mouse had already been
-    // sitting inside that node before any real movement, silently suppressing its very first
-    // ENTER event. No real screen coordinate is ever negative, so this can never coincide.
+    // Not 0, or a node in the top left corner would seem to be hovered already and get no ENTER.
     private var lastMouseX = Double.NEGATIVE_INFINITY
     private var lastMouseY = Double.NEGATIVE_INFINITY
 
-    /** The layer [renderNodes] last ran [setInitialFocus] for - see its use there. */
+    /** The layer that was on top when [setInitialFocus] was last called. */
     private var lastTopLayer: Layer? = null
 
-    // `Recomposer.hasPendingWork` is Compose's own atomically-maintained "is there recomposition,
-    // apply-changes, or effect work outstanding" signal - the same one Compose's own test tooling
-    // (ComposeTestRule.waitForIdle()) uses. Reimplementing this by hand via applyScheduled/
-    // hasFrameWaiters/recomposeJob had a real gap: recomposeJob only wraps `clock.sendFrame(...)`,
-    // and resuming a dispatched withFrameNanos continuation doesn't block until that continuation's
-    // *own* subsequent work (the actual recompose + apply-changes) finishes - it's dispatched, not
-    // synchronous. So recomposeJob could complete (and isComposeIdle() report idle) while the
-    // Recomposer was still mid-flight applying the very change a test's click()/hover() just
-    // triggered, letting an assertion race a stale pre-interaction render. hasPendingWork has no
-    // such gap since the Recomposer updates it itself as part of the same state transition.
+    // Don't use recomposeJob for this: it's done once the frame has been sent, which can be before the
+    // recomposition it causes has been applied.
     override fun isComposeIdle(): Boolean = !recomposer.hasPendingWork
 
     /**
-     * Initialises the Compose runtime and pushes the base layer with [content].
-     *
-     * Must be called once from [init]. Subsequent calls replace the content.
-     *
-     * @param content The root composable content for this screen.
+     * Starts Compose with [content] as the base layer. Call it once in [init]. Calling it again replaces the content.
      */
     protected fun start(content: @Composable () -> Unit) {
         recomposer = Recomposer(coroutineContext)
         layerManager = LayerStackManager(recomposer) { layerContent ->
-            // Applied to every layer this screen ever pushes (base, modal, dropdown, tooltip
-            // alike) - see LayerStackManager's screenLocals doc for why a plain
-            // CompositionLocalProvider wrapping only this start() call wouldn't reach them.
+            // Applied to every layer, as each is a composition of its own. See LayerStackManager.screenLocals.
             CompositionLocalProvider(
                 LocalScreen provides this,
                 LocalVanillaScreen provides this,
                 LocalLayerManager provides layerManager,
                 LocalLayerManagerOrNull provides layerManager,
             ) {
-                // Re-supplies whatever Theme{} is currently mounted in the base layer (see
-                // LayerStackManager.rootTheme) so a later-pushed layer isn't stuck with
-                // LocalTheme's own default - it's a separate top-level composition, so it'd
-                // never otherwise see a Theme{} that only wraps the base layer's own content.
+                // Layers are separate compositions, so pass on the base layer's theme.
                 val theme = layerManager.rootTheme
                 if (theme != null) {
                     CompositionLocalProvider(LocalTheme provides theme) { layerContent() }
@@ -222,17 +161,9 @@ abstract class ComposeScreen(
 
     // ── Rendering ─────────────────────────────────────────────────────────
 
-    /**
-     * Measures and renders all active layers.
-     *
-     * In async mode the previous recompose job is joined before rendering, then a new
-     * job is launched if there are pending frame waiters.
-     */
+    /** Lays out and draws the layers. When asynchronous, this waits for the last recomposition and starts the next. */
     open fun renderNodes(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
-        // Under a client GameTest's virtual dispatcher (see ComposeTestClockOverride), nothing
-        // launched on composeScope runs on its own - it only progresses when the scheduler backing
-        // it is advanced. Doing that here, once per real rendered frame, deterministically flushes
-        // recomposition/effects/delay() before the join below, instead of racing real threads.
+        // In a test nothing runs by itself, so do all outstanding work here. See ComposeTestClockOverride.
         testPump?.invoke()
         if (asynchronous) {
             recomposeJob?.let { runBlocking { it.join() } }
@@ -263,13 +194,8 @@ abstract class ComposeScreen(
             recomposeJob = composeScope.launch { clock.sendFrame(System.nanoTime()) }
         }
 
-        // setInitialFocus() re-runs vanilla's own Tab-navigation search (nextFocusPath) to find
-        // something to focus, which visits whatever's already focused first - calling it every
-        // frame while nothing changed would auto-advance focus to the next candidate each frame
-        // (indistinguishable, to vanilla, from a real Tab press) whenever the keyboard was the
-        // last input type. Only re-run it when the top layer actually changed - a modal opening
-        // or closing - and clear the old focus first, since a modal opening on top otherwise
-        // leaves the base screen's element (now hidden behind it) marked focused indefinitely.
+        // Only when a layer was opened or closed: setInitialFocus() moves on to the next widget each time it's
+        // called. Clear the focus first, or a widget behind a modal would keep it.
         if (layerManager.top !== lastTopLayer) {
             lastTopLayer = layerManager.top
             clearFocus()
@@ -281,8 +207,7 @@ abstract class ComposeScreen(
         reconcileHoverState(mouseX.toDouble(), mouseY.toDouble())
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         renderNodes(guiGraphics, mouseX, mouseY, partialTick)
-        // A composable's own declared tooltip, drawn after every layer so it sits above all of
-        // them. Only the topmost layer is searched: it is the only one the pointer can reach.
+        // Drawn after all layers. Only the top layer can be under the mouse.
         topNode()?.let { top ->
             tooltipAt(top, mouseX, mouseY)?.let {
                 guiGraphics.renderComponentTooltip(font, it, mouseX, mouseY)
@@ -300,17 +225,8 @@ abstract class ComposeScreen(
         disposeCompose()
     }
 
-    // vanilla's Minecraft.setScreen() calls removed() on the *old* screen for every screen
-    // transition - including a caller directly swapping to a new screen, which never goes
-    // through onClose() at all (that only fires when a screen closes itself, e.g. Escape).
-    // Without this override, every such swap - including the GameTest harness moving from one
-    // test's screen straight to the next's - leaked this screen's entire Compose runtime
-    // (Recomposer, composeScope and all its coroutines) running forever in the background.
-    // Confirmed the mechanism (not yet reproduced standalone): a CI-only crash deep inside
-    // Compose's own SlotTable/Recomposer internals surfaced as a suppressed exception logged
-    // between two unrelated, otherwise-passing tests - consistent with a leaked prior screen's
-    // recomposer still running concurrently against Compose-runtime state a newer screen's
-    // recomposition is also touching.
+    // Not onClose(), which isn't called when another screen replaces this one. Compose would then keep running
+    // in the background, and could crash the next screen.
     override fun removed() {
         super.removed()
         disposeCompose()
@@ -331,13 +247,8 @@ abstract class ComposeScreen(
 
     private fun topNode() = layerManager.top?.rootNode
 
-    // Bridges Compose's own focus concept (`Modifier.focusable`) into vanilla's built-in
-    // GuiEventListener focus graph. Screen already implements Tab/Shift-Tab/arrow-key
-    // navigation, focus tracking (getFocused/setFocused) and ComponentPath-based dispatch
-    // entirely in terms of `children()` - overriding just this one method is enough to make
-    // all of that (plus anything else that walks GuiEventListener, e.g. Controlify's
-    // controller navigation) reach Compose content. Scoped to the top layer only, matching
-    // topNode()'s modal-aware input dispatch: a modal's focus stays within the modal.
+    // Minecraft's focus and keyboard navigation work on children(), so this is all it takes to make them work
+    // here. Controller mods use it as well. Only the top layer, so that focus stays within a modal.
     override fun children(): List<GuiEventListener> {
         val top = topNode() ?: return super.children()
         return collectFocusableChildren(top)
@@ -365,14 +276,10 @@ abstract class ComposeScreen(
     }
 
     /**
-     * Fires ENTER/EXIT for whatever [topNode] children actually changed hover state between
-     * [lastMouseX]/[lastMouseY] and [mouseX]/[mouseY] - shared by [mouseMoved] (the normal,
-     * discrete-event path) and [render] (called every frame regardless of whether a `mouseMoved`
-     * event ever fires). The per-frame call from [render] matters because a cursor moving straight
-     * from over a node to outside the game window entirely fires no further `mouseMoved` - there's
-     * nothing left inside the window to move *to* - which otherwise leaves that node's own hover
-     * state (and anything driven by it, e.g. a tooltip or slot highlight) stuck indefinitely,
-     * self-correcting only once the cursor re-enters and triggers a real `mouseMoved` again.
+     * Sends ENTER and EXIT to nodes the mouse has moved onto or off.
+     *
+     * Also called every frame, because [mouseMoved] isn't called when the mouse leaves the window, and the last node
+     * would stay hovered.
      */
     private fun reconcileHoverState(mouseX: Double, mouseY: Double) {
         val top = topNode() ?: return
@@ -397,7 +304,10 @@ abstract class ComposeScreen(
         val top  = topNode() ?: return super.keyPressed(keyCode, scanCode, modifiers)
         val base = layerManager.layers.firstOrNull()?.rootNode
         if (base != null) {
-            if (keyCode == InputConstants.KEY_LSHIFT && modifiers == 3) base.debug = !base.debug
+            // Ctrl+Shift+D toggles the debug overlay, as in ComposeContainerScreen. Masked rather than
+            // compared outright: Caps Lock and Num Lock set bits of their own in `modifiers`.
+            val ctrlShiftMask = GLFW.GLFW_MOD_CONTROL or GLFW.GLFW_MOD_SHIFT
+            if (keyCode == InputConstants.KEY_D && (modifiers and ctrlShiftMask) == ctrlShiftMask) base.debug = !base.debug
             if (base.debug && keyCode == InputConstants.KEY_LSHIFT) base.extraDebug = true
         }
         val event = processKeyEvent(top, keyCode, scanCode, modifiers)
