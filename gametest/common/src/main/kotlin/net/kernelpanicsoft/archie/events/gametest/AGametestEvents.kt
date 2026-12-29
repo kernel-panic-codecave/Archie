@@ -8,6 +8,7 @@ import net.kernelpanicsoft.archie.events.base.Handler
 import net.kernelpanicsoft.archie.events.base.HandlerConstructor
 import net.kernelpanicsoft.archie.gametest.platform.AGameTestPlatform
 import net.kernelpanicsoft.archie.gametest.platform.AGameTestSide
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The event for registering game tests. Register your mod with `AGametestEvents += MOD`, then listen to
@@ -18,7 +19,8 @@ object AGametestEvents
 	/** Fired during gametest registration runs; handlers should register test classes per [Mod]. */
 	val REGISTER_GAME_TEST: Event<RegisterGameTestHandler> = EventFactory.createEventResult()
 
-	private val mods: MutableList<Mod> = mutableListOf()
+	// NeoForge starts several mods at the same time.
+	private val mods: MutableList<Mod> = CopyOnWriteArrayList()
 
 	/** Mods that opted into `archie-gametest`'s event plumbing via `AGametestEvents += MOD`. */
 	val MODS: List<Mod>

@@ -6,6 +6,7 @@ import net.kernelpanicsoft.archie.gui.ComposeContainerScreen
 import net.kernelpanicsoft.archie.gui.LayerManagerProvider
 import net.kernelpanicsoft.archie.gui.layer.Layer
 import net.kernelpanicsoft.archie.gui.layout.LayoutNode
+import net.minecraft.client.gui.screens.ReceivingLevelScreen
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.client.player.LocalPlayer
 import net.minecraft.core.BlockPos
@@ -219,8 +220,13 @@ class ComposeScreenTestContext<S : LayerManagerProvider> internal constructor(
 /** Waits until a screen of type [S] is open, and runs [block] with it. */
 inline fun <reified S> ClientGameTestContext.waitForScreen(noinline block: ComposeScreenTestContext<S>.() -> Unit = {}) where S : Screen, S : LayerManagerProvider = waitForScreen(S::class.java, block)
 
-/** Waits until the client-side player entity exists, then returns it. */
-fun ClientGameTestContext.waitForPlayer(): LocalPlayer = waitFor { client -> client.player != null }.let { computeOnClient { client -> client.player!! } }
+/** Waits until the player is in the world and the loading screen has closed, then returns the client's player. */
+fun ClientGameTestContext.waitForPlayer(): LocalPlayer
+{
+    // The player exists before the server has sent where they are, which it does before this screen closes.
+    waitFor { client -> client.player != null && client.screen !is ReceivingLevelScreen }
+    return computeOnClient { client -> client.player!! }
+}
 
 /** Waits until a block entity of type [T] exists at [pos] on the client, then returns the server-side instance. */
 inline fun <reified T : BlockEntity> TestSingleplayerContext.waitForTile(pos: BlockPos): T

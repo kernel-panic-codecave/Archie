@@ -139,7 +139,7 @@ class CounterScreenTests {
 }
 ```
 
-Tests run one after another. If a screen doesn't need a world, open it straight from the title screen as above, which is much faster.
+A client run fails if it finds no tests at all. Tests run one after another. If a screen doesn't need a world, open it straight from the title screen as above, which is much faster.
 
 Tests run on their own thread, so read the game's state inside `computeOnClient { }` and change it inside `runOnClient { }`.
 
