@@ -35,15 +35,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Client GameTest coverage for every standalone input composable in
- * `net.kernelpanicsoft.archie.gui.composables.input` - Checkbox, Switch, RadioGroup, Slider,
- * BasicTextField, ColorPicker, Button: hierarchy shape, click/hover/keypress/type input
- * handling, and (where the component is texture-state driven) which [TextureStates] key it
- * resolves for a given interaction - a texture-correctness check with no pixel comparison.
- *
- * Runs against [InputComponentsProbeScreen], a plain [ComposeScreen] with no world/menu/player,
- * since none of these composables need one - unlike slot/menu rendering, which does (see
- * `net.kernelpanicsoft.archie.test.gametest.TestScreenGameTest` in Archie-Test for that case).
+ * Tests the widgets for input, such as buttons and sliders: their nodes, how they react to the mouse and keyboard, and
+ * which texture state they're drawn in. They're all on [InputComponentsProbeScreen], which doesn't need a world.
  */
 @Suppress("unused")
 class InputComponentsGameTest {
@@ -61,8 +54,7 @@ class InputComponentsGameTest {
                     assertHasDescendant("ColorPicker")
                     assertHasDescendant("Button")
 
-                    // Every RadioGroup option's Row wraps exactly one RadioButton (applying
-                    // Modifier.selectable directly - no wrapping Box) plus its label, in order.
+                    // Each option's row has a radio button and a label.
                     node("Row") {
                         assertChildNames("RadioButton", "Text")
                     }
@@ -203,11 +195,7 @@ class InputComponentsGameTest {
 
     @ClientGameTest
     fun ClientGameTestContext.testDarkThemeResolvesRecoloredButtonTexture() {
-        // Regression check for the generated archie_themes/java/dark/*.json + *_dark.png
-        // assets: ThemeData.getComposableTheme looks up "java/dark/button" first when mode is
-        // ThemeVariants.DARK - a missing/misnamed dark file would silently fall back to the
-        // light "java/button" theme instead of failing loudly, so this asserts the resolved
-        // default-state texture is actually the recolored one.
+        // If the dark theme's file is missing, the light one is used without an error, so check the texture.
         val texture = computeOnClient {
             ThemeData(ThemeVariants.DARK, "java", KColor.DARK_GRAY, KColor.WHITE)
                 .getComposableTheme("button")
@@ -220,12 +208,7 @@ class InputComponentsGameTest {
 
     @ClientGameTest
     fun ClientGameTestContext.testBedrockThemeResolvesOriginalTextures() {
-        // Regression check for the generated archie_themes/bedrock/*.json + bedrock/dark/*.json
-        // assets (an original theme, not copied from any third-party pack - see commit history):
-        // the light variant's button should resolve to the bedrock texture set, and the dark
-        // variant's surface (the one component whose art actually differs between light/dark,
-        // matching the reference pack this was styled after) should resolve to its own
-        // recolored texture rather than silently falling back to the light one.
+        // The same for the Bedrock theme: check the textures, as a missing file wouldn't give an error.
         val (buttonTexture, darkSurfaceTexture) = computeOnClient {
             val bedrock = ThemeData(ThemeVariants.DEFAULT, "bedrock", KColor.DARK_GRAY, KColor.WHITE)
             val bedrockDark = ThemeData(ThemeVariants.DARK, "bedrock", KColor.DARK_GRAY, KColor.WHITE)
@@ -300,10 +283,7 @@ private class InputComponentsProbeScreen(
                 var text by remember { mutableStateOf("") }
                 var color by remember { mutableStateOf(initialColor) }
 
-                // Scrollable, since this probe's fixed-height components (ColorPicker etc.) can
-                // together exceed the actual game window's height depending on display/GUI
-                // scale - without it, a plain Column silently starves later children of their
-                // Column-inherited remaining-height budget instead of scrolling.
+                // The widgets can be taller than the window, and those at the end would then get no height.
                 Scrollable(modifier = Modifier.fillMaxSize()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4)) {
                         Checkbox(checked = checked, onCheckedChange = { checked = it })

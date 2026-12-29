@@ -7,7 +7,7 @@ import net.kernelpanicsoft.archie.gui.theme.Theme
 import net.minecraft.network.chat.Component
 import net.minecraft.world.entity.player.Inventory
 
-/** Minimal fixture screen for [TestItemMenu] - just enough layout to drive a real [net.kernelpanicsoft.archie.gui.ComposeContainerMenuBase.updateSlotData] round trip. */
+/** A small screen for [TestItemMenu], so that tests can open it and have its slot layout sent to the server. */
 class TestItemContainerScreen(menu: TestItemMenu, playerInventory: Inventory, title: Component) : ComposeContainerScreen<TestItemMenu>(menu, playerInventory, title)
 {
 	init

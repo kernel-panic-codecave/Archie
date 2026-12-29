@@ -10,10 +10,10 @@ import net.kernelpanicsoft.archie.gametest.ClientGameTestContext
 import net.minecraft.util.RandomSource
 import net.minecraft.world.level.block.Blocks
 
-/** Client GameTest coverage for baking models in code, model files with loaders of their own, and core shaders - see [ModelProbes]. */
+/** Tests models made in code, model loaders and shaders, with those in [ModelProbes]. */
 @Suppress("unused")
 class ClientModelGameTest {
-	/** A bake handler's model stands in for dirt's, behind the loader's own adapter, and is drawn from. */
+	/** The dirt block's model is replaced by a bake handler, and the new one is drawn. */
 	@ClientGameTest
 	fun ClientGameTestContext.testABakeHandlerReplacesAModel() {
 		val (model, quads) = computeOnClient { client ->
@@ -25,7 +25,7 @@ class ClientModelGameTest {
 		assertTrue(ModelProbes.asked) { "Expected the adapter to ask the data model for its quads, got $quads" }
 	}
 
-	/** A model file naming a registered loader is baked by it, with its own textures. */
+	/** A model file with a registered loader is read by it, with its own textures. */
 	@ClientGameTest
 	fun ClientGameTestContext.testAModelFileIsReadByItsLoader() {
 		val model = computeOnClient { ArchieModels.standalone(ModelProbes.LOADED) }

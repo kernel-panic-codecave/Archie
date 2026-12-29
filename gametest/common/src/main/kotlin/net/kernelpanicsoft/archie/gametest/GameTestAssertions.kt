@@ -13,9 +13,9 @@ fun GameTestHelper.assertTrue(condition: Boolean, message: () -> String)
 }
 
 /**
- * Fails this GameTest via [GameTestHelper.fail] if [expected] and [actual] are not equal.
+ * Fails the test unless both values are equal.
  *
- * @param message Failure message builder; defaults to reporting both values.
+ * @param message the message if it fails, by default with both values
  */
 fun <T> GameTestHelper.assertEquals(
 	expected: T,
@@ -29,10 +29,9 @@ fun <T> GameTestHelper.assertEquals(
 }
 
 /**
- * Runs [block] and asserts it throws a [T], failing this GameTest via [GameTestHelper.fail]
- * if [block] completes without throwing or throws a different exception type.
+ * Fails the test unless [block] throws a [T].
  *
- * @return The caught exception of type [T].
+ * @return what it threw
  */
 inline fun <reified T : Throwable> GameTestHelper.expectThrows(noinline block: () -> Unit): T
 {

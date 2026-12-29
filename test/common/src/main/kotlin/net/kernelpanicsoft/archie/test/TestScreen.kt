@@ -293,47 +293,8 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 		}
 	}
 
-	/**
-	 * A small toy skill tree, one node per [SkillNode], deliberately shaped to demonstrate every
-	 * [NodeTreeView]/[NodeFrame]/[tree] feature at once rather than a single straight line of nodes:
-	 * - `combat` and `gathering` are two independent roots (a forest, not one tree) - two top-level
-	 *   [TreeScope.node] calls in [tree]'s own builder.
-	 * - `smithing` has *two* prerequisites - `mining` (its nesting parent, an ordinary tree edge) and
-	 *   `gathering` (an extra [NodeBuilder.dependsOn] naming an *already*-declared id) - exercising
-	 *   `dependsOn`'s immediate-resolution path, and the topological depth pass placing `smithing`
-	 *   correctly past *both* of its own prerequisites (one column past `mining`, which is itself one
-	 *   past `gathering`) rather than tied with `mining`.
-	 * - `rare_ore` is a [SkillNode.locked] child of `mining`, and `secret` a [SkillNode.locked] extra
-	 *   [NodeBuilder.dependsOn] prerequisite of `boss` - named *before* `secret` itself is declared,
-	 *   exercising `dependsOn`'s other, deferred-resolution path (see [NodeBuilder.dependsOn]'s own
-	 *   `id` overload). Both are laid out exactly as if they passed [NodeTreeView]'s own `visible`
-	 *   (their own real position, row and column, is what a connector reaching either of them
-	 *   actually routes to), but [NodeTreeView]'s `visible` rejects both, so neither's own content
-	 *   ever draws and every connector touching either one draws as a dim, wavy
-	 *   [ConnectorStyle.DISCONNECTED] stub instead - reaching each one's own *real* position rather
-	 *   than a vague generic direction. `boss` stays permanently [NodeAnimation.DISABLED] as a
-	 *   result, since a hidden prerequisite can never be confirmed obtained.
-	 * - Every other node's own [NodeAnimation] reflects whether it's already obtained (no overlay),
-	 *   currently obtainable - every *visible* prerequisite already obtained, no hidden ones -
-	 *   ([NodeAnimation.BLINKING], a "come get this" pulse), or blocked ([NodeAnimation.DISABLED]).
-	 *   Connector animation mirrors the same states one level down ([ConnectorAnimation.NONE]/
-	 *   `FLOWING`), and [NodeFrame]'s own `onClick` toggles a node's obtained state directly, so
-	 *   obtaining one prerequisite is immediately visible rippling through whatever it unlocks next.
-	 * - A non-`task` node's own connector - `smithing`/`boss` - uses [ConnectorShape.SPLINE] instead
-	 *   of the default [ConnectorShape.ELBOW] every plain `task` node keeps, so both render side by
-	 *   side in the same tree.
-	 */
-	/**
-	 * [TreeShowcase]'s own per-node payload. [label]/[kind]/[locked] are genuine Compose state
-	 * ([mutableStateOf]), not plain immutable fields: flipping `locked`, retitling `label`, or
-	 * promoting a node's own `kind` is an ordinary, directly-observable mutation on the *same*
-	 * [SkillNode] instance a [TreeNode.data] already holds - no need to construct a whole new
-	 * [SkillNode] and reassign [TreeNode.data] just to change one field, the same reasoning
-	 * [TreeNode]/[TreeRegistry]'s own KDoc gives for their own statefulness. [id] alone stays a
-	 * plain, immutable `val` - it's this node's own stable identity ([TreeRegistry.get]'s own
-	 * lookup key, [TreeNode.id] on the owning wrapper), not a value anything keyed on it would want
-	 * to see drift out from under it.
-	 */
+
+	/** A node of [TreeShowcase]. Its properties are Compose state, so the tree updates when one is changed. */
 	private class SkillNode(val id: String, label: Component, kind: String = "task", obtained: Boolean = false)
 	{
 		var label: Component by mutableStateOf(label)
@@ -341,12 +302,7 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 		var obtained: Boolean by mutableStateOf(obtained)
 	}
 
-	/**
-	 * [SkillNode]'s own [NodeBuilder] - a fresh instance per [TreeScope.node] call builds up exactly
-	 * one node's own fields via ordinary property-setter syntax, [build] finalizing them into the
-	 * actual [SkillNode]. [id] itself comes from [NodeBuilder]'s own inherited property - the same
-	 * id [TreeScope.node]'s own `id` argument already used - rather than needing to be set again here.
-	 */
+	/** Builds a [SkillNode] in [tree]. */
 	private class SkillNodeBuilder(id: String) : NodeBuilder<String, SkillNode, SkillNodeBuilder>(id) {
 		var label: Component = Component.literal("")
 		var kind: String = "task"
@@ -354,6 +310,14 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 		override fun build() = SkillNode(id, label, kind, obtained)
 	}
 
+	/**
+	 * A small skill tree that shows what [NodeTreeView], [NodeFrame] and [tree] can do. Click a node to obtain it.
+	 * - `gathering`, `combat` and `secret` are roots.
+	 * - `smithing` has two parents: `mining`, and `gathering` through [NodeBuilder.dependsOn].
+	 * - `boss` depends on `secret`, which is declared after it.
+	 * - Other nodes than the roots are hidden until one of their parents is obtained.
+	 * - A node blinks once all of its parents are obtained, and the connectors to it move. Until then it's dark.
+	 */
 	@Composable
 	fun TreeShowcase()
 	{
@@ -382,7 +346,7 @@ class TestScreen(menu: TestMenu, playerInventory: Inventory, title: Component) :
 					node("boss") {
 						label = Component.literal("Boss Fight")
 						kind = "challenge"
-						dependsOn("secret") // forward reference - "secret" isn't declared until below
+						dependsOn("secret") // Declared further down.
 					}
 				}
 			}

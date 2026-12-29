@@ -9,13 +9,7 @@ import net.kernelpanicsoft.archie.test.BlockRegistry
 import net.kernelpanicsoft.archie.test.TestScreen
 import net.kernelpanicsoft.archie.test.TestTile
 
-/**
- * End-to-end UI smoke test for [TestScreen], the sample mod's Compose widget showcase.
- *
- * Exercises the framework the way a consuming mod actually uses it: opening a real
- * [net.kernelpanicsoft.archie.gui.ComposeContainerScreen] backed by a block entity menu,
- * then driving one of its `LayerStackManager.confirmDialog` interactions end to end.
- */
+/** Opens [TestScreen] through its block's menu, and uses one of its dialogs. */
 @Suppress("unused")
 class TestScreenGameTest {
     @ClientGameTest

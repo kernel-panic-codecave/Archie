@@ -10,20 +10,15 @@ import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.world.level.material.Fluids
 
 /**
- * GameTest coverage for [ArchieFluidStorage]/[net.kernelpanicsoft.archie.transfer.ArchieFluidSlot],
- * centred on one thing the item side never has to worry about: **matching a fluid by value**.
+ * Tests [ArchieFluidStorage] and [net.kernelpanicsoft.archie.transfer.ArchieFluidSlot].
  *
- * Common Storage Lib's `FluidResource` overrides neither `equals` nor `hashCode`, so any `==` on it
- * is reference identity. A slot that compared that way accepted the first insert into a blank slot
- * and then silently rejected every later one, because a resource that has been round-tripped
- * through NBT or rebuilt from a packet is a different object even when it is plainly the same
- * fluid. Every test here therefore builds a **fresh** `FluidResource` per call rather than reusing
- * one - reusing a single instance is exactly what let the bug hide.
+ * `FluidResource` has no `equals`, so `==` is only true for the same object. The tests create a new one each time, to check
+ * that slots compare the fluids themselves.
  */
 @Suppress("unused")
 class ArchieFluidHandlerTests
 {
-	/** A new instance every time, deliberately - see this class's own KDoc. */
+	/** A new one each time, see [ArchieFluidHandlerTests]. */
 	private fun water() = FluidResource.of(Fluids.WATER)
 
 	private fun lava() = FluidResource.of(Fluids.LAVA)
@@ -34,7 +29,7 @@ class ArchieFluidHandlerTests
 		val storage = ArchieFluidStorage(BUCKET * 4, 1)
 
 		assertEquals(BUCKET, storage.insert(water(), BUCKET, false))
-		// The second insert is the one that used to return 0.
+		// Fails if the slot compares the resources with ==.
 		assertEquals(BUCKET, storage.insert(water(), BUCKET, false))
 		assertEquals(BUCKET * 2, storage.getAmount(0))
 		succeed()
@@ -91,11 +86,7 @@ class ArchieFluidHandlerTests
 
 	private companion object
 	{
-		/**
-		 * A bucket in platform units, spelled out rather than read from `FluidAmounts.BUCKET` -
-		 * Common Storage Lib 0.0.5 leaves that constant (and every other `FluidAmounts` field) at
-		 * `0` on both loaders, which would make every assertion here trivially true.
-		 */
+		/** A bucket. Not `FluidAmounts.BUCKET`, which is 0 in Common Storage Lib 0.0.5. */
 		const val BUCKET = 81_000L
 	}
 }

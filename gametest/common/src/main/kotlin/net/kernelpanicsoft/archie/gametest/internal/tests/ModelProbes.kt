@@ -23,9 +23,8 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 
 /**
- * What [ClientModelGameTest] looks for, registered while archie-gametest is constructed: dirt's
- * model wrapped in a [DataModel] at bake time, a model file read by a loader of its own, and
- * vanilla's `position_color` shader loaded through [ArchieShaders].
+ * What [ClientModelGameTest] checks: a [DataModel] around the dirt block's model, a model loader, and a shader loaded with
+ * [ArchieShaders].
  */
 internal object ModelProbes {
 	/** The loader [LOADED] is read by. */
@@ -63,7 +62,7 @@ internal object ModelProbes {
 		shader = ArchieShaders.register(ResourceLocation.withDefaultNamespace("position_color"), DefaultVertexFormat.POSITION_COLOR)
 	}
 
-	/** A model drawing exactly what [original] draws, noting that it was asked. */
+	/** Draws the same as [original], and remembers that it was asked to. */
 	class Wrapped(private val original: BakedModel) : DataModel<Any>(Any::class.java) {
 		override fun quads(state: BlockState?, side: Direction?, random: RandomSource, data: Any?, renderType: RenderType?): List<BakedQuad> {
 			asked = true
@@ -79,12 +78,12 @@ internal object ModelProbes {
 		override fun getOverrides(): ItemOverrides = original.overrides
 	}
 
-	/** The geometry [LOADER] reads every model file into: a model whose particle is the file's own `particle` texture. */
+	/** What [LOADER] reads every model file as. Its particle is the file's `particle` texture. */
 	private object Loaded : Geometry {
 		override fun bake(context: GeometryContext): BakedModel = LoadedModel(context.sprite(context.material("particle")))
 	}
 
-	/** What [Loaded] bakes - nothing to draw, only a particle to tell it by. */
+	/** A model that draws nothing, and is recognised by its particle. */
 	class LoadedModel(private val particle: TextureAtlasSprite) : BakedModel {
 		override fun getQuads(state: BlockState?, side: Direction?, random: RandomSource): List<BakedQuad> = emptyList()
 		override fun useAmbientOcclusion(): Boolean = false

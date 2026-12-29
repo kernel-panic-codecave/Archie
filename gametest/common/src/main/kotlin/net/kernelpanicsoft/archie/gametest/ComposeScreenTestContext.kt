@@ -29,14 +29,7 @@ class TestNodeScope(
     val context: ClientGameTestContext,
     val node: LayoutNode,
 ) {
-    /**
-     * Waits for compose to settle before reading [node]'s on-screen bounds - without this, a
-     * node's very first interaction (right after [waitForScreen]/
-     * [ComposeScreenTestContext.node] finds it) can read a transient pre-layout-settle position
-     * (e.g. before a wrapping Scrollable's initial measure has stabilized), computing a click/
-     * hover target that no longer matches the node's real bounds one frame later - silently
-     * missing the node (no ENTER/PRESS ever dispatches) rather than failing loudly.
-     */
+    /** The middle of the node on the screen. Waits for the screen to update first, as the node may still move. */
     private fun centerCoords(): Pair<Double, Double> {
         context.waitForComposeIdle()
         return context.computeOnClient {
@@ -51,16 +44,14 @@ class TestNodeScope(
         context.getInput().click(x, y, button)
     }
 
-    /** Moves the cursor to the center of this node's on-screen bounds, without clicking - e.g. to assert a [net.kernelpanicsoft.archie.gui.composables.theme.TextureStates.FOCUSED] visual state. */
+    /** Moves the mouse to the middle of the node. */
     fun hover() {
         val (x, y) = centerCoords()
         context.getInput().setCursor(x, y)
     }
 
     /**
-     * Presses and releases [keyCode]. Key input in this framework targets the active screen as
-     * a whole, not a specific node - [click] (or [hover], for a text field that focuses on
-     * hover) the target first if it needs focus.
+     * Presses and releases a key. It goes to the screen and not to this node, so focus the node first if it needs that.
      */
     fun pressKey(keyCode: Int, scanCode: Int = 0, modifiers: Int = 0) {
         context.getInput().pressKey(keyCode, scanCode, modifiers)
@@ -79,21 +70,12 @@ class TestNodeScope(
     }
 
     /**
-     * The [net.kernelpanicsoft.archie.gui.composables.theme.TextureStates] key this node's [net.kernelpanicsoft.archie.gui.layout.Renderer] most
-     * recently selected to draw (e.g. `"hovered"`), or `null` if this node doesn't render a
-     * theme-state-driven visual. See [net.kernelpanicsoft.archie.gui.nodes.UINode.renderState].
+     * The [TextureStates][net.kernelpanicsoft.archie.gui.composables.theme.TextureStates] state last drawn, such as
+     * `"focused"`, or `null` if the node has none.
      */
     val renderState: String? get() = context.computeOnClient { node.renderState }
 
-    /**
-     * Fails unless this node's [renderState] equals [expected].
-     *
-     * Reads [renderState] exactly once - the same value is used both to decide pass/fail and
-     * (on failure) in the default message. Re-reading it live inside the message lambda instead
-     * would race further recomposition between the comparison and the (lazily-evaluated, only
-     * on failure) message being built, showing a misleading "got <newValue>" that no longer
-     * matches whatever value the comparison actually failed on.
-     */
+    /** Fails unless the node was last drawn in the [expected] state, see [renderState]. */
     fun assertRenderState(
         expected: String,
         message: (() -> String)? = null,
@@ -125,10 +107,7 @@ class TestNodeScope(
         }
     }
 
-    /**
-     * Fails if this node or any descendant has a non-positive width or height - the "zero-size
-     * widget" class of layout bug, catchable without any pixel comparison.
-     */
+    /** Fails if this node or one below it has no width or height. */
     fun assertAllDescendantsSized() {
         val unsized = context.computeOnClient { node.flatten().filter { it.width <= 0 || it.height <= 0 } }
         context.assertTrue(unsized.isEmpty()) {
@@ -141,11 +120,7 @@ class TestNodeScope(
     /** A recursive dump of this node's subtree (name, nested per child), for failure messages. */
     fun describeTree(): String = context.computeOnClient { node.toString() }
 
-    /**
-     * All descendants of this node named [name], in depth-first order - the escape hatch for
-     * [node] (which requires exactly one match) when a subtree legitimately has several, e.g.
-     * every "Button" in a dialog's action row.
-     */
+    /** Every node below this one with the given name. Use [node] if there's only one. */
     fun nodes(name: String): List<LayoutNode> = context.computeOnClient { node.findAllNodes(name) }
 
     /**
@@ -169,11 +144,7 @@ class TestNodeScope(
     }
 }
 
-/**
- * Kotlin-idiomatic access to a [ComposeContainerScreen]'s layer/node tree from a client game
- * test, replacing manual `layerManager.layers...findNode(...)` bookkeeping with a small
- * receiver-block DSL.
- */
+/** Finds and uses the widgets of an open screen in a client test. */
 @Suppress("unused")
 class ComposeScreenTestContext<S : LayerManagerProvider> internal constructor(
     val context: ClientGameTestContext,
@@ -245,7 +216,7 @@ class ComposeScreenTestContext<S : LayerManagerProvider> internal constructor(
     operator fun <R> LayoutNode.invoke(block: TestNodeScope.() -> R): R = TestNodeScope(context, this).block()
 }
 
-/** Reified convenience for [ClientGameTestContext.waitForScreen] that resolves [S]'s [Class] automatically. */
+/** Waits until a screen of type [S] is open, and runs [block] with it. */
 inline fun <reified S> ClientGameTestContext.waitForScreen(noinline block: ComposeScreenTestContext<S>.() -> Unit = {}) where S : Screen, S : LayerManagerProvider = waitForScreen(S::class.java, block)
 
 /** Waits until the client-side player entity exists, then returns it. */

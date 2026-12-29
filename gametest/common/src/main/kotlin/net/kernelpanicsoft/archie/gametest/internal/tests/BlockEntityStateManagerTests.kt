@@ -12,9 +12,8 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.ChestBlockEntity
 
 /**
- * GameTest coverage for [BlockEntityStateManager]: container identity on repeated registration,
- * that dirty containers stay dirty when there are no tracked players to sync to, and that
- * unregistering/clearing correctly drops tracked containers.
+ * Tests [BlockEntityStateManager]: registering a container twice, removing it, and that changes are kept while no player is
+ * there to get them.
  */
 @Suppress("unused")
 class BlockEntityStateManagerTests

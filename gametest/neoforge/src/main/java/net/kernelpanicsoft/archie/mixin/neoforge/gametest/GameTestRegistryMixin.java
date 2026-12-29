@@ -10,13 +10,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import java.lang.reflect.Method;
 
 /**
- * `GameTestRegistry#turnMethodIntoTestFunction` unconditionally wraps its result with
- * {@code GameTestHooks.getTemplateNamespace(method) + ":"}, regardless of what {@code
- * GameTestHooks#prefixGameTestTemplate} returns - {@code GameTestHooksMixin}'s overrides of those
- * two methods alone can't prevent an already-namespaced {@code @GameTest(template = ...)} string
- * (like Archie's own {@code EMPTY} constant) from coming out double-prefixed. Fix up the result
- * directly instead: {@link TestFunction} is a record, so every other field can just be copied
- * from vanilla's own (otherwise correct) result.
+ * Lets the template of a {@code @GameTest} have a namespace. NeoForge always adds one, so a template such as
+ * {@code "archie:gametest/empty"} would get two. This replaces the finished test function with one that has the right name.
  */
 @Mixin(GameTestRegistry.class)
 public abstract class GameTestRegistryMixin

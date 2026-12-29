@@ -34,21 +34,12 @@ public abstract class GameTestHooksMixin {
             return;
         }
 
-        // NoOpGameTest (the fallback placeholder used when a mod has zero real registered tests
-        // for the current side) never goes through AGameTestPlatform.register, so it's never in
-        // AGameTestRegistrationBridge.getTestClassToMod() - it's always Archie's own infrastructure
-        // regardless of which mod's invocation triggered it, so default to Archie.MOD's id.
+        // NoOpGameTest isn't registered for any mod, so it counts as Archie's.
         cir.setReturnValue(mod != null ? mod.getModId() : Archie.MOD_ID);
         cir.cancel();
     }
 
-    /**
-     * Always suppresses vanilla's own "namespace." infix (see NeoForge's {@code GameTestHooks#
-     * turnMethodIntoTestFunction}) - it unconditionally wraps the result with {@code
-     * getTemplateNamespace(method) + ":"} regardless of this method's return value, so any
-     * additional infixing here would only ever produce a malformed structure id for Archie's own
-     * (bare-path) templates.
-     */
+    /** Keeps NeoForge from putting the class's name in front of the structure's. */
     @Inject(method = "prefixGameTestTemplate(Ljava/lang/reflect/Method;)Z", at = @At("HEAD"), cancellable = true)
     private static void prefixGameTestTemplateMixin(Method method, CallbackInfoReturnable<Boolean> cir)
     {

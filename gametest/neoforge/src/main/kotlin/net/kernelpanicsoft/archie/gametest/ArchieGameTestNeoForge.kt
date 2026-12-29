@@ -9,13 +9,8 @@ import net.kernelpanicsoft.archie.gametest.platform.AGameTestPlatform
 import net.neoforged.fml.common.Mod
 
 /**
- * NeoForge entrypoint for archie-gametest, registered via the `@Mod` annotation.
- *
- * Activates [ArchieGameTest] directly rather than via `ArchieExtension`/`ServiceLoader` - NeoForge's
- * own per-mod JPMS module boundaries make classic `META-INF/services` discovery unreliable across
- * mods, so each product now triggers its own hooks from its own real entrypoint instead. Also
- * registers [Archie.MOD] with [AGametestEvents] itself, on Archie's behalf - `archie-core` has no
- * gametest entrypoint of its own to do this from, since it doesn't know about gametest concepts.
+ * The entrypoint of `archie-gametest` on NeoForge. It also registers Archie itself, as `archie-core` doesn't depend on this
+ * module.
  */
 @Mod("archie_gametest")
 object ArchieGameTestNeoForge

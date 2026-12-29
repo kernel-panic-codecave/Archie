@@ -34,10 +34,8 @@ internal data class GameTestGradleResult(
 )
 
 /**
- * A [GameTestGradleInvocation]'s Gradle process, already running by the time this is returned.
- * `liveTestResults` is populated live as PASS/FAIL lines are parsed from the process's output, so
- * a caller can report an individual test as soon as it's known instead of waiting for [result]
- * (the invocation's overall outcome) to complete.
+ * A running Gradle process. `liveTestResults` has the results so far, read from its output, so that each test can be
+ * reported right away.
  */
 internal class GameTestGradleHandle(
 	val invocation: GameTestGradleInvocation,
@@ -45,9 +43,9 @@ internal class GameTestGradleHandle(
 	val result: CompletableFuture<GameTestGradleResult>,
 ) {
 	/**
-	 * Blocks until [testId] has been observed in the live log output, or [result] completes -
-	 * whichever happens first. Returns `null` if the invocation finished without ever reporting
-	 * a result for [testId] (e.g. it wasn't reached before a crash/timeout).
+	 * Waits until the test [testId] has a result, or the process ends.
+	 *
+	 * @return the result, or `null` if the process ended without one, for example after a crash
 	 */
 	fun awaitTestResult(testId: String, pollInterval: Duration = Duration.ofMillis(200)): TestResult? {
 		while (!result.isDone) {
@@ -66,33 +64,15 @@ internal object GameTestGradleExecutor {
 	}
 
 	/**
-	 * Every invocation is a separate --no-daemon Gradle process, and several products' invocations
-	 * (`archie-gametest`'s own suite, `archie-test`'s own suite) depend on the same shared upstream
-	 * build outputs (e.g. `archie-core-fabric`'s remapped jar) - starting all of them at once races
-	 * multiple processes rebuilding/rewriting that shared output concurrently, corrupting it.
-	 * Whichever invocation calls [start] first claims [primingClaimed] and runs a single, fast
-	 * `assemble` build to force those shared outputs to exist once; everyone else blocks on
-	 * [primingComplete] until that finishes. Once it's done, Gradle's up-to-date checks mean every
-	 * invocation's own process only reads the already-built artifact, so all of them - including
-	 * the priming one - start their real (long-running) invocation concurrently right after,
-	 * instead of one invocation blocking every other one on its entire run.
+	 * Set by the first run started, which builds everything once before the others may start.
 	 *
-	 * This alone only serializes invocations launched from the same JVM. `archie-gametest-common`'s
-	 * and `archie-test-common`'s own `:*:test` tasks each run in a *separate* Gradle test JVM, and
-	 * both JVMs' priming runs `assemble` against the very same shared build outputs concurrently -
-	 * this in-process guard does nothing across that boundary. [withCrossProcessPrimingLock] closes
-	 * that gap with an OS-level file lock shared by both JVMs.
+	 * Each run is a Gradle process of its own, and they share build outputs. Building those at the same time would corrupt
+	 * them. This only covers runs started from this process, see [withCrossProcessPrimingLock] for others.
 	 */
 	private val primingClaimed = AtomicBoolean(false)
 	private val primingComplete = CompletableFuture<Void>()
 
-	/**
-	 * Starts [invocation]'s Gradle task via `ProcessBuilder` and returns immediately with a
-	 * [GameTestGradleHandle] tracking it - the process itself, and the background threads
-	 * streaming its output, are already running. This lets a caller [start] every matrix entry
-	 * up front so independent invocations run concurrently, instead of only starting the next
-	 * one once a prior invocation's JUnit node happens to execute.
-	 */
+	/** Starts a run and returns at once, so that several can go on at the same time. */
 	fun start(
 		invocation: GameTestGradleInvocation,
 		timeout: Duration,
@@ -120,16 +100,7 @@ internal object GameTestGradleExecutor {
 		return GameTestGradleHandle(invocation, liveTestResults, result)
 	}
 
-	/**
-	 * Runs a single, fast `assemble` (compiles and packages every subproject, including
-	 * composite-included ones, without launching anything) so the shared upstream artifacts every
-	 * matrix invocation depends on exist before any of them starts its own (much longer) process.
-	 * Deliberately generic (not a hardcoded task path) so it works the same for both Archie's and
-	 * Archie-Test's workspace roots.
-	 *
-	 * Wrapped in [withCrossProcessPrimingLock] since [primingClaimed] only guards against races
-	 * within this JVM - see its doc comment.
-	 */
+	/** Builds everything once, so that the runs find the shared build outputs ready. */
 	private fun primeSharedBuildOutputs(workspaceRoot: Path) {
 		withCrossProcessPrimingLock {
 			val logsDir = workspaceRoot.resolve("build/tmp/junit-gametest-runner").createDirectories()
@@ -160,14 +131,8 @@ internal object GameTestGradleExecutor {
 	}
 
 	/**
-	 * Runs [action] while holding an OS-level advisory lock on a fixed file under the system
-	 * temp directory, blocking until it's acquired. `Archie`'s and `Archie-Test`'s `:*:test`
-	 * tasks each spawn their own JVM (this object's in-process guards don't share state between
-	 * them), but both machines' priming runs ultimately `assemble` the same physical
-	 * `Archie:common` build output when run on the same machine (Archie-Test composite-includes
-	 * `../Archie`) - this lock is what actually serializes them. Scoped to the whole machine
-	 * rather than a specific workspace path since that's simpler and there's only ever one such
-	 * priming race to guard against per machine (CI runner or dev box).
+	 * Runs [action] while no other process does. The tests of `gametest` and `test` are in separate processes, and both build
+	 * the same outputs. Uses a lock on a file in the system's temporary folder.
 	 */
 	private fun <T> withCrossProcessPrimingLock(action: () -> T): T {
 		val lockFile = Path.of(System.getProperty("java.io.tmpdir"), "archie-gametest-priming.lock")
@@ -182,30 +147,11 @@ internal object GameTestGradleExecutor {
 	private val loaderRunLocks = ConcurrentHashMap<Pair<Path, Loader>, ReentrantLock>()
 
 	/**
-	 * Runs [action] while holding an in-JVM lock scoped to [workspaceRoot] and [loader], blocking
-	 * (whichever `ioExecutor` thread is running the invocation, never the caller of [start]) until
-	 * it's acquired.
+	 * Runs [action] while no other run for the same loader does.
 	 *
-	 * Every invocation for one workspaceRoot is spawned as a child --no-daemon Gradle process from
-	 * the same `:*-common:test` JVM, so a plain in-JVM lock is enough here - unlike
-	 * [withCrossProcessPrimingLock], which guards a race between *separate* JVMs
-	 * (`archie-gametest-common`'s and `archie-test-common`'s own `:*:test` tasks) and needs an
-	 * OS-level file lock. (A `FileChannel` lock would be wrong here for a different reason too:
-	 * `java.nio.channels.FileLock` throws `OverlappingFileLockException` rather than blocking when
-	 * a *second* lock on the same file is requested from within the same JVM - it's designed to
-	 * guard against other processes, not queue other threads in this one.)
-	 *
-	 * Unlike [withCrossProcessPrimingLock]'s one-time shared-artifact priming, this serializes
-	 * the *actual* invocation runs for the same loader (e.g. fabric:server and fabric:client),
-	 * which both depend on and mutate that loader project's own build outputs
-	 * (`processResources` etc.) via their own separate, concurrently-launched
-	 * --no-daemon Gradle processes. Without this, one invocation's spawned Minecraft process can
-	 * read e.g. `fabric.mod.json` straight off disk at the exact moment the other invocation's
-	 * own build is mid-rewrite of that same file - observed as a `ParseMetadataException:
-	 * ... EOFException` from a momentarily-empty `fabric.mod.json`, cascading into every
-	 * unrelated server test in that suite reporting a spurious failure. Different loaders (and
-	 * different workspace roots) get different locks, so fabric and neoforge invocations - and
-	 * Archie's vs Archie-Test's own invocations - still run fully in parallel.
+	 * The client and server runs of a loader share its build outputs. One could otherwise start Minecraft while the other is
+	 * writing `fabric.mod.json`, and fail to read it. All runs of a [workspaceRoot] are started from this process, so the lock
+	 * doesn't need a file. Java's file locks also throw an exception within one process, instead of waiting.
 	 */
 	private fun <T> withLoaderRunLock(workspaceRoot: Path, loader: Loader, action: () -> T): T {
 		val lock = loaderRunLocks.computeIfAbsent(workspaceRoot to loader) { ReentrantLock() }

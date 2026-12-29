@@ -11,15 +11,8 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 
 /**
- * End-to-end coverage for [TestItemMenu]'s excluded-slot behavior, opened through the *real*
- * server-to-client menu flow ([MenuRegistry.openExtendedMenu] + a real [TestItemContainerScreen]
- * layout pass) - unlike [ComposeItemContainerMenuTests], which constructs [TestItemMenu] directly
- * and so can't exercise anything depending on
- * [net.kernelpanicsoft.archie.gui.ComposeContainerMenuBase.updateSlotData] actually having run
- * (that method unconditionally sends an outbound `SlotData` packet, which throws from a
- * server-only GameTest since packet registration itself is skipped there - see that class's KDoc).
- * A client GameTest has both sides' networking registered for real, so this is where that gap is
- * actually covered.
+ * Tests that the slot of the item [TestItemMenu] was opened from can't be used. The menu gets its slots once the client has
+ * sent their layout, so this opens it in a real client. [ComposeItemContainerMenuTests] covers what a server alone can.
  */
 @Suppress("unused")
 class ComposeItemContainerMenuClientTests
@@ -45,9 +38,7 @@ class ComposeItemContainerMenuClientTests
 
 				clientContext.waitForScreen<TestItemContainerScreen>()
 				clientContext.waitForComposeIdle()
-				// One extra tick so the client's just-reported SlotData round-trips back through
-				// the server (ComposeContainerMenuBase.updateSlotData -> serverbound SlotData ->
-				// menu.applySlotData()) and the server's own slot list is actually built.
+				// Until the slot layout has reached the server and the menu there has its slots.
 				clientContext.waitTicks(2)
 
 				server.runOnServer { minecraftServer ->

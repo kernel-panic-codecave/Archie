@@ -10,13 +10,8 @@ import net.kernelpanicsoft.archie.gametest.platform.AGameTestPlatform
 import net.kernelpanicsoft.archie.gametest.platform.AGameTestSide
 
 /**
- * `archie-gametest`'s central, mod-scoped event registry, built on top of Architectury's event
- * system - the gametest half of what used to be `archie-core`'s combined `AEvents`.
- *
- * A downstream mod opts in with `AGametestEvents += MOD` (its own [Mod] descriptor), then listens
- * for [REGISTER_GAME_TEST] via [RegisterGameTestHandler.Companion.create]. Handlers are
- * mod-scoped: they check the invoking [Mod] and no-op (via [EventResult.pass]) for any mod other
- * than the one they were created for.
+ * The event for registering game tests. Register your mod with `AGametestEvents += MOD`, then listen to
+ * [REGISTER_GAME_TEST].
  */
 object AGametestEvents
 {
@@ -37,14 +32,14 @@ object AGametestEvents
 	operator fun plusAssign(mod: Mod) = register(mod)
 
 	/**
-	 * DSL receiver passed to [REGISTER_GAME_TEST] listeners for declaring gametest classes.
+	 * Collects the test classes of a mod:
+	 * ```kotlin
+	 * server { register<ServerTests>() }
+	 * client { register<ClientTests>() }
+	 * common { register<SharedTests>() }
+	 * ```
 	 *
-	 * Classes registered via [server]/[client] are only collected on the matching
-	 * [AGameTestPlatform] [AGameTestSide], unless [all] is `true`; classes registered via
-	 * [common] are always collected. Collected classes are handed off to
-	 * [AGameTestPlatform.register].
-	 *
-	 * @param all When `true`, [server] and [client] blocks are collected on both sides.
+	 * @param all whether to collect the classes for both sides, instead of only those for the current one
 	 */
 	class ArchieGameTestBuilder(private val all: Boolean = false)
 	{
@@ -85,7 +80,7 @@ object AGametestEvents
 				classes.add(clazz)
 			}
 
-			/** Reified convenience for [register] using [T]'s [Class]. */
+			/** Registers the test class [T]. */
 			inline fun <reified T> register()
 			{
 				register(T::class.java)
@@ -93,12 +88,7 @@ object AGametestEvents
 		}
 	}
 
-	/**
-	 * Handler for [REGISTER_GAME_TEST]. Implementations are produced via
-	 * [HandlerConstructor.create] and forward to the registered `block` only when the firing
-	 * [mod] matches the [Mod] the handler was created for, collecting declared test classes via
-	 * an [ArchieGameTestBuilder] and registering each with [AGameTestPlatform.register].
-	 */
+	/** A handler of [REGISTER_GAME_TEST]. It's only called for the mod it was created for. */
 	interface RegisterGameTestHandler : Handler<ArchieGameTestBuilder>
 	{
 		operator fun invoke(mod: Mod): EventResult

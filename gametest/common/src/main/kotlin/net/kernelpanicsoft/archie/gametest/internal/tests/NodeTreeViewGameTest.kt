@@ -16,13 +16,12 @@ import net.kernelpanicsoft.archie.gui.theme.Theme
 import net.minecraft.network.chat.Component
 import org.lwjgl.glfw.GLFW
 
-/** Client GameTest coverage for [NodeTreeView]'s editing gestures, driven through the screen's own input handlers. */
+/** Tests editing in a [NodeTreeView] with the mouse and keyboard. */
 @Suppress("unused")
 class NodeTreeViewGameTest {
 	/**
-	 * With box selection on, a middle-button drag on empty canvas pans it, and a left drag selects
-	 * rather than pans - between the graph's nodes, beyond them, and with the canvas filling the
-	 * screen; and a key reaches the caller's own handlers either way.
+	 * With box selection on, dragging with the middle button moves the view and dragging with the left one selects, both between
+	 * the nodes and outside them. Keys still reach the caller's handlers.
 	 */
 	@ClientGameTest
 	fun ClientGameTestContext.testGesturesBetweenNodes() = checkGestures(offsetX = 80, offsetY = 50, fullscreen = false)

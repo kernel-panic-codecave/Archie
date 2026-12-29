@@ -12,13 +12,8 @@ import java.time.Duration
 import kotlin.collections.forEach
 
 /**
- * Bridges Archie's Loom-driven GameTests into a regular JUnit 5 run, so `./gradlew test` (or an
- * IDE test runner) can launch `runGametest`/`runGametestClient` for a `loader:side` matrix and
- * report each declared test as its own JUnit [DynamicTest], parsed from the launched process's
- * log output.
- *
- * Disabled by default (opt-in via [PROP_ENABLED]) since it shells out to Gradle and boots a full
- * Minecraft process per matrix entry.
+ * Runs game tests as JUnit tests, so that `./gradlew test` or an IDE can start them and show a result for each. Turned on
+ * with [PROP_ENABLED], because it starts Minecraft for every loader and side.
  */
 object GameTestRunner
 {
@@ -31,13 +26,8 @@ object GameTestRunner
 	/** System property overriding the auto-detected workspace root (the directory containing `settings.gradle.kts`). */
 	const val PROP_WORKSPACE_ROOT = "archie.junit.gametest.root"
 	/**
-	 * System property naming Stonecutter's active version, which is part of the launched task's own
-	 * project path for a product laid out that way - see [GameTestGradleInvocation].
-	 *
-	 * **Optional**, and its absence is meaningful: a product whose Gradle projects are flat
-	 * (`:boilerplate-fabric`) simply never sets it and keeps the paths it always had. Passed by the
-	 * `test` task rather than read from the source, the same way [PROP_WORKSPACE_ROOT] is - a fact
-	 * about the build, which this code cannot work out on its own.
+	 * The system property with the Minecraft version in the Gradle project's path. Leave it out if there's none in it, see
+	 * [GameTestGradleInvocation].
 	 */
 	const val PROP_VERSION = "archie.junit.gametest.version"
 
@@ -45,13 +35,10 @@ object GameTestRunner
 	const val DEFAULT_MATRIX = "fabric:server,fabric:client,neoforge:server,neoforge:client"
 
 	/**
-	 * Builds the JUnit dynamic test tree for [modID]: one container per `loader:side` invocation
-	 * in the configured matrix, each running the loader's GameTest Gradle task once and then
-	 * reporting one [DynamicTest] per test method declared via [tests] (an
-	 * [AGametestEvents.ArchieGameTestBuilder] receiver, same DSL as [AGametestEvents.REGISTER_GAME_TEST]) whose
-	 * side matches that invocation. [projectPrefix] is what the launched task's project path is built
-	 * from - `"boilerplate"` for a flat `:boilerplate-fabric`, `"gametest"` for a nested
-	 * `:gametest:fabric:<version>` - see [GameTestGradleInvocation] for both layouts.
+	 * The JUnit tests of a mod: a container for each loader and side, with a test for each method.
+	 *
+	 * @param projectPrefix the start of the Gradle project's path, see [GameTestGradleInvocation]
+	 * @param tests registers the test classes, as in [AGametestEvents.REGISTER_GAME_TEST]
 	 */
 	fun tests(modID: String, projectPrefix: String, tests: AGametestEvents.ArchieGameTestBuilder.() -> Unit): Collection<DynamicContainer>
 	{
@@ -67,7 +54,7 @@ object GameTestRunner
 		}
 
 		val matrixValue = System.getProperty(PROP_MATRIX) ?: DEFAULT_MATRIX
-		// Absent for a product with flat Gradle projects, which is not an error - see PROP_VERSION.
+		// Not set if the project's path has no version in it, see PROP_VERSION.
 		val version = System.getProperty(PROP_VERSION)?.takeIf { it.isNotBlank() }
 		val invocations = GameTestGradleInvocation.parseMatrix(matrixValue, projectPrefix, version)
 		require(invocations.isNotEmpty()) {

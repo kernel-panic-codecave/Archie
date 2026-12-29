@@ -27,9 +27,8 @@ private data class RoundTripResult(
 )
 
 /**
- * GameTest coverage for [net.kernelpanicsoft.archie.gui.composables.containers.TreeRegistry.saveToTag]/
- * [loadTree] - round-trips a small forest through a real [net.minecraft.nbt.CompoundTag] and
- * asserts its structure/data survived exactly.
+ * Tests that a tree is the same after [net.kernelpanicsoft.archie.gui.composables.containers.TreeRegistry.saveToTag] and
+ * [loadTree].
  */
 @Suppress("unused")
 class TreeSerializationGameTest {

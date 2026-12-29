@@ -6,14 +6,16 @@ package net.kernelpanicsoft.archie.gametest
  */
 interface ScreenshotComparisonAlgorithm {
     /**
-     * Find a template pattern in a larger capture image using color data.
-     * @return top-left corner of matched region, or null if not found
+     * Looks for [needle] in [haystack], in colour.
+     *
+     * @return the top left corner of where it is, or `null`
      */
     fun findColor(haystack: RawImage<IntArray>, needle: RawImage<IntArray>): org.joml.Vector2i?
 
     /**
-     * Find a template pattern in a larger capture image using grayscale data.
-     * @return top-left corner of matched region, or null if not found
+     * Looks for [needle] in [haystack], in shades of grey.
+     *
+     * @return the top left corner of where it is, or `null`
      */
     fun findGrayscale(haystack: RawImage<ByteArray>, needle: RawImage<ByteArray>): org.joml.Vector2i?
 
@@ -27,9 +29,7 @@ interface ScreenshotComparisonAlgorithm {
     }
 }
 
-/**
- * Exact pixel matching algorithm - all pixels must match exactly.
- */
+/** Every pixel has to be the same. */
 object ExactScreenshotComparisonAlgorithm : ScreenshotComparisonAlgorithm {
     override fun findColor(haystack: ScreenshotComparisonAlgorithm.RawImage<IntArray>, needle: ScreenshotComparisonAlgorithm.RawImage<IntArray>): org.joml.Vector2i? {
         val haystackData = haystack.data()
@@ -99,8 +99,9 @@ object ExactScreenshotComparisonAlgorithm : ScreenshotComparisonAlgorithm {
 }
 
 /**
- * Mean squared difference algorithm - allows fuzzy matching within a tolerance threshold.
- * Based on Fabric's TestScreenshotComparisonAlgorithms implementation.
+ * Allows small differences.
+ *
+ * @property maxMeanSquaredDifference how large the mean squared difference between the pixels can be
  */
 data class MeanSquaredDifferenceAlgorithm(val maxMeanSquaredDifference: Float = 0.005f) : ScreenshotComparisonAlgorithm {
     override fun findColor(haystack: ScreenshotComparisonAlgorithm.RawImage<IntArray>, needle: ScreenshotComparisonAlgorithm.RawImage<IntArray>): org.joml.Vector2i? {

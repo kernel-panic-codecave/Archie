@@ -9,27 +9,16 @@ import net.kernelpanicsoft.archie.mixin.fabric.FabricGameTestModInitializerMixin
 import net.minecraft.gametest.framework.GameTestRegistry
 import net.minecraft.gametest.framework.GlobalTestReporter
 
-/**
- * Backs `FabricGameTestHelperMixin`, which calls [registerGameTests] at the head of Fabric's
- * `FabricGameTestHelper.runHeadlessServer` - the flush step that drives Fabric's own GameTest
- * registry. Named distinctly from `archie-core`'s own (internal, `testClasses`-only)
- * `AGameTestPlatformInternal` to avoid a same-package class name collision on the runtime
- * classpath - this reaches `archie-core`'s test class map via
- * [net.kernelpanicsoft.archie.gametest.platform.AGameTestPlatform.testClasses] instead of
- * touching that internal object directly.
- */
+/** Registers the game tests with Fabric. Called by `FabricGameTestHelperMixin` before the tests start. */
 object AGameTestRegistrationBridge
 {
 	/**
-	 * No-ops unless [isGameTest]. Fires [AGametestEvents.REGISTER_GAME_TEST] for every mod
-	 * selected by [AGameTestModFilter] (or just [Archie.MOD] if [AGametestEvents.MODS] is empty),
-	 * then registers each resulting test class with [GameTestRegistry] and
-	 * [FabricGameTestModInitializerMixin]'s id/logger bookkeeping - throwing if the same class is
-	 * registered under more than one mod.
+	 * Fires [AGametestEvents.REGISTER_GAME_TEST] for each mod selected by [AGameTestModFilter], and registers the test classes.
+	 * Does nothing unless this [isGameTest].
 	 *
-	 * Falls back to [NoOpGameTest] for a mod whose registration turns up no classes at all for the
-	 * current [AGameTestPlatform.side] (e.g. a client-only mod's server invocation) - vanilla's
-	 * `GameTestServer` refuses to boot with zero test functions registered anywhere.
+	 * A mod without tests for the current side gets [NoOpGameTest], because Minecraft's test server doesn't start without any.
+	 *
+	 * @throws UnsupportedOperationException if two mods register the same class
 	 */
 	@JvmStatic
 	fun registerGameTests()

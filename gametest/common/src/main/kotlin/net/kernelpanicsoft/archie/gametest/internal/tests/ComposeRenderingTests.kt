@@ -17,11 +17,7 @@ private fun fixedSizeMeasurePolicy(width: Int, height: Int): MeasurePolicy = Mea
     MeasureResult(width, height) { }
 }
 
-/**
- * Client GameTest coverage for [ComposeScreen] rendering: that a [Layout] node is measured
- * with its policy's reported size, and that a layer pushed via `LocalLayerManager.modal` is
- * measured independently on top of the base layer.
- */
+/** Tests that [ComposeScreen] measures a [Layout], and a modal on top of it. */
 @Suppress("unused")
 class ComposeRenderingTests {
     @ClientGameTest

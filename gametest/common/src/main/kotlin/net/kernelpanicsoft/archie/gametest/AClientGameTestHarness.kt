@@ -93,15 +93,11 @@ private object DedicatedServerLifecycleTracker {
 }
 
 /**
- * Vanilla's dedicated-server bootstrap (`Main.main`) always reads `server.properties`/`eula.txt`
- * from the process's current working directory, regardless of the `--universe` argument - so
- * per-test isolation there isn't possible without spawning a separate process. This captures
- * whatever was there before the first override (once) and restores it once the harness run
- * finishes, so the repo's own working directory isn't left permanently polluted with test
- * artifacts. Deliberately not a blocking lock: a leaked dedicated server (one whose context is
- * never explicitly closed) is already recovered via [DedicatedServerLifecycleTracker], and a
- * blocking acquire here that's never released on that path would deadlock every later
- * dedicated-server test instead of just risking a rare overlapping-write race.
+ * Puts back `server.properties` and `eula.txt` after the tests. Minecraft always reads them from the working directory, so
+ * each dedicated server a test starts replaces them there.
+ *
+ * This doesn't lock the files. A test that fails without closing its server would never release them, and every later test
+ * with a server would wait forever.
  */
 private object CwdBootstrapFileGuard {
     private var captured = false
@@ -167,11 +163,8 @@ data class AClientGameTestFailure(
 )
 
 /**
- * Synthetic input dispatch for a client GameTest's active [Screen], bypassing GLFW entirely
- * (each call feeds the corresponding `mouseClicked`/`keyPressed`/... callback directly). Reached
- * via [ClientGameTestContext.getInput] - most tests should prefer the higher-level, node-scoped
- * [TestNodeScope] helpers (`click()`, `hover()`, `type()`, `scroll()`) instead of calling this
- * directly, since those also resolve the target node's on-screen position first.
+ * Mouse and keyboard input for the open screen. To use a particular widget, the methods of [TestNodeScope] are easier, such
+ * as `click()` and `type()`.
  */
 interface TestInput {
     fun click(x: Double, y: Double, button: Int = 0)
@@ -197,10 +190,9 @@ interface TestInput {
 }
 
 /**
- * Builds a test world from [ClientGameTestContext.worldBuilder]: either a singleplayer world via
- * [create]/[withSingleplayer], or a same-JVM dedicated server via [createServer]/[withServer] for
- * tests that need a real client↔server boundary (e.g. exercising [net.kernelpanicsoft.archie.config.ConfigSpec.Server] sync or
- * other multiplayer-only codepaths) rather than the integrated server a singleplayer world uses.
+ * Creates a world for a test, in single player with [create] or on a dedicated server with [createServer]. Use a server to
+ * test anything sent between it and the client, such as a
+ * [ConfigSpec.Server][net.kernelpanicsoft.archie.config.ConfigSpec.Server].
  */
 @Suppress("unused")
 interface TestWorldBuilder {
@@ -275,7 +267,7 @@ interface TestServerConnection {
     fun disconnect()
 }
 
-/** Client-side world-loading waits (chunk download/render), independent of world type - available on both [TestSingleplayerContext.clientWorld] and [TestServerConnection.clientWorld]. */
+/** Waits for the world to be loaded and drawn on the client. */
 @Suppress("unused")
 interface TestClientWorldContext {
     fun waitForChunksDownload(timeout: Int = ClientGameTestContext.DEFAULT_TIMEOUT): Int
@@ -358,11 +350,8 @@ interface ClientGameTestContext {
     fun waitTicks(ticks: Int)
 
     /**
-     * Waits for asynchronous Compose recomposition triggered by a prior state mutation (e.g. a
-     * click, hover, keypress, or typed character) to settle, so a following assertion doesn't
-     * race the still-in-flight visual/layout update. No-ops for screens that aren't
-     * Compose-driven. Already used internally by [takeScreenshot]; call this explicitly after
-     * [TestInput]/[TestNodeScope] actions that aren't immediately followed by a screenshot.
+     * Waits until the screen has updated after a change, such as a click. Call it before checking the result.
+     * [takeScreenshot] already does. Does nothing if the screen isn't one of Archie's.
      */
     fun waitForComposeIdle()
 
@@ -653,12 +642,8 @@ internal class DefaultClientGameTestContext(
     }
 
     /**
-     * `pauseOnLostFocus` is a raw boolean field on [net.minecraft.client.Options], not an
-     * `OptionInstance`/`SimpleOption` wrapper, so it's invisible to [applyDeterministicTweaks]'s
-     * [isOptionLike]-filtered reflection loop. Client GameTest windows routinely run without OS
-     * focus (headless CI, parallel loader:side invocations, a terminal/IDE stealing focus), and
-     * vanilla pauses world ticking whenever the window isn't focused - silently stalling every
-     * waitTick()/waitTicks() call - so it needs disabling separately.
+     * Keeps the game from pausing when its window isn't focused, which would stop the tests. This option is a plain field and
+     * not an `OptionInstance`, so [applyDeterministicTweaks] doesn't find it.
      */
     private fun disablePauseOnLostFocus(options: Any) {
         runCatching {
@@ -806,15 +791,7 @@ internal class DefaultClientGameTestContext(
     }
 
     /**
-     * Waits for asynchronous Compose recomposition (state write -> apply notification ->
-     * frame request -> recompose job -> next-frame join, see [ComposeIdleAware]) to settle
-     * before capturing a screenshot, so a `click()` (or similar) immediately followed by a
-     * screenshot assertion doesn't race the still-in-flight visual update.
-     *
-     * Requires two consecutive idle reads, since a single idle read can still land in the
-     * narrow window between a state mutation and the snapshot write observer's callback firing.
-     * Not a hard guarantee under extreme scheduler starvation, but turns an always-racy check
-     * into one that's reliable in practice. No-ops for screens that aren't Compose-driven.
+     * Waits until the screen has nothing left to update, twice in a row. Right after a change it can briefly seem idle.
      */
     override fun waitForComposeIdle() {
         var consecutiveIdle = 0
@@ -1200,9 +1177,7 @@ private class DefaultServerWorldBuilder(
         merged.putIfAbsent("online-mode", "false")
         merged.putIfAbsent("spawn-protection", "0")
         merged.putIfAbsent("max-players", "1")
-        // This dedicated server shares the JVM with the client under test (no subprocess
-        // isolation). ServerWatchdog calls System.exit(1) if a single tick exceeds
-        // max-tick-time, which would kill the whole test JVM - disable it by default.
+        // The server runs in the same process as the client. With this set, a slow tick would end both.
         merged.putIfAbsent("max-tick-time", "0")
 
         // The dedicated-server launcher reads these files from the process working directory,
@@ -1497,10 +1472,8 @@ data class AClientGameTestSummary(
 
 object AClientGameTestHarness {
     /**
-     * Runs every [ClientGameTest]-annotated method across [modToClasses] (as collected by
-     * [AGameTestPlatform.register] via [AGameTestEventObject]/`AGametestEvents.ArchieGameTestBuilder`'s
-     * `client { }` block) sequentially on the client thread, then returns to the title screen.
-     * No-ops (returning an all-zero summary) unless [side] is [AGameTestSide.CLIENT].
+     * Runs the client tests of each mod one after the other, then returns to the title screen. Does nothing unless [side] is
+     * [AGameTestSide.CLIENT].
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     fun run(modToClasses: Map<Mod, List<Class<*>>>, side: AGameTestSide?): AClientGameTestSummary {
@@ -1543,20 +1516,10 @@ object AClientGameTestHarness {
                         return@forEach
                     }
 
-                    // Give every ComposeScreen this test opens a virtual clock/dispatcher (see
-                    // ComposeTestClockOverride's KDoc) instead of real threads/wall-clock time -
-                    // installed here (not the render thread) since setScreen{} dispatches actual
-                    // screen construction there, but reads the override via a plain shared
-                    // static, not a ThreadLocal. Always cleared, even on failure, so it can never
-                    // leak into the next test or (in principle) the running game.
+                    // Screens opened by the test get a clock that only moves with the game's frames, see ComposeTestClockOverride. It's
+                    // cleared even if the test fails, so that the next one isn't affected.
                     //
-                    // advanceTimeBy(bounded), NOT advanceUntilIdle() - composables can run
-                    // legitimately infinite delay() loops (e.g. TextFieldCore's blinking-cursor
-                    // LaunchedEffect), and advanceUntilIdle() only returns once truly nothing is
-                    // scheduled, which for an unboundedly-recurring loop is never: it hangs the
-                    // render thread forever the first time such a composable is on screen. A fixed
-                    // per-pump increment (~1 tick) makes every delay() progress a little on every
-                    // real frame instead, bounded and hang-proof either way.
+                    // Not advanceUntilIdle(), which never returns if a widget repeats something forever, such as a blinking cursor.
                     val scheduler = TestCoroutineScheduler()
                     ComposeTestClockOverride.dispatcher = StandardTestDispatcher(scheduler)
                     ComposeTestClockOverride.pump = { scheduler.advanceTimeBy(50) }
@@ -1586,10 +1549,9 @@ object AClientGameTestHarness {
         }
 
         Archie.LOGGER.info("[ClientGameTest] Completed: passed={}, failed={}, skipped={}", passed, failed, skipped)
-        // Safety net: if a test aborted before context.close(), force-stop leaked dedicated servers
-        // before the client begins shutdown to avoid dedicated tick crashes against torn-down GLFW.
+        // Stop servers left running by failed tests, before the client shuts down.
         DedicatedServerLifecycleTracker.stopAllLeakedServers()
-        // Always runs, even if some test leaked its server context - see CwdBootstrapFileGuard.
+        // Even if a test left its server running.
         CwdBootstrapFileGuard.restoreIfCaptured()
 
         val minecraft = Minecraft.getInstance()

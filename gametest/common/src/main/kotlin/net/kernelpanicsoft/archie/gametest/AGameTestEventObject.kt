@@ -5,11 +5,7 @@ import net.kernelpanicsoft.archie.events.base.AEventObject
 import dev.architectury.event.Event
 import dev.architectury.platform.Mod
 
-/**
- * Convenience [AEventObject] base for listening to [AGametestEvents.REGISTER_GAME_TEST] for
- * [mod]. Subclass and override [handler] (an [AGametestEvents.ArchieGameTestBuilder] receiver)
- * to declare gametest classes via `server { register<...>() }` / `client { ... }` / `common { ... }`.
- */
+/** Registers a mod's game tests. Extend it, and register the test classes in [handler]. */
 abstract class AGameTestEventObject(mod: Mod) :
 	AEventObject<AGametestEvents.ArchieGameTestBuilder, AGametestEvents.RegisterGameTestHandler, AGametestEvents.RegisterGameTestHandler.Companion>(
 		mod

@@ -12,10 +12,7 @@ import kotlin.math.abs
  * Based on Fabric's TestScreenshotComparisonAlgorithms implementation.
  */
 object ScreenshotComparer {
-    /**
-     * Compare two images for exact equality (all pixels must match).
-     * @return true if images are identical, false otherwise
-     */
+    /** Whether both images are exactly the same. */
     fun imagesEqual(templateFile: File, captureFile: File): Boolean {
         val template = readImage(templateFile) ?: return false
         val capture = readImage(captureFile) ?: return false
@@ -31,9 +28,9 @@ object ScreenshotComparer {
     }
 
     /**
-     * Find a template image within a larger capture image (allowing sub-image matching).
-     * Uses exact pixel-by-pixel matching by default.
-     * @return top-left corner of the matched region, or null if not found
+     * Looks for an image within a larger one.
+     *
+     * @return the top left corner of where it is, or `null`
      */
     fun findInImage(templateFile: File, captureFile: File, tolerance: Int = 0): Vector2i? {
         val template = readImage(templateFile) ?: return null

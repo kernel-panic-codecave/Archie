@@ -13,27 +13,12 @@ enum class Side {
 }
 
 /**
- * One `loader:side` entry from [GameTestRunner]'s matrix, resolving to a single Gradle [taskPath]
- * to run.
+ * A game test run for one loader and side.
  *
- * Two project layouts exist across the products that use this harness, and [version] is what picks
- * between them:
- *
- * - **Flat** ([version] `null`) - one Gradle project per loader, named `<prefix>-<loader>`. What
- *   Boilerplate uses: `:boilerplate-fabric:runGametest`, with [projectPrefix] `"boilerplate"`.
- * - **Nested** ([version] set) - a Stonecutter tree per product, a project per loader inside it, and
- *   a project per Minecraft version inside *that*. What Archie itself now uses:
- *   `:gametest:fabric:1.21.1:runGametest`, with [projectPrefix] `"gametest"`.
- *
- * The version is part of the address rather than a detail of the task's configuration: there is no
- * alias for it on the branch project, so `:gametest:fabric:runGametest` does not exist and only
- * `:gametest:fabric:1.21.1:runGametest` does. It is supplied by the `test` task from Stonecutter's
- * active version - see [GameTestRunner.PROP_VERSION] - and its absence *is* the flat layout, so a
- * product that never sets it keeps the paths it always had.
- *
- * Archie's own move to the nested layout is what forced this: the repo root became a single Gradle
- * build shared by every product rather than one workspace root per product, `:archie-gametest-fabric`
- * stopped existing, and every launch failed identically with "project not found".
+ * Its Gradle task depends on how the project is laid out:
+ * - With a [version], there's a project for each Minecraft version, as with Stonecutter:
+ *   `:gametest:fabric:1.21.1:runGametest`. The [projectPrefix] is `"gametest"`.
+ * - Without one, there's a project for each loader: `:mymod-fabric:runGametest`. The [projectPrefix] is `"mymod"`.
  */
 data class GameTestGradleInvocation(
 	val loader: Loader,
@@ -58,10 +43,9 @@ data class GameTestGradleInvocation(
 
 	companion object {
 		/**
-		 * Parses a comma-separated list of `loader:side` tokens (e.g. `"fabric:server,neoforge:client"`)
-		 * into invocations targeting [projectPrefix] at [version], as used by [GameTestRunner.PROP_MATRIX].
+		 * Reads a list of runs, such as `"fabric:server,neoforge:client"`.
 		 *
-		 * @throws IllegalArgumentException if a token isn't in `loader:side` form or names an unknown [Loader]/[Side].
+		 * @throws IllegalArgumentException if part of it isn't a loader and a side
 		 */
 		fun parseMatrix(value: String, projectPrefix: String, version: String? = null): List<GameTestGradleInvocation> {
 			if (value.isBlank()) return emptyList()

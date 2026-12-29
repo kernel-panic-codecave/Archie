@@ -11,11 +11,8 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.ChestBlockEntity
 
 /**
- * GameTest coverage for [net.kernelpanicsoft.archie.serialization.ArchieDataAttachment]/
- * [net.kernelpanicsoft.archie.serialization.AttachmentRegistry], via [DataAttachmentTestFixtures].
- * Uses vanilla entity/block-entity/item types throughout - attachments are generic across any
- * supported holder kind, so there's no need for a custom registered fixture type the way
- * [CapabilityLookupTests] needed [net.kernelpanicsoft.archie.test.TileRegistry.TestTile].
+ * Tests [net.kernelpanicsoft.archie.serialization.ArchieDataAttachment] with the attachments in
+ * [DataAttachmentTestFixtures], on Minecraft's own entities, block entities and items.
  */
 @Suppress("unused")
 class DataAttachmentTests
@@ -25,10 +22,7 @@ class DataAttachmentTests
 	{
 		val pig = spawnWithNoFreeWill(EntityType.PIG, BlockPos(1, 2, 1))
 
-		// has() must be checked *before* any get() call on an Entity/BlockEntity holder: Fabric's
-		// AttachmentTarget.getAttachedOrCreate (what get() calls under the hood there) silently
-		// creates *and persists* the default on first read, so has() can no longer distinguish
-		// "never touched" from "read once" afterward. See ArchieDataAttachment's KDoc.
+		// Check this before reading the value: on Fabric, reading it stores the default, and has() is then true.
 		if (DataAttachmentTestFixtures.counter.has(pig)) fail("Expected a freshly-spawned entity to have no explicitly-set value")
 		if (DataAttachmentTestFixtures.counter.get(pig) != 0) fail("Expected a freshly-spawned entity to read back the default value")
 		succeed()
@@ -122,9 +116,8 @@ class DataAttachmentTests
 	@GameTest(template = EMPTY)
 	fun GameTestHelper.testUnexposedItemComponentAttachmentThrowsOnItemStack()
 	{
-		// `counter` was declared without itemComponent = true, so it has no DataComponentType to
-		// read/write - ItemStack still passes CSL's DataComponentHolder check either way, so this
-		// fails with NullPointerException (a null componentType()), not IllegalArgumentException.
+		// counter wasn't declared with itemComponent = true, so there's no component type for it, and this throws a
+		// NullPointerException.
 		val stack = ItemStack(Items.STONE)
 		try {
 			DataAttachmentTestFixtures.counter.get(stack)

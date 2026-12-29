@@ -30,12 +30,8 @@ import org.lwjgl.glfw.GLFW
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Client GameTest coverage for the remaining (non-input) composables: [Panel]/[net.kernelpanicsoft.archie.gui.composables.containers.Surface],
- * [HorizontalDivider], [Icon], [Text], [Collapsible], [Scrollable], and [TabPanel].
- *
- * Each gets its own small, single-purpose probe screen rather than one shared screen, since
- * several of these composables reuse generic container node names ("Row", "Column") - isolating
- * them keeps [TestNodeScope.node] lookups unambiguous without needing a unique-name redesign.
+ * Tests the widgets that aren't for input, such as [Panel], [Text] and [Scrollable]. Each has a screen of its own, because
+ * several of them have nodes with the same names.
  */
 @Suppress("unused")
 class LayoutComponentsGameTest {
@@ -72,9 +68,7 @@ class LayoutComponentsGameTest {
                     assertHasDescendant("CollapsibleContent")
                     assertAllDescendantsSized()
 
-                    // Regression check: the separator Spacer's fillMaxHeight() previously filled
-                    // CollapsibleContent's own deliberately-unbounded measure constraint instead
-                    // of matching its sibling content, ballooning this to ~Int.MAX_VALUE.
+                    // The separator fills the height, which has no limit here. It has to be as high as the content beside it.
                     val contentHeight = node("CollapsibleContent") { context.computeOnClient { node.height } }
                     assertTrue(contentHeight in 1..30) {
                         "Expected CollapsibleContent's height to roughly match a single line of text, got $contentHeight"
@@ -110,10 +104,7 @@ class LayoutComponentsGameTest {
 
     @ClientGameTest
     fun ClientGameTestContext.testScrollDoesNotCorruptContentX() {
-        // Regression test for IntCoordinates' packed-Long constructor: a negative y sign-extends
-        // across the bits x is packed into, so any negatively-offset content (exactly what
-        // Scrollable produces once scrolled - placeAt(0, -scrollPos)) previously decoded with
-        // x forced to -1 no matter its real value.
+        // Scrolled content has a negative y. IntCoordinates packs x and y into one number, and x mustn't be affected.
         val scrollState = ScrollableState()
         setScreen { ScrollableProbeScreen(scrollState) }
         waitForScreen<ScrollableProbeScreen> {
@@ -142,8 +133,7 @@ class LayoutComponentsGameTest {
                 node("Scrollable") {
                     assertEquals(0.0, computeOnClient { scrollState.scrollOffset })
 
-                    // The 80px-tall viewport only shows the first few of 20 buttons - Tab far
-                    // enough to reach one scrolled out of view below the fold.
+                    // Only the first few of the 20 buttons are visible, so this reaches one further down.
                     repeat(15) { getInput().pressKey(GLFW.GLFW_KEY_TAB) }
                     waitForComposeIdle()
 

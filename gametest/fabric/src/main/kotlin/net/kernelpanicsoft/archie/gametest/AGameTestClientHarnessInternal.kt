@@ -17,16 +17,10 @@ internal object AGameTestClientHarnessInternal {
     private val hasRun = AtomicBoolean(false)
 
     /**
-     * No-ops unless this is a client-side GameTest run ([AGameTestPlatform.isGameTest] and
-     * [AGameTestPlatform.side] `== CLIENT`) that hasn't started yet. Otherwise registers each mod's
-     * test classes and runs them via [AClientGameTestHarness.run] on the dedicated test thread.
+     * Runs the client tests, if this is a client test run and they haven't been started yet.
      *
-     * The client process is always terminated afterward, on both success and failure - it must
-     * exit with a non-zero code on failure, since [ThreadingImpl.runTestThread] catches and
-     * stores any thrown exception rather than propagating it, so a plain `error(...)` throw here
-     * would leave the client sitting at the title screen forever instead of failing the run
-     * (which is what CI observed: the game never closed, so the Gradle task - and the whole
-     * CI job - just hung until the outer timeout killed it).
+     * It always closes the game afterwards, with an exit code other than 0 if a test failed. An exception wouldn't do:
+     * [ThreadingImpl.runTestThread] stores it, and the game would stay open.
      */
     @JvmStatic
     fun runIfNeeded()

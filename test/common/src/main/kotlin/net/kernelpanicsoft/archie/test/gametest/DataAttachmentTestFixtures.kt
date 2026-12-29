@@ -7,17 +7,9 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.entity.Entity
 
 /**
- * Attachment fixtures for [DataAttachmentTests], covering both mechanisms
- * [net.kernelpanicsoft.archie.serialization.ArchieDataAttachment] offers: reactive
- * Entity/BlockEntity sync ([counter], also usable directly against a BlockEntity - a single
- * attachment works on any supported holder kind) and vanilla item-component replication
- * ([label]).
+ * The attachments for [DataAttachmentTests]: [counter] for entities and block entities, and [label] for items.
  *
- * Declared as a real [AttachmentRegistry], the same way a consuming mod would - its property
- * initializers (which queue Common Storage Lib `DeferredRegister` entries) run at class-load
- * time, so [AttachmentRegistry.init] (which actually registers them against the mod event bus)
- * must be called separately, at real mod-init time. Same underlying reason as
- * `CapabilityLookupTestFixtures`: this can't be deferred into the `@GameTest` methods themselves.
+ * They have to be registered when the mod is loaded, and not in a test.
  */
 internal object DataAttachmentTestFixtures : AttachmentRegistry(ArchieTest.MOD_ID)
 {
@@ -26,5 +18,5 @@ internal object DataAttachmentTestFixtures : AttachmentRegistry(ArchieTest.MOD_I
 	val label by stringAttachment(itemComponent = true, default = { "" })
 }
 
-/** Exercises `ArchieDataAttachment`'s `getValue`/`setValue` property-delegate contract directly, not just its `get`/`set` methods, matching real consuming-mod usage. */
+/** Uses the attachment as a delegate, the way a mod would. */
 internal var Entity.testCounter by DataAttachmentTestFixtures.counter

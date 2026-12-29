@@ -21,19 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Client GameTest coverage for the built-in modal dialogs (`net.kernelpanicsoft.archie.gui.composables.modal`):
- * [net.kernelpanicsoft.archie.gui.composables.modal.AlertDialog],
- * [net.kernelpanicsoft.archie.gui.composables.modal.PromptDialog],
- * [net.kernelpanicsoft.archie.gui.composables.modal.ChoiceDialog], and
- * [net.kernelpanicsoft.archie.gui.composables.modal.ConfirmDialog] - modal-layer hierarchy,
- * typing into a prompt, disabled-button texture state, and confirm/cancel/dismiss flows.
- *
- * Runs against [ModalComponentsProbeScreen], a plain [ComposeScreen] (a [net.kernelpanicsoft.archie.gui.LayerManagerProvider]
- * on its own, same as [net.kernelpanicsoft.archie.gui.ComposeContainerScreen]), so no world,
- * menu, or player is needed. `net.kernelpanicsoft.archie.test.gametest.TestScreenGameTest` in
- * Archie-Test already covers a [net.kernelpanicsoft.archie.gui.composables.modal.ConfirmDialog]
- * end to end against the real block-entity-backed screen; this file exercises it (plus the other
- * three dialog kinds) at the lightweight-probe level instead of duplicating that coverage.
+ * Tests the dialogs, such as [net.kernelpanicsoft.archie.gui.composables.modal.PromptDialog]: their nodes, typing, buttons
+ * that are disabled, and closing them. They're opened from [ModalComponentsProbeScreen], which doesn't need a world.
  */
 @Suppress("unused")
 class ModalComponentsGameTest {
@@ -73,7 +62,7 @@ class ModalComponentsGameTest {
                 assertTrue(buttons.size == 2) { "Expected PromptDialog to have 2 action buttons (cancel, confirm), found ${buttons.size}" }
                 val confirmButton = buttons[1]
 
-                // Empty initial value fails the `it.isNotBlank()` validator - confirm starts disabled.
+                // The text is empty at first, which the validator doesn't accept.
                 confirmButton {
                     assertRenderState(TextureStates.DISABLED) { "Expected the confirm button to render DISABLED while the field is blank" }
                 }
@@ -141,8 +130,7 @@ class ModalComponentsGameTest {
                 assertTrue(buttons.size == 2) { "Expected ConfirmDialog to have 2 action buttons (confirm, cancel), found ${buttons.size}" }
                 buttons[0] { click() } // confirm is first, see ConfirmDialog.kt
             }
-            // ConfirmDialog's dismiss is deferred behind a close animation (see DIALOG_ANIMATION_MS),
-            // so unlike the other three dialogs this can't rely on waitForComposeIdle alone.
+            // This dialog closes after an animation, so waitForComposeIdle isn't enough.
             waitFor { _ -> layerCount == 1 }
             assertTrue(confirmed.get()) { "Expected ConfirmDialog's onConfirm to fire" }
 
@@ -170,9 +158,7 @@ class ModalComponentsGameTest {
                 assertRenderState(TextureStates.FOCUSED) { "Expected Tab to vanilla-focus the first base-screen button" }
             }
 
-            // Opening the modal is a mouse click, not Tab, so the base screen's vanilla focus
-            // reference is still pointing at triggers[0] the instant the modal appears - exactly
-            // the stale-focus scenario the reset needs to clear.
+            // Opened with the mouse, so the keyboard focus is still on the first button. The dialog has to clear it.
             triggers[3] { click() } // "Open Confirm"
             waitFor { _ -> layerCount == 2 }
             waitForComposeIdle()
@@ -187,11 +173,7 @@ class ModalComponentsGameTest {
 
     @ClientGameTest
     fun ClientGameTestContext.testModalInheritsRootTheme() {
-        // Regression check: a pushed modal is its own top-level Composition, parented directly
-        // to the screen's Recomposer rather than nested under the base layer's tree (see
-        // LayerStackManager's own doc) - so without LayerStackManager.rootTheme explicitly
-        // re-supplying it, LocalTheme.current inside a modal would silently fall back to its own
-        // default ("java") instead of whatever Theme{} the base layer actually used.
+        // A modal is a separate composition, so it only gets the screen's theme if it's passed on.
         val capturedType = AtomicReference<String?>(null)
         setScreen { ModalThemeProbeScreen(onModalThemeCaptured = { capturedType.set(it) }) }
         waitForScreen<ModalThemeProbeScreen> {
@@ -207,9 +189,7 @@ class ModalComponentsGameTest {
 
     @ClientGameTest
     fun ClientGameTestContext.testModalInheritsNestedThemeOverride() {
-        // A Theme{} nested inside another Theme{} pushes onto LayerStackManager.themeStack on
-        // top of the outer one while mounted - a modal triggered from within the nested override
-        // should inherit *that* (the innermost/most specific ambient theme), not the outer root.
+        // A modal opened from within a nested Theme gets that one, and not the screen's.
         val capturedType = AtomicReference<String?>(null)
         setScreen { ModalThemeProbeScreen(nestedOverrideType = "java", onModalThemeCaptured = { capturedType.set(it) }) }
         waitForScreen<ModalThemeProbeScreen> {

@@ -16,9 +16,7 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.level.material.Fluids
 
 /**
- * GameTest coverage for [NBTHolder]: default values, save/load round-tripping for scalar,
- * list, map, item, fluid, and energy delegated fields, and that only [Sync]-annotated fields
- * appear in the sync tag.
+ * Tests [NBTHolder]: defaults, saving and loading each type of field, and that only fields with [Sync] are sent to clients.
  */
 @Suppress("unused")
 class BlockEntityNBTHolderTests
@@ -176,9 +174,7 @@ class BlockEntityNBTHolderTests
 	fun GameTestHelper.testNestedHolderFieldsPersistHeterogeneousMutations()
 	{
 		val holder = NestingFixture()
-		// getOrSet, not `value?.value =` - a nested single field starts empty (the factory is for
-		// *loading*, and picks the concrete type out of the saved tag), so the safe-call form this
-		// used to take silently did nothing and the assertion below read the default back.
+		// It starts out empty, so it has to be created first. The factory is only used for loading.
 		holder.single.getOrSet { NestedFixture() }.value = 5
 		holder.list.add { NestedFixture() }.value = 6
 		holder.list.add { OtherNestedFixture() }.label = "seven"
@@ -200,14 +196,8 @@ class BlockEntityNBTHolderTests
 	}
 
 	/**
-	 * A nested single field that was never set comes back unset, rather than as a
-	 * default-constructed instance.
-	 *
-	 * It used to save as an empty compound, which [NestedNBTHolder.loadFrom] cannot tell from a
-	 * holder that genuinely serialized to nothing - so it called the factory with an empty tag. This
-	 * fixture's factory ignores that tag and always constructs, which is exactly the case that
-	 * resurrects something from nothing; a real one reads a discriminator out of it and either
-	 * returns null or, with `parse` rather than `tryParse`, throws.
+	 * A nested holder that was never set has to stay that way after saving and loading. If it were saved as an empty tag, the
+	 * factory would create one from that.
 	 */
 	@GameTest(template = EMPTY)
 	fun GameTestHelper.testAnUnsetNestedHolderStaysUnsetAcrossARoundTrip()
