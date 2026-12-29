@@ -53,6 +53,15 @@ class DataAttachmentTests
 	}
 
 	@GameTest(template = EMPTY)
+	fun GameTestHelper.testAttachmentOfMinecraftType()
+	{
+		val pig = spawnWithNoFreeWill(EntityType.PIG, BlockPos(2, 2, 2))
+		DataAttachmentTestFixtures.home.set(pig, BlockPos(1, 2, 3))
+		if (DataAttachmentTestFixtures.home.get(pig) != BlockPos(1, 2, 3)) fail("Expected get() to return the position just set()")
+		succeed()
+	}
+
+	@GameTest(template = EMPTY)
 	fun GameTestHelper.testModifyAppliesFunctionAndPersists()
 	{
 		val pig = spawnWithNoFreeWill(EntityType.PIG, BlockPos(3, 2, 1))
