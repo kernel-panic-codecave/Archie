@@ -42,6 +42,7 @@ net.kernelpanicsoft.archie.gui.theme
 net.kernelpanicsoft.archie.gui.util
 net.kernelpanicsoft.archie.gui.util.extension
 net.kernelpanicsoft.archie.mixin.client.gui
+net.kernelpanicsoft.archie.mixin.events
 net.kernelpanicsoft.archie.mixin.neoforge.client.gui
 net.kernelpanicsoft.archie.mixin.neoforge.client.model
 net.kernelpanicsoft.archie.mixin.neoforge.threading
