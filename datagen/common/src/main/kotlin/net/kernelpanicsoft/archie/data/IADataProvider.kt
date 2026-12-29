@@ -32,10 +32,6 @@ interface IADataProvider : DataProvider
 		return ResourceLocation.withDefaultNamespace(name)
 	}
 
-	/**
-	 * Formats a provider display [name] (used for `getName()`), prefixing it with [mod]'s name
-	 * on loaders other than Fabric so providers from different mods are distinguishable in
-	 * datagen logs.
-	 */
+	/** The provider's name for the log. Starts with the mod's name, except on Fabric, which adds it itself. */
 	fun format(name: String): String = if (Platform.isFabric()) name else "${mod.name}/$name"
 }

@@ -20,7 +20,7 @@ class AItemModelBuilder(
 		return ret
 	}
 
-	/** Reconfigures the existing override at [index] with [block]. */
+	/** Changes an override added earlier. */
 	fun override(index: Int, block: OverrideBuilder.() -> Unit = {}): OverrideBuilder
 	{
 		Preconditions.checkElementIndex(index, overrides.size, "override")
@@ -44,7 +44,7 @@ class AItemModelBuilder(
 		return root
 	}
 
-	/** Builder for a single `overrides` entry: a [model] shown when its [predicate]s are all satisfied. */
+	/** A [model] used instead when all of its [predicate]s are met. */
 	inner class OverrideBuilder
 	{
 		private var model: AModelFile? = null

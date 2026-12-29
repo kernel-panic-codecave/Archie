@@ -5,9 +5,8 @@ import com.google.gson.JsonObject
 import net.minecraft.resources.ResourceLocation
 
 /**
- * Base for a custom geometry loader's model JSON, embedded in an [AModelBuilder] via
- * [AModelBuilder.customLoader]. Subclasses add their loader's own fields by overriding
- * [toJson]; this base handles the common `loader`/`visibility`/`optional` fields.
+ * Generates a model for a loader other than Minecraft's. Extend it, and add the loader's own settings in [toJson]. Used
+ * with [AModelBuilder.customLoader].
  */
 abstract class ACustomLoaderBuilder<T : AModelBuilder<T>> protected constructor(
 	/** The id of the associated geometry loader. */

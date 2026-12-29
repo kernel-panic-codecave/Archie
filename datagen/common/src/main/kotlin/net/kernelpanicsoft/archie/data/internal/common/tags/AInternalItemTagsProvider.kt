@@ -16,11 +16,7 @@ import net.minecraft.world.item.Items
 import java.util.concurrent.CompletableFuture
 import java.util.function.Consumer
 
-/**
- * Populates Archie's vanilla-derived common ("c") item tags (see [ACommonTags.Items]) with
- * their vanilla item members, so downstream mods can depend on the `c` tag convention without
- * every mod having to redeclare it.
- */
+/** Adds Minecraft's items to the common tags, see [ACommonTags.Items]. */
 class AInternalItemTagsProvider(
 	output: PackOutput,
 	lookupProvider: CompletableFuture<HolderLookup.Provider>,

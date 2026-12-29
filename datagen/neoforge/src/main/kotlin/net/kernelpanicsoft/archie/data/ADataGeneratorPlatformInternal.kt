@@ -10,10 +10,8 @@ import net.neoforged.neoforge.data.event.GatherDataEvent
 internal object ADataGeneratorPlatformInternal
 {
 	/**
-	 * Called from `DatagenModLoaderMixin` mid-way through NeoForge's datagen bootstrap. No-ops
-	 * outside a datagen run; otherwise, for every mod in [ADatagenEvents.MODS], subscribes to
-	 * that mod's [GatherDataEvent] and fires [ADatagenEvents.GATHER_DATA] with an
-	 * [ADataGeneratorNeoForge] wrapping it.
+	 * Makes [ADatagenEvents.GATHER_DATA] fire for each mod in [ADatagenEvents.MODS] when NeoForge generates data. Called by
+	 * `DatagenModLoaderMixin`. Does nothing unless data is being generated.
 	 */
 	@JvmStatic
 	@JvmName("addEventHandlers")

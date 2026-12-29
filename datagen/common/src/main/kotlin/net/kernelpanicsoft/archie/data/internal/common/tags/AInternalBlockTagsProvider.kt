@@ -16,11 +16,7 @@ import net.minecraft.world.level.block.Blocks
 import java.util.concurrent.CompletableFuture
 import java.util.function.Consumer
 
-/**
- * Populates Archie's vanilla-derived common ("c") block tags (see [ACommonTags.Blocks]) with
- * their vanilla block members, so downstream mods can depend on the `c` tag convention without
- * every mod having to redeclare it.
- */
+/** Adds Minecraft's blocks to the common tags, see [ACommonTags.Blocks]. */
 class AInternalBlockTagsProvider(
 	output: PackOutput,
 	lookupProvider: CompletableFuture<HolderLookup.Provider>
@@ -358,8 +354,9 @@ class AInternalBlockTagsProvider(
 	}
 
 	/**
-	 * For each [DyeColor], resolves the vanilla block named by substituting `{color}` into
-	 * `pattern` and adds it directly to [tag] (unlike [addColored], all colors share one tag).
+	 * Adds a block in every dye colour to [tag]. Unlike with [addColored], they all go into the same one.
+	 *
+	 * @param pattern the block's name, with `{color}` in place of the colour
 	 */
 	private fun addColoredFlat(tag: TagKey<Block>, pattern: String, consumer: Consumer<Block> = Consumer {})
 	{

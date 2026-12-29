@@ -14,17 +14,14 @@ import net.minecraft.data.recipes.RecipeOutput
 import java.util.concurrent.CompletableFuture
 
 /**
- * Base class for a platform's datagen entrypoint, providing a small DSL for registering
- * [DataProvider]s without needing to interact with architectury's `DataGeneratorPlugin`
- * directly.
+ * Registers the providers of a mod's generated data. You get one in the handler of
+ * [GATHER_DATA][net.kernelpanicsoft.archie.events.datagen.ADatagenEvents.GATHER_DATA]:
+ * ```kotlin
+ * client { languages { add("key.example", "Example") } }
+ * common { recipes { } }
+ * ```
  *
- * Providers are grouped by [client] and [common] since client-only providers (e.g. models,
- * languages) must be skipped on a dedicated server datagen run and vice versa; [isClient] and
- * [isServer] gate whether a provider actually runs based on the `archie.datagen.client`/
- * `archie.datagen.server` system properties set by the datagen run configuration.
- *
- * Loader modules implement [addProvider] on top of their platform's data generator and then
- * invoke this generator, typically as `ArchieDatagen(mod) { client { ... }; common { ... } }`.
+ * Providers in [client] only run when client data is generated, and those in [common] when server data is.
  */
 @Suppress("MemberVisibilityCanBePrivate", "unused")
 abstract class ADataGenerator
@@ -40,9 +37,10 @@ abstract class ADataGenerator
 	abstract val mod: Mod
 
 	/**
-	 * Registers [factory] with the underlying platform data generator, running it only when
-	 * [run] is `true`, and returns the constructed provider so it can be reused (e.g. an item
-	 * tags provider depending on a previously created block tags provider).
+	 * Registers a provider.
+	 *
+	 * @param run whether it should run
+	 * @return the provider, for others that depend on it
 	 */
 	abstract fun <T : DataProvider> addProvider(
 		run: Boolean = true,
@@ -83,7 +81,7 @@ abstract class ADataGenerator
 		operator fun invoke(output: PackOutput, registries: CompletableFuture<HolderLookup.Provider>): T
 	}
 
-	/** Factory for an [ATagsProvider.ItemTagsProvider] that depends on an existing block tags provider. */
+	/** Creates an [ATagsProvider.ItemTagsProvider] that can copy from block tags. */
 	fun interface ItemTagsDataProviderFactory
 	{
 		operator fun invoke(
@@ -201,9 +199,7 @@ abstract class ADataGenerator
 		}
 
 		/**
-		 * Registers an [ATagsProvider.ItemTagsProvider] that declares item tags in [block].
-		 * Constructs it with [blockTagsProvider] when a block tags provider was already
-		 * registered via [blockTags], enabling `copy(blockTag, itemTag)`.
+		 * Generates item tags. If [blockTags] was called before, block tags can be copied with `copy(blockTag, itemTag)`.
 		 */
 		fun itemTags(block: ATagsProvider.ItemTagsProvider.(registries: HolderLookup.Provider) -> Unit): ATagsProvider.ItemTagsProvider
 		{

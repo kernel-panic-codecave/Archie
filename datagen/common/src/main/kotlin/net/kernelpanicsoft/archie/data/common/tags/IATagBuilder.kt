@@ -17,67 +17,29 @@ import net.minecraft.tags.TagKey
  */
 interface IATagBuilder<T : Any>
 {
-	/**
-	 * Set the value of the `replace` flag in a Tag.
-	 *
-	 *
-	 * When set to true the tag will replace any existing tag entries.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Sets whether this tag replaces what other data packs have put in it. */
 	fun setReplace(replace: Boolean): IATagBuilder<T>
 
-	/**
-	 * Set the value of the `replace` flag to true in a Tag.
-	 *
-	 *
-	 * The tag will replace any existing tag entries.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Makes this tag replace what other data packs have put in it. */
 	fun replace(): IATagBuilder<T>
 
-	/**
-	 * Add an element to the tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds an element. */
 	fun add(element: T): IATagBuilder<T>
 
-	/**
-	 * Add multiple elements to the tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds several elements. */
 	@SafeVarargs
 	fun add(vararg elements: T): IATagBuilder<T>
 
-	/**
-	 * Add an element to the tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds an element. */
 	fun add(registryKey: ResourceKey<T>): IATagBuilder<T>
 
-	/**
-	 * Add a single element to the tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds an element. */
 	fun add(id: ResourceLocation): IATagBuilder<T>
 
-	/**
-	 * Add an optional [ResourceLocation] to the tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds an element that may not exist, for example from another mod. */
 	fun addOptional(id: ResourceLocation): IATagBuilder<T>
 
-	/**
-	 * Add an optional [ResourceKey] to the tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds an element that may not exist, for example from another mod. */
 	fun addOptional(registryKey: ResourceKey<T>): IATagBuilder<T>
 
 	/** Add multiple optional [ResourceLocation]s to the tag. */
@@ -86,35 +48,13 @@ interface IATagBuilder<T : Any>
 	/** Add multiple optional [ResourceKey]s to the tag. */
 	fun addOptionals(vararg keys: ResourceKey<T>): IATagBuilder<T>
 
-	/**
-	 * Add all elements of [tag] to this tag, unconditionally (unlike [addTags], this does not
-	 * require [tag] to be defined by a known builder or vanilla tag).
-	 *
-	 * @return the [IATagBuilder] instance
-	 * @see BlockTags
-	 *
-	 * @see EntityTypeTags
-	 *
-	 * @see FluidTags
-	 *
-	 * @see BiomeTags
-	 *
-	 * @see ItemTags
-	 */
+	/** Adds the elements of another tag. It isn't checked whether that tag exists. */
 	fun addTag(tag: TagKey<T>): IATagBuilder<T>
 
-	/**
-	 * Add another optional tag to this tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds the elements of another tag, which may not exist. */
 	fun addOptionalTag(id: ResourceLocation): IATagBuilder<T>
 
-	/**
-	 * Add another optional tag to this tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds the elements of another tag, which may not exist. */
 	fun addOptionalTag(tag: TagKey<T>): IATagBuilder<T>
 
 	/** Add multiple optional tags, by id, to this tag. */
@@ -123,33 +63,17 @@ interface IATagBuilder<T : Any>
 	/** Add multiple optional tags to this tag. */
 	fun addOptionalTags(vararg tags: TagKey<T>): IATagBuilder<T>
 
-	/**
-	 * Add multiple elements to this tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds several elements. */
 	fun add(vararg ids: ResourceLocation): IATagBuilder<T>
 
-	/**
-	 * Add multiple elements to this tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds several elements. */
 	@SafeVarargs
 	fun add(vararg registryKeys: ResourceKey<T>): IATagBuilder<T>
 
-	/**
-	 * Add multiple tags to this tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds the elements of several other tags. */
 	fun addTags(vararg ids: ResourceLocation): IATagBuilder<T>
 
-	/**
-	 * Add multiple tags to this tag.
-	 *
-	 * @return the [IATagBuilder] instance
-	 */
+	/** Adds the elements of several other tags. */
 	@SafeVarargs
 	fun addTags(vararg tagKeys: TagKey<T>): IATagBuilder<T>
 }

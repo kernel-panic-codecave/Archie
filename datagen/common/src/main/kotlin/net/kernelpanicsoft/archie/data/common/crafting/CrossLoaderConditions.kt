@@ -18,14 +18,10 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Path
 
 /**
- * Gives a generated file's load conditions to both loaders, whichever one generated it.
+ * Makes the conditions in generated files work on both loaders.
  *
- * A loader writes only its own: Fabric a `fabric:load_conditions` list keyed by `condition`,
- * NeoForge a `neoforge:conditions` list keyed by `type`. Archie's conditions are registered with
- * both under the same ids, so a list of only those is written again under the other loader's key,
- * each condition - and every one nested in its `child` or `children` - keyed as that loader keys
- * them. A list naming any condition outside Archie's namespace is left to the loader that wrote
- * it: the other has no reason to know what it means.
+ * Each loader has its own format, and only writes that. If all conditions in a file are Archie's, they are added in the
+ * other format as well. Any others are left as they are, because the other loader may not have them.
  */
 object CrossLoaderConditions
 {
@@ -38,8 +34,8 @@ object CrossLoaderConditions
 	const val NEOFORGE_TYPE = "type"
 
 	/**
-	 * [file] with its conditions under both loaders' keys, or [file] itself where it has none, has
-	 * both already, or names a condition outside Archie's own.
+	 * [file] with its conditions in both formats. It's returned unchanged if it has none, already has both, or has some that
+	 * aren't Archie's.
 	 */
 	fun forBothLoaders(file: JsonObject): JsonObject
 	{
@@ -82,11 +78,7 @@ object CrossLoaderConditions
 		return result
 	}
 
-	/**
-	 * [inner], with every JSON file written through it given its conditions for both loaders -
-	 * see [forBothLoaders]. Written the way [DataProvider.saveStable] writes one, so a file that
-	 * gains nothing is byte for byte what it would have been.
-	 */
+	/** Writes to [inner], with the conditions of JSON files in both formats. Other files aren't changed. */
 	fun output(inner: CachedOutput): CachedOutput = CachedOutput { path: Path, data: ByteArray, hash: HashCode ->
 		val file = if (path.toString().endsWith(".json")) runCatching { JsonParser.parseString(String(data, StandardCharsets.UTF_8)) }.getOrNull() else null
 		val both = (file as? JsonObject)?.let(::forBothLoaders)

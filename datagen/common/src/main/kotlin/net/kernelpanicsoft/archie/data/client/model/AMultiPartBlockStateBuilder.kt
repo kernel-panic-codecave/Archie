@@ -10,9 +10,8 @@ import net.minecraft.world.level.block.state.properties.Property
 import java.util.*
 
 /**
- * Builds a `multipart`-style blockstate JSON for [owner], where each [PartBuilder] applies its
- * model(s) whenever its `when` conditions (block property values, optionally grouped with
- * AND/OR) match. Obtain via [ABlockStateProvider.getMultipartBuilder].
+ * Builds a block state made of several parts, each shown under its own conditions, as for fences. Get one with
+ * [ABlockStateProvider.getMultipartBuilder].
  */
 class AMultiPartBlockStateBuilder(private val owner: Block) : IAGeneratedBlockState
 {

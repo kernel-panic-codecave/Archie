@@ -43,10 +43,8 @@ import kotlin.floatArrayOf
 import kotlin.toString
 
 /**
- * Base fluent builder for a block/item model JSON at [location], mirroring NeoForge's vanilla
- * `ModelBuilder` datagen helper 1:1. Set [parent], [texture]s, [renderType], [ao]/[guiLight], and
- * either inline [element]s or [customLoader] data, plus display [transforms]/[rootTransforms].
- * Subclassed by [ABlockModelBuilder] and [AItemModelBuilder]; obtained via [AModelProvider].
+ * Builds a block or item model. Get one from an [AModelProvider]. It works like NeoForge's `ModelBuilder`, with the same
+ * names.
  */
 @Suppress("unused")
 open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AModelFile(location)
@@ -110,14 +108,14 @@ open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AMo
 		return self
 	}
 
-	/** Sets the render type (parsed as a [ResourceLocation]) used to draw this model. */
+	/** Sets the render type, such as `"minecraft:cutout"`. */
 	fun renderType(renderType: String): T
 	{
 		Preconditions.checkNotNull(renderType, "Render type must not be null")
 		return renderType(ResourceLocation.parse(renderType))
 	}
 
-	/** Sets the render type used to draw this model. */
+	/** Sets the render type, such as `minecraft:cutout`. */
 	fun renderType(renderType: ResourceLocation): T
 	{
 		Preconditions.checkNotNull(renderType, "Render type must not be null")
@@ -158,7 +156,7 @@ open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AMo
 		return ret
 	}
 
-	/** Reconfigures the existing element at [index] with [block]. */
+	/** Changes an element added earlier. */
 	fun element(index: Int, block: ElementBuilder.() -> Unit = {}): ElementBuilder
 	{
 		Preconditions.checkState(
@@ -176,10 +174,7 @@ open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AMo
 		return elements.size
 	}
 
-	/**
-	 * Builds and attaches an [ACustomLoaderBuilder] via [customLoaderFactory], replacing vanilla
-	 * element-based geometry with a custom loader's own JSON. Forge-like loaders only.
-	 */
+	/** Uses a loader other than Minecraft's, with its own settings. */
 	fun <L : ACustomLoaderBuilder<T>?> customLoader(customLoaderFactory: Function<T, L>): L
 	{
 		check(Platform.isForgeLike()) { "Custom Loader only supported on forge like loaders" }
@@ -747,11 +742,7 @@ open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AMo
 				return this
 			}
 
-			/**
-			 * @param axis the axis of rotation
-			 * @return this builder
-			 * @throws NullPointerException if `axis` is `null`
-			 */
+			/** Sets the axis to rotate around. */
 			fun axis(axis: Direction.Axis): RotationBuilder
 			{
 				Preconditions.checkNotNull(axis, "Axis must not be null")
@@ -760,9 +751,9 @@ open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AMo
 			}
 
 			/**
-			 * @param angle the rotation angle
-			 * @return this builder
-			 * @throws IllegalArgumentException if `angle` is invalid (not one of 0, +/-22.5, +/-45)
+			 * Sets the angle.
+			 *
+			 * @throws IllegalArgumentException if it isn't 0, 22.5 or 45 degrees in either direction
 			 */
 			fun angle(angle: Float): RotationBuilder
 			{
@@ -940,13 +931,7 @@ open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AMo
 	{
 		private val transforms: MutableMap<ItemDisplayContext, TransformVecBuilder> = LinkedHashMap()
 
-		/**
-		 * Begin building a new transform for the given perspective.
-		 *
-		 * @param type the perspective to create or return the builder for
-		 * @return the builder for the given perspective
-		 * @throws NullPointerException if `type` is `null`
-		 */
+		/** Sets how the model is shown in one place, such as in a hand. */
 		fun transform(type: ItemDisplayContext): TransformVecBuilder
 		{
 			Preconditions.checkNotNull(type, "Perspective cannot be null")
@@ -1174,39 +1159,20 @@ open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AMo
 		private var origin: TransformationHelper.TransformOrigin? = null
 		private var originVec: Vector3f? = null
 
-		/**
-		 * Sets the translation of the root transform.
-		 *
-		 * @param translation the translation
-		 * @return this builder
-		 * @throws NullPointerException if `translation` is `null`
-		 */
+		/** Moves the model. */
 		fun translation(translation: Vector3f?): RootTransformsBuilder
 		{
 			this.translation = Preconditions.checkNotNull(translation, "Translation must not be null")
 			return this
 		}
 
-		/**
-		 * Sets the translation of the root transform.
-		 *
-		 * @param x x translation
-		 * @param y y translation
-		 * @param z z translation
-		 * @return this builder
-		 */
+		/** Moves the model. */
 		fun translation(x: Float, y: Float, z: Float): RootTransformsBuilder
 		{
 			return translation(Vector3f(x, y, z))
 		}
 
-		/**
-		 * Sets the left rotation of the root transform.
-		 *
-		 * @param rotation the left rotation
-		 * @return this builder
-		 * @throws NullPointerException if `rotation` is `null`
-		 */
+		/** Rotates the model, before it's scaled. */
 		fun rotation(rotation: Quaternionf?): RootTransformsBuilder
 		{
 			this.leftRotation = Preconditions.checkNotNull(rotation, "Rotation must not be null")
@@ -1214,26 +1180,16 @@ open class AModelBuilder<T : AModelBuilder<T>>(location: ResourceLocation) : AMo
 		}
 
 		/**
-		 * Sets the left rotation of the root transform.
+		 * Rotates the model, before it's scaled.
 		 *
-		 * @param x         x rotation
-		 * @param y         y rotation
-		 * @param z         z rotation
-		 * @param isDegrees whether the rotation is in degrees or radians
-		 * @return this builder
+		 * @param isDegrees whether the angles are in degrees and not in radians
 		 */
 		fun rotation(x: Float, y: Float, z: Float, isDegrees: Boolean): RootTransformsBuilder
 		{
 			return rotation(TransformationHelper.quatFromXYZ(x, y, z, isDegrees))
 		}
 
-		/**
-		 * Sets the left rotation of the root transform.
-		 *
-		 * @param leftRotation the left rotation
-		 * @return this builder
-		 * @throws NullPointerException if `leftRotation` is `null`
-		 */
+		/** Rotates the model, before it's scaled. */
 		fun leftRotation(leftRotation: Quaternionf?): RootTransformsBuilder
 		{
 			return rotation(leftRotation)

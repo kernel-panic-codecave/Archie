@@ -11,7 +11,7 @@ import java.util.*
 abstract class AItemModelProvider(output: PackOutput, mod: Mod, exitOnError: Boolean) :
 	AModelProvider<AItemModelBuilder>(output, mod, ITEM_FOLDER, ::AItemModelBuilder, exitOnError)
 {
-	/** Registers a `item/generated` model for [item] using its own `item/<path>` texture as `layer0`. */
+	/** A flat model with the texture `item/<name>`. */
 	fun basicItem(item: Item, block: AItemModelBuilder.() -> Unit = {}): AItemModelBuilder
 	{
 		return basicItem(Objects.requireNonNull(BuiltInRegistries.ITEM.getKey(item)), block)

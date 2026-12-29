@@ -19,11 +19,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.function.Supplier
 import kotlin.system.exitProcess
 
-/**
- * Datagen provider that builds a `assets/<mod_id>/lang/<locale>.json` translation file.
- * Implement [generate] and call the `add*` helpers to register translation keys; use via
- * [net.kernelpanicsoft.archie.data.ADataGenerator.Client.languages].
- */
+/** Generates a language file. Add translations in [generate]. */
 @Suppress("unused")
 abstract class ALanguageProvider(
 	override val output: PackOutput,
@@ -112,15 +108,6 @@ abstract class ALanguageProvider(
 		add(key.descriptionId, name)
 	}
 
-//	fun addEnchantment(name: String, key: Supplier<out Enchantment>)
-//	{
-//		add(key.get(), name)
-//	}
-//
-//	fun add(key: Enchantment, name: String)
-//	{
-//		add(key.descriptionId, name)
-//	}
 
 	/** Translates a deferred [MobEffect] to [name]; see [add]. */
 	fun addEffect(name: String, key: Supplier<out MobEffect>)

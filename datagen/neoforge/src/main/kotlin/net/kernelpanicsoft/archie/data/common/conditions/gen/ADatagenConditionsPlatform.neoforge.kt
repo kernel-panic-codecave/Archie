@@ -25,7 +25,7 @@ actual object ADatagenConditionsPlatform
 	/** Fabric-only concern; always `null` on NeoForge. */
 	actual fun fabricRecipeProvider(child: ARecipeProvider, registries: CompletableFuture<HolderLookup.Provider>): RecipeProvider? = null
 
-	/** [RecipeOutput] wrapper that always attaches [condition] to whatever [inner] accepts. */
+	/** A [RecipeOutput] that adds [condition] to every recipe. */
 	class NeoForgeConditionalRecipeOutput(private val inner: RecipeOutput, private val condition: ICondition) :
 		RecipeOutput
 	{

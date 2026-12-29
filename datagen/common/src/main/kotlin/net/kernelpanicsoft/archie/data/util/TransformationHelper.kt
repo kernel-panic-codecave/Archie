@@ -10,11 +10,7 @@ import java.lang.Math
 import java.lang.reflect.Type
 import kotlin.math.acos
 
-/**
- * Math and JSON-parsing helpers for [Transformation] (translate/rotate/scale/rotate model
- * transforms), including [Deserializer] for the "TRSR" JSON format used by custom item/block
- * model transforms.
- */
+/** Helpers for a [Transformation], which moves, rotates and scales a model, and for reading one from JSON. */
 object TransformationHelper
 {
 	/** Builds a quaternion from Euler [xyz] angles (in [degrees] if `true`, else radians). */

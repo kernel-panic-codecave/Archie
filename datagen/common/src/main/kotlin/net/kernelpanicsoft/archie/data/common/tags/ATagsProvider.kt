@@ -46,18 +46,13 @@ abstract class ATagsProvider<T : Any>(
 		}
 	}
 
-	/**
-	 * Implement this method and then use [invoke] to get and register new tag builders.
-	 */
+	/** Add the tags here, for example with `TAG += element` or `TAG { add(element) }`. */
 	abstract fun generate(registries: HolderLookup.Provider)
 
 	/**
-	 * Looks up a registry entry for a specific [ResourceKey].
-	 * Only works if the resource key corresponds to the provider's [registryKey]
-	 * @param registries The [HolderLookup.Provider] received from [addTags]
-	 * @param key The [ResourceKey] to look up
-	 * @return The looked up registry entry
-	 * @throws IllegalStateException If either the registry or the entry cannot be looked up
+	 * Finds an entry of this provider's registry.
+	 *
+	 * @throws IllegalStateException if it doesn't exist
 	 */
 	protected open fun lookup(registries: HolderLookup.Provider, key: ResourceKey<T>): T
 	{
@@ -66,13 +61,9 @@ abstract class ATagsProvider<T : Any>(
 	}
 
 	/**
-	 * Looks up a registry entry for a specific [ResourceLocation].
-	 * Uses the provider's [registryKey] to create a [ResourceKey] and delegates
-	 * to the overload that takes a [ResourceKey]
-	 * @param registries The [HolderLookup.Provider] received from [addTags]
-	 * @param key The [ResourceKey] to look up
-	 * @return The looked up registry entry
-	 * @throws IllegalStateException If either the registry or the entry cannot be looked up
+	 * Finds an entry of this provider's registry.
+	 *
+	 * @throws IllegalStateException if it doesn't exist
 	 */
 	protected open fun lookup(registries: HolderLookup.Provider, key: ResourceLocation): T
 	{
@@ -106,122 +97,63 @@ abstract class ATagsProvider<T : Any>(
 		return ((element as InjectedRegistryEntryExtension<E>).holder as Holder.Reference<E>).key()
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey].
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @return The [IATagBuilder] instance
-	 */
+	/** A builder that adds to this tag. */
 	operator fun TagKey<T>.invoke(): IATagBuilder<T>
 	{
 		return ATagBuilderPlatform.createTagBuilder(super.tag(this), this@ATagsProvider)
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and applies a lambda over it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param block the lamda to apply over the [TagKey]
-	 */
+	/** Adds to this tag. */
 	operator fun TagKey<T>.invoke(block: IATagBuilder<T>.() -> Unit)
 	{
 		this().apply(block)
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and adds an element of type [T] to it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param tag the element to add to the [TagKey]
-	 */
+	/** Adds an element to this tag. */
 	operator fun TagKey<T>.plusAssign(tag: T)
 	{
 		this().add(tag)
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and adds an element of type [ResourceKey] to it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param tag the element to add to the [TagKey]
-	 */
+	/** Adds an element to this tag. */
 	operator fun TagKey<T>.plusAssign(tag: ResourceKey<T>)
 	{
 		this().add(tag)
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and adds an element of type [ResourceLocation] to it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param tag the element to add to the [TagKey]
-	 */
+	/** Adds an element to this tag. */
 	operator fun TagKey<T>.plusAssign(tag: ResourceLocation)
 	{
 		this().add(tag)
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and adds a tag of type [TagKey] to it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param tag the element to add to the [TagKey]
-	 */
+	/** Adds the elements of another tag to this one. */
 	operator fun TagKey<T>.plusAssign(tag: TagKey<T>)
 	{
 		this().addTag(tag)
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and adds a list of elements of type [T] to it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param tags the list of elements to add to the [TagKey]
-	 */
+	/** Adds several elements to this tag. */
 	operator fun TagKey<T>.plusAssign(tags: List<T>)
 	{
 		this().apply { tags.forEach(this::add) }
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and adds a list of elements of type [ResourceKey] to it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param tags the list of elements to add to the [TagKey]
-	 */
+	/** Adds several elements to this tag. */
 	@JvmName("plusAssignKeyList")
 	operator fun TagKey<T>.plusAssign(tags: List<ResourceKey<T>>)
 	{
 		this().apply { tags.forEach(this::add) }
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and adds a list of elements of type [ResourceLocation] to it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param tags the list of elements to add to the [TagKey]
-	 */
+	/** Adds several elements to this tag. */
 	@JvmName("plusAssignLocList")
 	operator fun TagKey<T>.plusAssign(tags: List<ResourceLocation>)
 	{
 		this().apply { tags.forEach(this::add) }
 	}
 
-	/**
-	 * Creates a new instance of [IATagBuilder] for the given [TagKey]
-	 * and adds a list of tags of type [TagKey] to it.
-	 *
-	 * @receiver The [TagKey] tag to create the builder for
-	 * @param tags the list of elements to add to the [TagKey]
-	 */
+	/** Adds the elements of several other tags to this one. */
 	@JvmName("plusAssignTagList")
 	operator fun TagKey<T>.plusAssign(tags: List<TagKey<T>>)
 	{
@@ -273,9 +205,7 @@ abstract class ATagsProvider<T : Any>(
 			.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
 	} Tags")
 
-	/**
-	 * Extend this class to create [Block] tags in the "/blocks" tag directory.
-	 */
+	/** Generates block tags. */
 	abstract class BlockTagsProvider(
 		output: PackOutput,
 		mod: Mod,
@@ -290,20 +220,11 @@ abstract class ATagsProvider<T : Any>(
 		}
 	}
 
-	/**
-	 * Extend this class to create [Item] tags in the "/items" tag directory.
-	 */
+	/** Generates item tags. */
 	abstract class ItemTagsProvider :
 		ATagsProvider<Item>
 	{
-		/**
-		 * Construct an [ItemTagsProvider] tag provider **with** an associated [BlockTagsProvider] tag provider.
-		 *
-		 * @param output The [PackOutput] instance
-		 * @param mod The architectury [Mod] instance
-		 * @param registriesFuture The [HolderLookup.Provider] future
-		 * @param blockTagsProvider The parent [BlockTagsProvider]
-		 */
+		/** With block tags to [copy] from. */
 		constructor(
 			output: PackOutput,
 			mod: Mod,
@@ -321,13 +242,7 @@ abstract class ATagsProvider<T : Any>(
 				}
 		}
 
-		/**
-		 * Construct an [ItemTagsProvider] tag provider **without** an associated [BlockTagsProvider] tag provider.
-		 *
-		 * @param output The [PackOutput] instance
-		 * @param mod The architectury [Mod] instance
-		 * @param registriesFuture The [HolderLookup.Provider] future
-		 */
+		/** Without block tags, so [copy] can't be used. */
 		constructor(
 			output: PackOutput,
 			mod: Mod,
@@ -339,15 +254,7 @@ abstract class ATagsProvider<T : Any>(
 
 		private val blockTagBuilderProvider: Function<TagKey<Block>, TagBuilder>?
 
-		/**
-		 * Copy the entries from a tag with the [Block] type into this item tag.
-		 *
-		 *
-		 * The [ItemTagsProvider] tag provider must be constructed with an associated [BlockTagsProvider] tag provider to use this method.
-		 *
-		 * @param blockTag The block tag to copy from.
-		 * @param itemTag  The item tag to copy to.
-		 */
+		/** Adds everything in a block tag to an item tag. Needs a provider that was created with block tags. */
 		fun copy(blockTag: TagKey<Block>, itemTag: TagKey<Item>)
 		{
 			val blockTagBuilder = Objects.requireNonNull(
@@ -368,9 +275,7 @@ abstract class ATagsProvider<T : Any>(
 		}
 	}
 
-	/**
-	 * Extend this class to create [Fluid] tags in the "/fluids" tag directory.
-	 */
+	/** Generates fluid tags. */
 	abstract class FluidTagsProvider(
 		output: PackOutput,
 		mod: Mod,
@@ -385,9 +290,7 @@ abstract class ATagsProvider<T : Any>(
 		}
 	}
 
-	/**
-	 * Extend this class to create [EntityType] tags in the "/entity_types" tag directory.
-	 */
+	/** Generates entity type tags. */
 	abstract class EntityTypeTagsProvider(
 		output: PackOutput,
 		mod: Mod,
@@ -402,11 +305,7 @@ abstract class ATagsProvider<T : Any>(
 		}
 	}
 
-	/**
-	 * Extend this class to create [Biome] tags in the "/worldgen/biome" tag directory.
-	 *
-	 * **Note:** Minecraft does not have a biome registry, so only [ResourceKey] and [TagKey] are allowed as tag entries
-	 */
+	/** Generates biome tags. Add biomes by their [ResourceKey], as they only exist in data packs. */
 	abstract class BiomeTagsProvider(
 		output: PackOutput,
 		mod: Mod,

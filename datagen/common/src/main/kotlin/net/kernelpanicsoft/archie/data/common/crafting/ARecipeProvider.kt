@@ -21,12 +21,7 @@ import net.minecraft.world.level.ItemLike
 import java.util.concurrent.CompletableFuture
 import kotlin.system.exitProcess
 
-/**
- * Datagen provider that builds recipe JSONs on top of vanilla's [RecipeProvider]. Implement
- * [generate] and use the `shaped`/`shapeless`/`smelting`/`blasting`/`smoking`/`cooking` DSL
- * helpers, or vanilla's [RecipeBuilder]s directly, to register recipes into the given
- * [RecipeOutput]. Use via [net.kernelpanicsoft.archie.data.ADataGenerator.Common.recipes].
- */
+/** Generates recipes. Add them in [generate], with the methods here or Minecraft's own [RecipeBuilder]s. */
 @Suppress("unused")
 abstract class ARecipeProvider(
 	override val output: PackOutput,
@@ -40,10 +35,7 @@ abstract class ARecipeProvider(
 	/** On Fabric, a wrapping [RecipeProvider] needed for [ADatagenConditionsPlatform.withCondition] support; `null` elsewhere. */
 	private val fabricParent: RecipeProvider? = ADatagenConditionsPlatform.fabricRecipeProvider(this, registries)
 
-	/**
-	 * Writes every recipe and its advancement, each one's conditions given to both loaders
-	 * whichever is generating - see [CrossLoaderConditions].
-	 */
+	/** Writes the recipes and their advancements, with conditions for both loaders, see [CrossLoaderConditions]. */
 	override fun run(cachedOutput: CachedOutput): CompletableFuture<*>
 	{
 		val output = CrossLoaderConditions.output(cachedOutput)

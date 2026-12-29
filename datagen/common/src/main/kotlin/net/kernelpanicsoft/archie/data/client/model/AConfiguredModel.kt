@@ -49,12 +49,10 @@ class AConfiguredModel @JvmOverloads constructor(
 	}
 
 	/**
-	 * A builder for one or more [AConfiguredModel]s, optionally backed by a callback that
-	 * consumes the finished result and returns [T] (the owning builder, e.g. an
-	 * [AVariantBlockStateBuilder.PartialBlockstate]). Without a callback (as from the standalone
-	 * [AConfiguredModel.builder]), [addModel] is unavailable; use [build]/[buildLast] instead.
+	 * Builds one or more [AConfiguredModel]s. Start another with [nextModel].
 	 *
-	 * Multiple weighted variants can be configured at once through [nextModel]/[model].
+	 * One from [AConfiguredModel.builder] is finished with [build] or [buildLast]. One from a block state builder is finished
+	 * with [addModel], which returns to that builder.
 	 */
 	class Builder<T> @JvmOverloads internal constructor(
 		private val callback: Function<Array<AConfiguredModel>, T>? = null,

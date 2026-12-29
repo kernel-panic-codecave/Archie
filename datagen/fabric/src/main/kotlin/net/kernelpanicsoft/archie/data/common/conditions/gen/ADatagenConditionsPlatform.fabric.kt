@@ -22,7 +22,7 @@ import java.util.concurrent.CompletableFuture
 /** Fabric implementation of [ADatagenConditionsPlatform]. */
 actual object ADatagenConditionsPlatform
 {
-	/** Attaches [condition] to whatever [output] accepts next, via [FabricDataGenHelper.addConditions]. */
+	/** A [RecipeOutput] that adds [condition] to every recipe. */
 	actual fun withCondition(output: RecipeOutput, condition: IACondition): RecipeOutput
 	{
 		return object : RecipeOutput

@@ -17,11 +17,8 @@ import net.minecraft.world.level.ItemLike
 import kotlin.properties.Delegates
 
 /**
- * DSL builder for a [T] cooking recipe (smelting/blasting/smoking/campfire), wrapping vanilla's
- * [SimpleCookingRecipeBuilder]. Set [category], [result], [ingredient], [experience], and
- * [cookingTime], then save with [IARecipeBuilder.save]/[net.minecraft.data.recipes.RecipeBuilder.save].
- * Build via the type-specific [smelting]/[blasting]/[smoking]/[cooking] factories, or the
- * corresponding methods on [net.kernelpanicsoft.archie.data.common.crafting.ARecipeProvider].
+ * Builds a recipe for a furnace, blast furnace, smoker or campfire. Use it through the methods of
+ * [ARecipeProvider][net.kernelpanicsoft.archie.data.common.crafting.ARecipeProvider], such as `smelting`.
  */
 class ArchieCookingRecipeBuilder<T : AbstractCookingRecipe>(
 	private val factory: AbstractCookingRecipe.Factory<T>,

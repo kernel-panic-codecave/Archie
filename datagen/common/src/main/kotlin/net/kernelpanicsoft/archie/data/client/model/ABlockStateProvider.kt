@@ -24,15 +24,10 @@ import java.util.function.Function
 import kotlin.system.exitProcess
 
 /**
- * Datagen provider that builds `blockstates`/`*.json` files, along with the block/item models
- * they reference via the embedded [blockModels] and [itemModels] providers.
+ * Generates block states, and the models they use. Add them in [generate].
  *
- * Implement [generate] and, for each block, call either [getVariantBuilder] (for a simple
- * `variants` blockstate) or [getMultipartBuilder] (for a `multipart` blockstate), then use the
- * `*Block`/`*BlockWithRenderType` helpers (e.g. `stairsBlock`, `slabBlock`, `fenceBlock`,
- * `signBlock`) or [simpleBlock] to wire up standard model shapes. These helpers mirror
- * NeoForge's vanilla `BlockStateProvider` datagen helpers, so their names/parameters match that
- * API 1:1. Use via [net.kernelpanicsoft.archie.data.ADataGenerator.Client.blockStates]
+ * There are methods for common blocks, such as [simpleBlock], `stairsBlock` and `fenceBlock`. For others, use
+ * [getVariantBuilder] or [getMultipartBuilder]. It works like NeoForge's `BlockStateProvider`, with the same names.
  */
 @Suppress("MemberVisibilityCanBePrivate", "unused")
 abstract class ABlockStateProvider(

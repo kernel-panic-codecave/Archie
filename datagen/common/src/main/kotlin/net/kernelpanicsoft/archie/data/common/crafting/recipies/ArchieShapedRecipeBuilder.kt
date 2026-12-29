@@ -11,10 +11,8 @@ import net.minecraft.world.item.crafting.Ingredient
 import net.minecraft.world.level.ItemLike
 
 /**
- * DSL builder for a shaped crafting recipe, wrapping vanilla's [ShapedRecipeBuilder]. Set
- * [category], [result], and (optionally) [count], declare the grid with [pattern] and [key], and
- * save with [IARecipeBuilder.save]/[net.minecraft.data.recipes.RecipeBuilder.save]. Build via
- * [net.kernelpanicsoft.archie.data.common.crafting.ARecipeProvider.shaped].
+ * Builds a shaped crafting recipe. Set the rows with [pattern], and what each letter stands for with [key]. Use it through
+ * `shaped` in [ARecipeProvider][net.kernelpanicsoft.archie.data.common.crafting.ARecipeProvider].
  */
 class ArchieShapedRecipeBuilder : IARecipeBuilder
 {

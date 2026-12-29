@@ -16,12 +16,12 @@ import net.minecraft.resources.ResourceKey
 import net.minecraft.resources.ResourceLocation
 
 /**
- * DSL for building [IACondition] trees with infix/operator combinators (`and`, `or`, `xor`,
- * `eql`, their negated `n*` counterparts, and `!` operator aliases) plus factory
- * functions for the leaf conditions ([mod], [registry], [platform], [TRUE], [FALSE]).
+ * Builds conditions for recipes and other data:
+ * ```kotlin
+ * import net.kernelpanicsoft.archie.data.common.conditions.gen.AConditionBuilder.*
  *
- * Import the members (`import ...AConditionBuilder.*`) to write conditions like
- * `mod("architectury") and platform(FABRIC)`.
+ * mod("architectury") and platform(FABRIC)
+ * ```
  */
 object AConditionBuilder
 {

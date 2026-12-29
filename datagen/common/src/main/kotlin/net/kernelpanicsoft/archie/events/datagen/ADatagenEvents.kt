@@ -8,15 +8,7 @@ import net.kernelpanicsoft.archie.data.ADataGenerator
 import net.kernelpanicsoft.archie.events.base.Handler
 import net.kernelpanicsoft.archie.events.base.HandlerConstructor
 
-/**
- * `archie-datagen`'s central, mod-scoped event registry, built on top of Architectury's event
- * system - the datagen half of what used to be `archie-core`'s combined `AEvents`.
- *
- * A downstream mod opts in with `ADatagenEvents += MOD` (its own [Mod] descriptor), then listens
- * for [GATHER_DATA] via [GatherDataHandler.Companion.create]. Handlers are mod-scoped: they check
- * the invoking [Mod] and no-op (via [EventResult.pass]) for any mod other than the one they were
- * created for.
- */
+/** The event for generating data. Register your mod with `ADatagenEvents += MOD`, then listen to [GATHER_DATA]. */
 object ADatagenEvents
 {
 	/** Fired during datagen runs; handlers should gate by owning [Mod]. */
@@ -35,11 +27,7 @@ object ADatagenEvents
 
 	operator fun plusAssign(mod: Mod) = register(mod)
 
-	/**
-	 * Handler for [GATHER_DATA]. Implementations are produced via [HandlerConstructor.create]
-	 * and forward to the registered `block` only when the firing [ADataGenerator.mod] matches
-	 * the [Mod] the handler was created for.
-	 */
+	/** A handler of [GATHER_DATA]. It's only called for the mod it was created for. */
 	interface GatherDataHandler : Handler<ADataGenerator>
 	{
 		operator fun invoke(dataGenerator: ADataGenerator): EventResult

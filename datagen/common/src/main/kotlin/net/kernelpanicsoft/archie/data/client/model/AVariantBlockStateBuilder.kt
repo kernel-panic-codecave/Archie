@@ -13,11 +13,8 @@ import java.util.function.Function
 import java.util.function.Predicate
 
 /**
- * Builds a `variants`-style blockstate JSON for [owner], mapping [PartialBlockstate] property
- * combinations to one or more [AConfiguredModel]s. Obtain via
- * [ABlockStateProvider.getVariantBuilder]; every possible [BlockState] of [owner] must end up
- * covered by some registered [PartialBlockstate] before [toJson] is called (e.g. via
- * [forAllStates]/[forAllStatesExcept], or individual [partialState] + [setModels] calls).
+ * Builds a block state with models for each combination of properties. Every possible one needs a model. Get one with
+ * [ABlockStateProvider.getVariantBuilder].
  */
 class AVariantBlockStateBuilder internal constructor(val owner: Block) : IAGeneratedBlockState
 {
@@ -152,9 +149,8 @@ class AVariantBlockStateBuilder internal constructor(val owner: Block) : IAGener
 	}
 
 	/**
-	 * An immutable, partially or fully specified combination of block properties, matching every
-	 * [BlockState] of [owner] that agrees with [setStates] (unset properties match any value).
-	 * Refine with [with]; assign models with [addModels]/[setModels]/[modelForState].
+	 * Values for some of a block's properties. Others can have any value. Add more with [with], and set the models with
+	 * [addModels] or [setModels].
 	 */
 	class PartialBlockstate internal constructor(
 		val owner: Block,

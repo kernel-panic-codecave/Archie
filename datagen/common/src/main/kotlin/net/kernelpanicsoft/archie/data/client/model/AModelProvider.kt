@@ -17,10 +17,8 @@ import java.util.function.Function
 import kotlin.system.exitProcess
 
 /**
- * Datagen provider that builds model JSON files of builder type [T] (block or item models)
- * under [folder], mirroring NeoForge's vanilla `ModelProvider` datagen helpers 1:1 in name and
- * parameters (e.g. `cube`, `cubeAll`, `door*`, `fence*`, `pane*`, `trapdoor*`, `torch*`). Start a
- * model with [getBuilder] or [withExistingParent], or use one of the vanilla-shape helpers.
+ * Generates models. There are methods for common shapes, such as `cubeAll`. For others, use [getBuilder] or
+ * [withExistingParent]. It works like NeoForge's `ModelProvider`, with the same names.
  */
 abstract class AModelProvider<T : AModelBuilder<T>>(
 	final override val output: PackOutput,
@@ -39,7 +37,9 @@ abstract class AModelProvider<T : AModelBuilder<T>>(
 	override fun getName(): String = format("Models")
 
 
-	/** Gets (or creates) the builder for the model at [path] (in [mod]'s namespace under [folder] unless [path] has its own namespace/subfolder), applying [block]. */
+	/**
+	 * The model at [path], created if it doesn't exist yet. The mod's id and the folder are added if [path] doesn't have them.
+	 */
 	fun getBuilder(path: String, block: T.() -> Unit = {}): T
 	{
 		Preconditions.checkNotNull(path, "Path must not be null")
@@ -57,13 +57,13 @@ abstract class AModelProvider<T : AModelBuilder<T>>(
 		return ResourceLocation.fromNamespaceAndPath(rl.namespace, folder + "/" + rl.path)
 	}
 
-	/** [withExistingParent] with [parent] resolved as a `minecraft`-namespaced id. */
+	/** A model based on one of Minecraft's. */
 	fun withExistingParent(name: String, parent: String, block: T.() -> Unit = {}): T
 	{
 		return withExistingParent(name, mcLoc(parent)).apply(block)
 	}
 
-	/** Gets (or creates) the builder for the model named [name], with its `parent` set to the existing model at [parent]. */
+	/** A model based on another. */
 	fun withExistingParent(name: String, parent: ResourceLocation, block: T.() -> Unit = {}): T
 	{
 		return getBuilder(name).parent(getExistingFile(parent)).apply(block)
