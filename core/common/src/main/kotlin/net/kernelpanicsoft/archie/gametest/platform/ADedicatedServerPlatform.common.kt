@@ -6,14 +6,16 @@ import java.util.Properties
 /** Cross-loader bridge for dedicated server bootstrap used by client GameTests. */
 expect object ADedicatedServerPlatform {
     /**
-     * Boots a loader-specific dedicated server rooted at [serverDirectory] using
-     * [serverProperties], waiting up to [timeoutSeconds] for it to finish starting.
+     * Starts a dedicated server and waits until it's ready.
      *
-     * @return An opaque, loader-specific handle to pass to [stop]/[port]/[isAlive].
+     * @param serverDirectory the folder to run it in
+     * @param serverProperties its `server.properties`
+     * @param timeoutSeconds how long to wait
+     * @return the server, for the other functions here
      */
     fun start(serverDirectory: Path, serverProperties: Properties, timeoutSeconds: Long): Any
 
-    /** Shuts down the dedicated server identified by [serverInstance] (as returned by [start]). */
+    /** Stops a server started with [start]. */
     fun stop(serverInstance: Any)
 
     /** The port the dedicated server identified by [serverInstance] is listening on. */

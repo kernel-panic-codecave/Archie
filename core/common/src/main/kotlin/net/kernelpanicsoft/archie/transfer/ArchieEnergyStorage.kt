@@ -19,24 +19,12 @@ import net.kernelpanicsoft.archie.serialization.encodeToNbtTagRootless
 import kotlin.math.min
 
 /**
- * Archie's platform-agnostic energy buffer: implements Common Storage Lib's [ValueStorage] -
- * the energy analogue of the `CommonStorage<ItemResource>`/`CommonStorage<FluidResource>`
- * [ArchieItemStorage]/[ArchieFluidStorage] implement - plus Archie's NBT serialization for
- * save/load, mirroring their shape.
+ * An energy buffer that can be saved. Usually declared with
+ * [energyField][net.kernelpanicsoft.archie.serialization.NBTHolder.energyField]. To let other mods use it,
+ * call [exposeEnergyStorage][net.kernelpanicsoft.archie.transfer.exposeEnergyStorage].
  *
- * Not exposed to third-party mods' pipes/hoppers by default - call
- * [BlockEntityType.exposeEnergyStorage][net.kernelpanicsoft.archie.transfer.exposeEnergyStorage]
- * once, at registration time, to register it with Common Storage Lib's `EnergyApi.BLOCK`, which
- * (unlike a lookup you'd build yourself) is wired straight through to each platform's native
- * capability system - no dependency on Common Storage Lib required on the consuming side. Any
- * additional platform-specific bridge you still want on top of that (NeoForge's `IEnergyStorage`,
- * Fabric's Team Reborn Energy API) is still on you to wire in your own mod.
- *
- * Usually created through [net.kernelpanicsoft.archie.serialization.NBTHolder.energyField]
- * rather than directly.
- *
- * @param capacity The maximum amount of energy this storage can hold.
- * @param onUpdate Invoked whenever this storage's contents change, for persistence/sync.
+ * @param capacity the most it holds
+ * @param onUpdate runs after each change
  */
 @Serializable(with = ArchieEnergyStorage.Serializer::class)
 class ArchieEnergyStorage(
@@ -57,8 +45,10 @@ class ArchieEnergyStorage(
 	override fun allowsExtraction(): Boolean = true
 
 	/**
-	 * Inserts up to [amount] energy, returning how much was actually accepted.
-	 * When [simulate] is `true`, no state is changed - only the acceptable amount is calculated.
+	 * Adds up to [amount].
+	 *
+	 * @param simulate only works out the result, without changing anything
+	 * @return how much was added
 	 */
 	override fun insert(amount: Long, simulate: Boolean): Long
 	{
@@ -73,8 +63,10 @@ class ArchieEnergyStorage(
 	}
 
 	/**
-	 * Extracts up to [amount] energy, returning how much was actually removed.
-	 * When [simulate] is `true`, no state is changed - only the extractable amount is calculated.
+	 * Removes up to [amount].
+	 *
+	 * @param simulate only works out the result, without changing anything
+	 * @return how much was removed
 	 */
 	override fun extract(amount: Long, simulate: Boolean): Long
 	{
@@ -99,10 +91,8 @@ class ArchieEnergyStorage(
 	override fun createSnapshot(): NbtTag = SerializationManager.nbt.encodeToNbtTagRootless(serializer(), this)
 
 	/**
-	 * Restores this storage's capacity and stored amount from a snapshot produced by
-	 * [createSnapshot]. `capacity` is clamped to non-negative and `amount` to `0..capacity` - a
-	 * malformed or stale snapshot (e.g. from before a capacity change) shouldn't be able to leave
-	 * this storage over-capacity or negative, which would otherwise wedge [insert]/[extract].
+	 * Loads a snapshot made by [createSnapshot]. The amount is limited to the capacity, in case the snapshot is
+	 * broken or outdated.
 	 */
 	override fun readSnapshot(snapshot: NbtTag)
 	{

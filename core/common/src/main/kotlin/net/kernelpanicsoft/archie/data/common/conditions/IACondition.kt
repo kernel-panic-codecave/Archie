@@ -9,22 +9,18 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.tags.TagKey
 
 /**
- * A cross-loader condition, evaluated at datapack load time, that decides whether the entry it's
- * attached to (a recipe, tag entry, etc.) should be active. Mirrors NeoForge's/Fabric's native
- * condition systems but is decoded through [CODEC] so the same condition classes work on both
- * loaders.
+ * Decides while a data pack is loading whether a recipe or other entry is used. Conditions work the same on
+ * both loaders.
  *
- * Built-in implementations live alongside this file (e.g. [AAndCondition], [AOrCondition],
- * [ANotCondition], [ATrueCondition], [AModLoadedCondition], [ARegistryCondition]); see
- * [ABuiltinConditions] for the full set and `archie-datagen`'s `AConditionBuilder` for a DSL to combine them.
- * Register custom conditions with [register].
+ * Archie's are listed in [ABuiltinConditions]. When generating data, `archie-datagen`'s `AConditionBuilder` is
+ * the easiest way to combine them. Register your own with [register].
  */
 interface IACondition
 {
 	/** Evaluates this condition against [context], returning whether it holds. */
 	fun test(context: IContext): Boolean
 
-	/** The codec used to (de)serialize this condition to/from JSON. */
+	/** Reads and writes this type of condition. */
 	val codec: MapCodec<out IACondition>
 
 	/** The condition type's registered id, matching the key it was [register]ed under. */

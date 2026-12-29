@@ -21,11 +21,10 @@ import java.util.function.Predicate
 import kotlin.math.min
 
 /**
- * A single resource-backed slot inside an [ArchieItemStorage]. Tracks an [ItemResource] +
- * amount internally (for Common Storage Lib's resource-based [insert]/[extract]) while exposing
- * plain [ItemStack] access via [getItem]/[set].
+ * A slot of an [ArchieItemStorage].
  *
- * @param onUpdate Invoked by [update] whenever this slot's contents should be persisted/synced.
+ * @param filter which items it accepts
+ * @param onUpdate runs after each change
  */
 @Serializable(with = ArchieItemSlot.Serializer::class)
 class ArchieItemSlot(private val filter: Predicate<ItemResource> = Predicate { true }, private val onUpdate: () -> Unit = {}) : StorageSlot<ItemResource>, UpdateManager<NbtTag>

@@ -20,10 +20,8 @@ import kotlin.reflect.KClass
 import kotlin.reflect.full.createType
 
 /**
- * Tags a [DataSpec] field with its runtime type and the [KSerializer] used to read/write it,
- * so [DataSpec.ConfigCategorySerializer] can (de)serialize each field generically without a
- * `when` over the raw value type. One subtype per builder function in [DataSpec] (e.g.
- * [Boolean] for `boolean()`, [IntList] for `intList()`).
+ * The type of a [DataSpec] field and the serializer for it. There's one for each function that declares a
+ * field.
  */
 internal sealed class FieldType<T>
 {
@@ -87,8 +85,7 @@ internal sealed class FieldType<T>
 
 	data class EnumSelector<T : Enum<T>>(val kClass: KClass<T>) : FieldType<T>()
 	{
-		// Module-aware, unlike the bare KClass.serializer() reflective lookup - matters if T
-		// (or a field of it) ever needs a contextual serializer registered via SerializationManager.
+		// KClass.serializer() doesn't know about the serializers registered in SerializationManager.
 		@Suppress("UNCHECKED_CAST")
 		override val serializer: KSerializer<T> = SerializationManager.module.serializer(kClass.createType()) as KSerializer<T>
 	}

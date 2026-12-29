@@ -10,12 +10,9 @@ import net.minecraft.world.item.ItemStack
 import java.util.function.Predicate
 
 /**
- * The [ArchieItemMenuSlot] equivalent for adapting an existing vanilla-style
- * [AbstractVanillaContainer] (rather than an [ArchieItemStorage]) into a [ComposeContainerMenuBase].
- * Created by [ComposeContainerMenuBase] from a `handler(group, storage, filter)` registration; not
- * usually constructed directly.
+ * A menu slot for a slot of an [AbstractVanillaContainer]. [ComposeContainerMenuBase] creates these.
  *
- * @param filter Restricts which stacks [mayPlace] into this slot.
+ * @param filter which items the player may put in
  */
 class VanillaMenuSlot(
 	private val storage: AbstractVanillaContainer,
@@ -53,8 +50,7 @@ class VanillaMenuSlot(
 
 	override fun remove(amount: Int): ItemStack
 	{
-		// set(it) already calls setChanged() - an unconditional call here would double up the
-		// UpdateManager.batch() dispatch, and would also fire when nothing was actually removed.
+		// No setChanged() here: set() calls it, and nothing changed if nothing was removed.
 		return if (!item.isEmpty && amount > 0) item.let {
 			val ret = it.split(amount)
 			set(it)

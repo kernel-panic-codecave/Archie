@@ -39,33 +39,20 @@ internal data class EntrySync(val entryId: String, val data: ByteArray)
 internal data class EntryRemoved(val entryId: String)
 
 /**
- * A directory-backed, runtime-managed collection of independent [ConfigSpec] files - one file per
- * entry, each an ordinary [ConfigSpec] instance built by [factory] rather than a singleton
- * `object`, since the number of entries isn't known at compile time. Existing files are
- * discovered and loaded from [directory] on [init]. Its Cloth Config UI (a native add/remove
- * [net.kernelpanicsoft.archie.config.builder.ListFieldBuilder]/[net.kernelpanicsoft.archie.config.builder.MapFieldBuilder]
- * row, see [ConfigSpecList]/[ConfigSpecMap]) edits a scratch copy and only calls [reconcile] on
- * save; [add]/[remove] act immediately instead, for programmatic use. Declare [ConfigSpecList] or
- * [ConfigSpecMap], not this directly.
+ * A folder of configs that can be added and removed while the game runs, one file each. Use
+ * [ConfigSpecList] or [ConfigSpecMap].
  *
- * A collection can be placed in two ways, and doesn't need to know which:
- * - **Top-level**, as a nested `object` inside a [ConfigContainer]/[ConfigGroup] - [directory]
- *   resolves under that container's own path.
- * - **As a field**, via [DataSpec.configSpecList]/[DataSpec.configSpecMap] - [directory] resolves
- *   as a subfolder next to the *owning* [ConfigSpec]'s own file (e.g. `MyConfig/presets/`).
+ * It can be nested in a [ConfigContainer] or [ConfigGroup] as an `object`, or declared as a field with
+ * [DataSpec.configSpecList] or [DataSpec.configSpecMap]. As a field, its folder is next to the file of the
+ * config it's in.
  *
- * Either way, whatever attaches this collection assigns [baseFolder] before calling [init].
+ * [add] and [remove] take effect immediately. Changes made in the config screen take effect when it's
+ * saved.
  *
- * @param directory Subfolder (under whatever [baseFolder] resolves to) this collection's files
- * live in. Defaults to [id].
- * @param synchronized Whether [factory] produces [ConfigSpec.Server] entries that should sync to
- * clients, server-authoritative: the server broadcasts which entries exist (a client's own
- * add/remove is disabled in the UI - see `buildCollectionEntry`), and an existing entry's *values*
- * sync like a normal [ConfigSpec.Server]'s (permission-gated edits, reverted with a message if
- * denied). All entries share one channel, registered once at attach time - a fresh payload type
- * per entry can't be negotiated once the server has already accepted connections, so entries can't
- * each get their own the way a standalone [ConfigSpec.Server] does.
- * @param factory Builds a new/loading entry for the given entry id (typically its filename).
+ * @param directory the name of the folder, [id] by default
+ * @param synchronized whether the server decides which entries exist and what they contain, and sends them
+ *   to clients. Use it when [factory] creates [ConfigSpec.Server]s.
+ * @param factory creates the entry with a given id, which is its file name without the extension
  */
 @Suppress("unused")
 sealed class ConfigSpecCollection<T : ConfigSpec>(
@@ -79,9 +66,8 @@ sealed class ConfigSpecCollection<T : ConfigSpec>(
 	protected val backing: LinkedHashMap<String, T> = linkedMapOf()
 
 	/**
-	 * Resolves the folder this collection's files live in. Assigned once, before [init] is
-	 * called, by whatever discovered this collection (see the class doc) - for a [synchronized]
-	 * top-level collection, reassigned again (to the per-world folder) at [deferScanToServerStart].
+	 * The folder this collection's folder is in. Set by its owner before [init]. For a [synchronized]
+	 * collection in a container it's set again once the world is known, see [deferScanToServerStart].
 	 */
 	internal lateinit var baseFolder: () -> Path
 
@@ -107,10 +93,7 @@ sealed class ConfigSpecCollection<T : ConfigSpec>(
 
 	private var scratchCounter = 0
 
-	/**
-	 * Builds a wired-but-unsaved entry under an auto-generated id, for the Cloth Config "+"
-	 * button - it's only actually persisted once [reconcile] sees it survive to save time.
-	 */
+	/** Creates an entry for the config screen's "+" button. It's only saved by [reconcile]. */
 	internal fun createScratchEntry(): T
 	{
 		var candidate: String
@@ -118,11 +101,7 @@ sealed class ConfigSpecCollection<T : ConfigSpec>(
 		return createEntry(candidate)
 	}
 
-	/**
-	 * Scans [resolvedDirectory] for existing files - each becomes one entry, keyed by its
-	 * filename without extension - and loads them. Entries already present (e.g. added at
-	 * runtime this session via [add]) are left untouched.
-	 */
+	/** Loads an entry from each file in the folder. Entries that already exist are left as they are. */
 	internal fun init()
 	{
 		val dir = resolvedDirectory()
@@ -139,10 +118,9 @@ sealed class ConfigSpecCollection<T : ConfigSpec>(
 	}
 
 	/**
-	 * Registers this collection's sync channel, wiring both directions of [EntrySync]/[EntryRemoved]
-	 * plus the join/quit listeners - a no-op if [synchronized] is `false` or this was already
-	 * called. Must run at common-init time, on *both* physical sides (a non-hosting client never
-	 * calls [ConfigSpec.load], but still needs its receiver registered to be pushed entries).
+	 * Sets up syncing if the collection is [synchronized]. Must run on client and server while mods are
+	 * loading, since channels can't be added once players have joined. For the same reason all entries share
+	 * one channel.
 	 */
 	internal fun registerNetwork(mod: Mod, channelId: String)
 	{
@@ -194,11 +172,8 @@ sealed class ConfigSpecCollection<T : ConfigSpec>(
 	}
 
 	/**
-	 * For a top-level [synchronized] collection: defers [init] to [LifecycleEvent.SERVER_BEFORE_START],
-	 * repointing [baseFolder] at the per-world `serverconfig/` folder first - the same timing
-	 * [ConfigSpec.Server] itself uses, and for the same reason (the per-world folder isn't known
-	 * any earlier). A non-hosting client never fires this event, so its [backing] starts empty and
-	 * is populated purely by the join sync pushed from [registerNetwork].
+	 * Makes a [synchronized] collection load when the server starts, from the world's `serverconfig` folder.
+	 * Clients that aren't hosting never get there, and receive the entries when they join.
 	 */
 	internal fun deferScanToServerStart(mod: Mod, segments: List<String>)
 	{
@@ -212,12 +187,9 @@ sealed class ConfigSpecCollection<T : ConfigSpec>(
 	}
 
 	/**
-	 * Reconciles this collection against [current] (the Cloth Config field's final value on
-	 * save): any tracked entry no longer present (by identity) is deleted, and any present entry
-	 * not yet tracked (a row inserted via [createScratchEntry] this session) is saved and
-	 * registered. Entries already tracked are left alone - their own fields save independently,
-	 * via their own drill-down screen. For a [synchronized] collection, only ever call this
-	 * server-side - see the class doc.
+	 * Applies the changes made in the config screen: deletes entries that aren't in [current], and saves those
+	 * that are new. The entries' fields are saved by their own screens. If the collection is [synchronized],
+	 * only call this on the server.
 	 */
 	internal fun reconcile(current: Collection<T>)
 	{
@@ -235,10 +207,7 @@ sealed class ConfigSpecCollection<T : ConfigSpec>(
 		}
 	}
 
-	/**
-	 * Creates, saves, and registers a new entry for [entryId]. For a [synchronized] collection,
-	 * only ever call this server-side - see the class doc.
-	 */
+	/** Creates an entry and saves it. If the collection is [synchronized], only call this on the server. */
 	fun add(entryId: String): T
 	{
 		require(entryId !in backing) { "'$id' already has an entry named '$entryId'" }
@@ -250,8 +219,8 @@ sealed class ConfigSpecCollection<T : ConfigSpec>(
 	}
 
 	/**
-	 * Deletes [entryId]'s file and drops it from this collection. No-op if absent. For a
-	 * [synchronized] collection, only ever call this server-side - see the class doc.
+	 * Deletes an entry and its file. Does nothing if there's no such entry. If the collection is
+	 * [synchronized], only call this on the server.
 	 */
 	fun remove(entryId: String)
 	{

@@ -4,12 +4,10 @@ import kotlinx.serialization.Serializable
 import net.kernelpanicsoft.archie.gui.blockentity.BlockEntityStatePacket
 
 /**
- * A network packet that carries [ComposeItemContainerMenu] state updates from client to server -
- * the item-backed-menu equivalent of [net.kernelpanicsoft.archie.gui.blockentity.BlockEntityUpdatePacket].
- * See [ItemStatePacket] for what [containerId] is used for.
+ * Asks the server to change fields of the player's open item menu.
  *
- * @property containerId The owning menu's vanilla [net.minecraft.world.inventory.AbstractContainerMenu.containerId].
- * @property updates A map of property names to their serialized values.
+ * @property containerId the menu's container id. The packet is ignored if another menu is open by then.
+ * @property updates the new values by field name
  */
 @Serializable
 data class ItemUpdatePacket(
@@ -17,7 +15,7 @@ data class ItemUpdatePacket(
 	val updates: Map<String, BlockEntityStatePacket.SerializedValue>,
 ) {
 	companion object {
-		/** Creates a new packet with a single property update. */
+		/** A packet with a single field. */
 		fun singleUpdate(
 			containerId: Int,
 			propertyName: String,

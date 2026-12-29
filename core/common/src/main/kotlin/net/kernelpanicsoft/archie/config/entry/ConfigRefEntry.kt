@@ -13,10 +13,8 @@ import net.minecraft.network.chat.Component
 import java.util.*
 
 /**
- * Cloth Config list entry for a [net.kernelpanicsoft.archie.config.DataSpec.configRef] field: a
- * cycle button stepping through [options] (labeled via [titleOf]), and an "Edit" button that, like
- * [ConfigSpecEntry], opens whichever option is currently selected via [openScreen]. Built by
- * `ConfigRefFieldBuilder`.
+ * The entry of a [configRef][net.kernelpanicsoft.archie.config.DataSpec.configRef] field: a button that
+ * goes through [options] and another that opens the chosen one with [openScreen].
  */
 class ConfigRefEntry<T : Any>(
 	fieldName: Component,

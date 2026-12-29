@@ -6,11 +6,7 @@ import net.kernelpanicsoft.archie.gui.blockentity.BlockEntityStatePacketRegistry
 import net.kernelpanicsoft.archie.gui.item.ItemStatePacketRegistry
 import net.kernelpanicsoft.archie.util.rem
 
-/**
- * Archie's own [NetworkChannel], used for its internal packets (Compose container menu slot
- * syncing, block entity/item state syncing). Not intended for use by downstream mods; create your
- * own [NetworkChannel] instance instead.
- */
+/** The channel for Archie's own packets. Create a [NetworkChannel] of your own for your mod's. */
 object ArchieNetworkChannel : NetworkChannel(Archie % "main")
 {
 	/**

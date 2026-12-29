@@ -15,10 +15,8 @@ import java.util.function.Supplier
 import kotlin.jvm.optionals.getOrNull
 
 /**
- * Base Cloth Config builder for a list field, rendered as an editable list of rows sharing one
- * element type. Concrete subclasses (e.g. [KeycodeListBuilder]) only need to implement [factory]
- * (the default for a newly-inserted row) and [builder] (the field builder for each row); this
- * class handles add/remove wiring and error/tooltip propagation.
+ * Base for list fields. Subclasses give the value of a new row in [factory] and each row's field in
+ * [builder].
  */
 abstract class ListFieldBuilder<T, A : AbstractConfigListEntry<T>, SELF : ListFieldBuilder<T, A, SELF>>(
 	resetButtonKey: Component,

@@ -21,40 +21,31 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KProperty
 
 /**
- * Converts this [KColor] to Cloth Config's own [me.shedaniel.math.Color], for handing off to
- * [ClientDataSpec]'s Cloth Config UI widget builders (which need the real type, since it's what
- * Cloth Config's own `ConfigEntryBuilder` methods accept) - top-level and `internal`, rather than
- * a private member of [DataSpec], so [ClientDataSpec] can use it for the same conversion too.
- * Only ever called from inside an [isClothConfigLoaded] check (see [DataSpec.color]/[DataSpec.colorList]/
- * [DataSpec.colorMap]), so this - and the [me.shedaniel.math.Color] reference itself - never
- * actually executes, and therefore never touches Cloth Config's own types, on a client that
- * doesn't have it installed.
+ * This colour as a Cloth Config one. Only call it if [isClothConfigLoaded], since the class doesn't exist
+ * otherwise.
  */
 internal fun KColor.toClothColor(alpha: Boolean): me.shedaniel.math.Color =
 	if (alpha) me.shedaniel.math.Color.ofTransparent(argb) else me.shedaniel.math.Color.ofOpaque(rgb)
 
 /**
- * A group of config fields, declared by subclassing this and adding fields with the
- * `by boolean(...)`, `by int(...)`, etc. delegates below.
+ * A group of config fields. Declare each field as a delegated property:
+ * ```kotlin
+ * object General : CategorySpec(Component.literal("General")) {
+ *     val maxItems by int(Component.literal("Max Items"), default = 64)
+ * }
+ * ```
+ * A field is saved under its property's name in snake_case.
  *
- * Each delegate call registers a field under an id derived from the *property* name
- * (snake_cased), stores the field's [FieldType] and default value, and - on the client - mirrors
- * the field into [ClientDataSpec] so Cloth Config can render it. The delegate itself just
- * reads the current value back out of this category's backing maps, so config values are read
- * with plain property access (e.g. `MyConfig.General.enableFeature`).
+ * Use [CategorySpec] for the sections of a config. Extend this directly for values nested in a field, with
+ * [spec], [specList] or [specMap].
  *
- * [CategorySpec] is a [DataSpec] subclass used for a [ConfigSpec]'s top-level sections (and
- * supports nested [CategorySpec.subcategories] for grouping in the UI). Subclass [DataSpec]
- * directly instead for non-category values embedded as fields via `spec`/`specList`/`specMap`.
- *
- * @param title Display title shown in the Cloth Config UI.
- * @param id Stable identifier used as this category's key in its parent and in the serialized
- * file. Defaults to the snake_cased [title].
+ * @param title the name shown in the config screen
+ * @param id the name used in the file
  */
 @Suppress("unused")
 abstract class DataSpec(val title: Component, val id: String = title.string.toSnakeCase())
 {
-	/** Client-side mirror of this category, used to build the Cloth Config UI. */
+	/** Builds the config screen's entries. */
 	val client by lazy { ClientDataSpec(this) }
 
 	internal val types: MutableMap<String, FieldType<*>> = linkedMapOf()
@@ -95,17 +86,14 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 	internal val colorMaps: MutableMap<String, Map<String, KColor>> = mutableMapOf()
 
 	/**
-	 * [ConfigSpecList]/[ConfigSpecMap] fields declared via [configSpecList]/[configSpecMap] - kept
-	 * separate from [types] since each is backed by its own directory of files, not a value
-	 * serialized inline into this spec's own file. Attached (given a [ConfigSpecCollection.baseFolder]
-	 * and scanned) by the owning [ConfigSpec] during its own [ConfigSpec.init].
+	 * The fields declared with [configSpecList] and [configSpecMap]. Not in [types], because they're saved in
+	 * files of their own.
 	 */
 	internal val specCollections: MutableMap<String, ConfigSpecCollection<*>> = linkedMapOf()
 
 	/**
-	 * Whether this category is currently active. When `false`, Cloth Config hides/disables the
-	 * category's fields in the UI. Override with a `get()` that reads another field (e.g. a
-	 * parent toggle) to make this category conditional.
+	 * Whether the fields are shown in the config screen. Override it with a getter to make it depend on another
+	 * field.
 	 */
 	open val isEnabled: Boolean = true
 
@@ -122,11 +110,8 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 	}
 
 	/**
-	 * Gates every field declared on this [DataSpec] (and, once wired, its [CategorySpec.subcategories]
-	 * and nested `spec`/`specList`/`specMap` values) - denies access until wired, by
-	 * [ConfigSpec.init], to the owning [ConfigSpec.predicate]. Reading/writing a field while this
-	 * returns `false` throws (e.g. a [ConfigSpec.Client]'s fields on a dedicated server, or any
-	 * field before its config has loaded) rather than silently returning a stale default.
+	 * Whether the fields can be used yet. If not, reading or setting one throws, e.g. for a client config on a
+	 * dedicated server or before the file is loaded. Set by [wireAccessPredicate].
 	 */
 	internal var accessPredicate: () -> Boolean = { false }
 
@@ -153,19 +138,13 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 	}
 
 	/**
-	 * Declares a `Boolean` config field, e.g. `val/var enableFeature by boolean(...)`.
+	 * A `Boolean` field, shown as a toggle. Setting it doesn't save the file, so call [ConfigSpec.save]
+	 * afterwards.
 	 *
-	 * The field's id is the delegated property's name, snake_cased. On the client, the field is
-	 * also registered with [ClientDataSpec] so it renders as a toggle in the Cloth Config UI.
-	 * Writing back to this delegate will update the current value, and reading from it will
-	 * return the current value. To persist changes, you must call [ConfigSpec.save] or the value will not be saved to disk.
-	 *
-	 * @param title Display title shown in the Cloth Config UI.
-	 * @param comment Optional comment written next to the field in the serialized file (JSON5/TOML)
-	 * and used as the UI tooltip.
-	 * @param default Value used until a stored/loaded value overrides it.
-	 * @param resetKey Optional label for the UI's "reset to default" control.
-	 * @return A read/write property delegate exposing the field's current value.
+	 * @param title the name shown in the config screen
+	 * @param comment a description, shown as a tooltip and written to the file if the format has comments
+	 * @param default the value until another is set
+	 * @param resetKey the label of the reset button
 	 */
 	protected fun boolean(
 		title: Component,
@@ -272,12 +251,11 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares an `Int` config field rendered as a slider bounded by [min]/[max]. See [boolean]
-	 * for the remaining parameter semantics.
+	 * An `Int` field shown as a slider. See [boolean] for the other parameters.
 	 *
-	 * @param min Minimum value the slider allows.
-	 * @param max Maximum value the slider allows.
-	 * @param default Defaults to the midpoint of [min] and [max] if not given.
+	 * @param min the lowest value
+	 * @param max the highest value
+	 * @param default the value until another is set, halfway between [min] and [max] by default
 	 */
 	protected fun intSlider(
 		title: Component,
@@ -458,13 +436,10 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares a field that embeds another [DataSpec] as a nested, serializable section. See
-	 * [boolean] for the remaining parameter semantics.
+	 * A field holding another [DataSpec]. See [boolean] for the other parameters.
 	 *
-	 * @param default Instance used until a stored/loaded value overrides it. Never mutated in
-	 * place - deserialization always builds a fresh instance via [factory].
-	 * @param factory Creates a new instance of the nested spec; used by the deserializer so
-	 * loading a saved value never mutates [default].
+	 * @param default the value until another is loaded
+	 * @param factory creates an empty one to load a saved value into
 	 */
 	@Suppress("UNCHECKED_CAST")
 	protected fun <T : DataSpec> spec(
@@ -503,17 +478,12 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares a directory-backed, runtime-managed list of [ConfigSpec] files as a field, rendered
-	 * as a native Cloth Config add/remove list - see [ConfigSpecList]. Unlike other fields, the
-	 * exposed value is the [ConfigSpecList] itself (so callers can use [ConfigSpecList.add]/
-	 * [ConfigSpecList.remove]/[ConfigSpecList.entries]), not a plain `List<T>`, and it isn't part
-	 * of this spec's own serialized file - it's populated once the owning config initializes.
+	 * A list of configs with a file each, which can be added and removed in the config screen. The property
+	 * gives you the [ConfigSpecList] itself. See [boolean] for the other parameters.
 	 *
-	 * @param directory Subfolder (next to the owning config's own file) this field's entries live
-	 * in. Defaults to the property's own id.
-	 * @param synchronized See [ConfigSpecCollection.synchronized] - only meaningful when the
-	 * owning [ConfigSpec] is itself a [ConfigSpec.Server].
-	 * @param factory Builds a new/loading entry for the given entry id (its filename).
+	 * @param directory the folder for the files, next to this config's own. The property's name by default.
+	 * @param synchronized whether the server controls the entries. Only for fields of a [ConfigSpec.Server].
+	 * @param factory creates the entry with a given id
 	 */
 	protected fun <T : ConfigSpec> configSpecList(
 		title: Component,
@@ -545,16 +515,11 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares a field that references one of a fixed set of statically-declared [options] -
-	 * a [ConfigSpec], not a plain value - stored as that option's [ConfigSpec.id] rather than a
-	 * copy of its data. The UI renders it like [selector] (cycles through [options] by title) plus
-	 * an "Edit" button (like [ConfigSpecEntry][net.kernelpanicsoft.archie.config.entry.ConfigSpecEntry])
-	 * opening the currently-selected option's own screen. See [boolean] for the remaining parameter
-	 * semantics.
+	 * A field that points at one of several configs. The screen has a button to choose one and another to edit
+	 * it. Only the chosen config's id is saved. See [boolean] for the other parameters.
 	 *
-	 * @param options The fixed set of configs this field can point at.
-	 * @param default Used until a stored value overrides it, and as the fallback if a stored id no
-	 * longer matches any of [options] (e.g. one was removed by a mod update).
+	 * @param options the configs to choose from
+	 * @param default the config used until another is chosen, or if the saved one is no longer an option
 	 */
 	protected fun <T : ConfigSpec> configRef(
 		title: Component,
@@ -596,12 +561,10 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares a field whose value is an entry of a vanilla [Registry], stored as the entry's
-	 * [ResourceLocation] key. See [boolean] for the remaining parameter semantics.
+	 * A field holding an entry of a [Registry], saved as its id. See [boolean] for the other parameters.
 	 *
-	 * @param registry Registry the field's value is looked up in.
-	 * @param subclass If given, narrows the entries offered in the UI to this runtime type; the
-	 * stored key is still resolved against the full [registry].
+	 * @param registry the registry to choose from
+	 * @param subclass only offers entries of this type in the config screen
 	 */
 	protected fun <T : Any, R : T> registry(
 		title: Component,
@@ -681,10 +644,9 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares a [KColor] (ARGB) config field, rendered as a color picker. See [boolean] for the
-	 * remaining parameter semantics.
+	 * A colour, shown with a colour picker. See [boolean] for the other parameters.
 	 *
-	 * @param alpha Whether the picker allows editing the alpha channel.
+	 * @param alpha whether transparency can be changed
 	 */
 	protected fun color(
 		title: Component,
@@ -723,11 +685,10 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares a field whose value is one entry of the enum [kclass], rendered as a cycling
-	 * selector over all of the enum's entries. See [boolean] for the remaining parameter
-	 * semantics.
+	 * A field holding a value of an enum, shown as a button that goes through them. See [boolean] for the other
+	 * parameters.
 	 *
-	 * @param kclass The enum type to select from.
+	 * @param kclass the enum
 	 */
 	@Suppress("UNCHECKED_CAST")
 	protected fun <T : Enum<T>> enumSelector(
@@ -766,12 +727,11 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares a field whose value is one of an arbitrary fixed set of [entries], rendered as a
-	 * cycling selector. Unlike [enumSelector], the value type isn't required to be an `enum
-	 * class`. See [boolean] for the remaining parameter semantics.
+	 * A field holding one of [entries], shown as a button that goes through them. See [boolean] for the other
+	 * parameters.
 	 *
-	 * @param kclass Runtime type of the selectable values.
-	 * @param entries The fixed set of values the selector cycles through.
+	 * @param kclass the type of the values
+	 * @param entries the values to choose from
 	 */
 	@Suppress("UNCHECKED_CAST")
 	protected fun <T : Any> selector(
@@ -1023,11 +983,9 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 		}
 
 	/**
-	 * Declares a `List` of [Registry] entries, stored as a list of [ResourceLocation] keys. See
-	 * [registry] for parameter semantics.
+	 * A list of [Registry] entries, saved as their ids. See [registry] for the other parameters.
 	 *
-	 * @param factory Used to produce a fallback value if a stored key no longer resolves in
-	 * [registry] (e.g. the entry was removed by a datapack/mod update).
+	 * @param factory gives the value for a saved id that's no longer in [registry]
 	 */
 	protected fun <T : Any, R : T> registryList(
 		title: Component,
@@ -1105,11 +1063,7 @@ abstract class DataSpec(val title: Component, val id: String = title.string.toSn
 			delegate.gated()
 		}
 
-	/**
-	 * Declares a [KGradient] config field: colour stops along 0..1, edited on a preview bar of the gradient (click to add
-	 * a stop, drag to move one, right-click to remove one, its colour typed in hex). See [color] for the remaining
-	 * parameter semantics.
-	 */
+	/** A gradient of colour stops from 0 to 1, edited on a preview bar. See [color] for the parameters. */
 	protected fun gradient(
 		title: Component,
 		comment: Component? = null,
@@ -1932,8 +1886,8 @@ internal fun DataSpec.forEachDescendant(action: (DataSpec) -> Unit)
 }
 
 /**
- * Attaches (given a [ConfigSpecCollection.baseFolder] resolving next to [owner]'s own file) and
- * scans every [ConfigSpecCollection] reachable from this [DataSpec]. Called by [ConfigSpec.load].
+ * Loads every [ConfigSpecCollection] declared as a field here or further down, from folders next to
+ * [owner]'s file.
  */
 internal fun DataSpec.attachSpecCollections(owner: ConfigSpec) = forEachDescendant { spec ->
 	spec.specCollections.values.forEach { collection ->
@@ -1943,29 +1897,22 @@ internal fun DataSpec.attachSpecCollections(owner: ConfigSpec) = forEachDescenda
 }
 
 /**
- * Registers the sync channel (a no-op unless [ConfigSpecCollection.synchronized]) for every
- * [ConfigSpecCollection] reachable from this [DataSpec]. Called by [ConfigSpec.init] - unlike
- * [attachSpecCollections], this must run at common-init time on *both* physical sides, since a
- * non-hosting client never calls [ConfigSpec.load] for a [ConfigSpec.Server] owner and still
- * needs its receiver registered.
+ * Sets up syncing for every [ConfigSpecCollection] declared as a field here or further down. Unlike
+ * [attachSpecCollections], this must also run on clients that never load [owner]'s file.
  */
 internal fun DataSpec.registerSpecCollectionNetworking(owner: ConfigSpec) = forEachDescendant { spec ->
 	spec.specCollections.values.forEach { it.registerNetwork(owner.mod, "${owner.id}_${it.id}") }
 }
 
-/**
- * Wires [DataSpec.accessPredicate], on this [DataSpec] and every descendant, to [owner]'s own
- * [ConfigSpec.predicate] - so every field access anywhere under [owner] is gated by it. Called by
- * [ConfigSpec.init], alongside [registerSpecCollectionNetworking].
- */
+/** Makes every field here and further down follow [owner]'s [predicate][ConfigSpec.predicate]. */
 internal fun DataSpec.wireAccessPredicate(owner: ConfigSpec) = forEachDescendant { spec ->
 	spec.accessPredicate = { owner.predicate() }
 }
 
 /**
- * The comment of field [id] as text for the config file. Comments are declared while mods are constructed, before any
- * language is loaded (and a dedicated server never loads mods' translations), so a translatable one resolved then is
- * its key: resolved here instead, from the current language if it has the key, else from the key's mod's own en_us.json.
+ * The comment of the field [id], as text for the config file. Comments are declared before any language is
+ * loaded, so a translatable one is looked up here: in the current language, or else in the mod's en_us.json.
+ * A dedicated server only has the latter.
  */
 internal fun DataSpec.commentText(id: String): String
 {
@@ -1977,7 +1924,7 @@ internal fun DataSpec.commentText(id: String): String
 	return ConfigLang.english(key, javaClass.classLoader) ?: component.string
 }
 
-/** Mods' own en_us.json translations, read from the classpath on demand (by the key's namespace: `x.<mod>.…`). */
+/** Looks up translations in mods' en_us.json files. The key's second part must be the mod id. */
 internal object ConfigLang
 {
 	private val loaded = java.util.concurrent.ConcurrentHashMap<String, Map<String, String>>()

@@ -12,19 +12,16 @@ import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.resources.ResourceLocation
 
 /**
- * Renders a sprite or texture region using UV coordinates.
+ * Draws part of a texture. It has no size of its own, so set one with [modifier]. All other sizes are in
+ * texture pixels.
  *
- * The composable sizes itself to the minimum constraints provided by its parent and blits
- * the specified source region from [loc] into the node's bounds.
- *
- * @param loc           Resource location of the texture or atlas sprite.
- * @param uOffset       Horizontal UV start offset within the source image (in texture pixels).
- * @param vOffset       Vertical UV start offset within the source image (in texture pixels).
- * @param u             Width of the source region in texture pixels.
- * @param v             Height of the source region in texture pixels.
- * @param textureWidth  Total width of the source image in pixels.
- * @param textureHeight Total height of the source image in pixels.
- * @param modifier      Additional modifiers applied to the layout node.
+ * @param loc the texture file
+ * @param uOffset the left edge of the part to draw
+ * @param vOffset the top edge of the part to draw
+ * @param u the width of the part to draw
+ * @param v the height of the part to draw
+ * @param textureWidth the width of the whole texture
+ * @param textureHeight the height of the whole texture
  */
 @Composable
 fun Texture(

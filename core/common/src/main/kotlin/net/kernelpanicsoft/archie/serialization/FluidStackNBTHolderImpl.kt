@@ -25,10 +25,7 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 import kotlin.reflect.full.hasAnnotation
 
-/**
- * [NBTHolder] implementation backing [NBTHolder.fluid], persisting field values into [stack]'s
- * [CustomData] component instead of an in-memory map.
- */
+/** The [NBTHolder] behind [NBTHolder.fluid]. Fields are kept in the stack's [CustomData]. */
 class FluidStackNBTHolderImpl(private val stack: FluidStack) : NBTHolder
 {
 	private val data: MutableMap<String, NbtTag> = mutableMapOf()
@@ -96,7 +93,7 @@ class FluidStackNBTHolderImpl(private val stack: FluidStack) : NBTHolder
 	{
 		return PropertyDelegateProvider { _, property ->
 			val key = property.name.toSnakeCase()
-			// The single write path - see the equivalent in [NBTHolderImpl.listField].
+			// Used for the default and for every change, as in [NBTHolderImpl.listField].
 			fun persist(value: List<T>)
 			{
 				data[key] = SerializationManager.nbt.encodeToNbtTagRootless(ListSerializer(serializer), value)
@@ -194,7 +191,7 @@ class FluidStackNBTHolderImpl(private val stack: FluidStack) : NBTHolder
 			val key = property.name.toSnakeCase()
 			lateinit var holder: NestedNBTHolder<T>
 			holder = NestedNBTHolder {
-				// Removed rather than stored empty when the holder is unset - see toNbtCompoundOrNull.
+				// Removed rather than stored empty, see toNbtCompoundOrNull.
 				holder.toNbtCompoundOrNull().let { if (it == null) data.remove(key) else data[key] = it }
 				saveToStack()
 			}

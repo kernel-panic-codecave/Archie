@@ -1,6 +1,6 @@
 package net.kernelpanicsoft.archie.util
 
-/** A [Map.Entry] whose [key] and [value] can be reassigned, unlike the standard read-only entry. */
+/** A [Map.Entry] whose key and value can be changed. */
 data class MutableEntry<K, V>(
 	override var key: K,
 	override var value: V

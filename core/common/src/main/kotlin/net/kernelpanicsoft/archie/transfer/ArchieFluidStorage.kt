@@ -25,11 +25,11 @@ import java.util.function.Predicate
 import kotlin.math.min
 
 /**
- * The fluid analogue of [ArchieItemStorage]: a fixed-size list of [ArchieFluidSlot]s, each
- * capped at [limit], implementing Common Storage Lib's [CommonStorage] and Archie's NBT
- * serialization (via [Serializer]) for save/load.
+ * Tanks that can be saved. Usually declared with
+ * [fluidField][net.kernelpanicsoft.archie.serialization.NBTHolder.fluidField]. To let other mods use it, call
+ * [exposeFluidStorage][net.kernelpanicsoft.archie.transfer.exposeFluidStorage].
  *
- * @param onUpdate Invoked by [update] whenever the storage's contents should be persisted/synced.
+ * @param onUpdate runs after each change
  */
 @Serializable(with = ArchieFluidStorage.Serializer::class)
 open class ArchieFluidStorage private constructor(

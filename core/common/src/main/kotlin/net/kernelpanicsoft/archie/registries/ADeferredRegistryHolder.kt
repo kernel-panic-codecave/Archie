@@ -11,25 +11,19 @@ import net.minecraft.resources.ResourceLocation
 import kotlin.reflect.KProperty
 
 /**
- * A registry holder that stores every registered entry in a [Map] keyed by its [ResourceLocation],
- * providing O(1) lookup by id string as well as property delegation via `by register(...)`.
- *
- * This class wraps an Architectury [DeferredRegister] and exposes the registered suppliers
- * through the [Map] interface. Use it as a base for per-registry object singletons.
- *
- * **Note:** Always use `by register(...)` (delegation) rather than calling `.get()` eagerly,
- * to avoid touching the registry before it is unfrozen.
- *
- * ### Example
+ * Registers entries of one registry and keeps them in a map by id. Extend it with an `object`:
  * ```kotlin
  * object MyItems : ADeferredRegistryHolder<Item>(MyMod.MOD, Registries.ITEM) {
- *     val MY_ITEM by register("my_item") { Item(Item.Properties()) }
+ *     val CRATE by register("crate") { Item(Item.Properties()) }
  * }
- * // In mod init:
+ *
+ * // When your mod starts:
  * MyItems.init()
  * ```
+ * Declare entries with `by`. Calling `get()` while the object is created fails, because nothing has been
+ * registered yet.
  *
- * @param T The registry entry type.
+ * @param T the type of the entries
  */
 abstract class ADeferredRegistryHolder<T> private constructor(
 	private val mod: Mod,
@@ -43,11 +37,8 @@ abstract class ADeferredRegistryHolder<T> private constructor(
 	private val registry: DeferredRegister<T> = DeferredRegister.create(mod.modId, registryKey)
 
 	/**
-	 * Registers the underlying [DeferredRegister], then schedules [initClient] to run on the
-	 * client, at the earliest point registration APIs that depend on [registryKey]'s registry
-	 * already being populated (e.g. Architectury's `MenuRegistry.registerScreenFactory`, or
-	 * registering a renderer for a `BlockEntityType` this holder just registered) are safe to
-	 * call - see [waitForRegistry]. Must be called once during mod initialization.
+	 * Registers the entries. Call once when your mod starts. On the client, [initClient] runs once they exist,
+	 * see [waitForRegistry].
 	 */
 	open fun init()
 	{

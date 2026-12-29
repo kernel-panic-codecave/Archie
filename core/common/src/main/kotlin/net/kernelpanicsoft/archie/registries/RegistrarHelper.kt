@@ -6,16 +6,10 @@ import dev.architectury.registry.registries.RegistrarManager
 import net.kernelpanicsoft.archie.util.rem
 
 /**
- * A base for declaring **custom** Architectury registries (i.e. a whole new registry, the way
- * [net.minecraft.core.registries.Registries.ITEM] is a registry) via lazily-built [Registrar]s.
+ * Creates new registries. To add entries to a registry, use [RegistryHelper] or [ADeferredRegistryHolder],
+ * also for registries created here.
  *
- * This is unrelated to registering *entries* into an existing registry - for that, use
- * [RegistryHelper]/[ADeferredRegistryHolder] with a [dev.architectury.registry.registries.DeferredRegister].
- * Once a custom registry declared here exists, populating it with entries still requires its
- * own [dev.architectury.registry.registries.DeferredRegister] targeting the [Registrar]'s
- * registry key, created separately from this helper.
- *
- * @param modId The mod id passed to [RegistrarManager.get] and used as the namespace for each [registry].
+ * @param modId the namespace of the registries
  */
 abstract class RegistrarHelper(private val modId: String)
 {
@@ -23,9 +17,10 @@ abstract class RegistrarHelper(private val modId: String)
 	private val lazies = mutableListOf<Lazy<Registrar<*>>>()
 
 	/**
-	 * Declares a lazily-built custom [Registrar] (registry) for [id], configured via [block].
+	 * Declares a registry, created when it's first used.
 	 *
-	 * @param id The unqualified registry id, namespaced under [modId].
+	 * @param id its id, without the namespace
+	 * @param block sets up the registry
 	 */
 	fun <T : Any> registry(id: String, block: RegistrarBuilder<T>.() -> Unit = {}): Lazy<Registrar<T>>
 	{

@@ -25,10 +25,9 @@ import kotlin.reflect.KProperty
 import kotlin.reflect.full.hasAnnotation
 
 /**
- * Default [NBTHolder] implementation backing [NBTHolder.create]. Field values are cached
- * in-memory as knbt tags keyed by the delegated property's snake_case name; properties
- * annotated [Sync] additionally push updates through [net.kernelpanicsoft.archie.gui.blockentity.BlockEntityStateManager]-backed state
- * containers when the holder is attached to a [BlockEntity].
+ * The [NBTHolder] behind [NBTHolder.create]. Values are kept as knbt tags by snake_case name. On a
+ * [BlockEntity], changes to [Sync] fields also go to its
+ * [state container][net.kernelpanicsoft.archie.gui.blockentity.BlockEntityStateContainer].
  */
 class NBTHolderImpl : NBTHolder
 {
@@ -57,10 +56,7 @@ class NBTHolderImpl : NBTHolder
 	{
 
 		return PropertyDelegateProvider { thisRef, property ->
-			// Derived once, here, rather than on every read and write. The property is fixed for the
-			// life of the delegate, so its key is too - and these accessors are hot enough for the
-			// difference to matter: a field on a block entity can be read several times per
-			// neighbour during a network walk, and `toSnakeCase` builds a fresh string each time.
+			// Worked out once: fields can be read many times a tick, and toSnakeCase builds a new string.
 			val key = property.name.toSnakeCase()
 			if (property.hasAnnotation<Sync>())
 			{
@@ -73,10 +69,8 @@ class NBTHolderImpl : NBTHolder
 
 			val delegate = object : ReadWriteProperty<Any?, T>
 			{
-					// The value last decoded or written, with the tag it was decoded from or encoded to.
-					// knbt tags are immutable, so while that same tag is the one stored the value is
-					// still its value - a load or any other write stores a different tag. One object,
-					// so a reader on another thread never pairs one tag with another's value.
+					// The last value and the tag it matches. Tags are immutable, so the value is current for as long as
+					// that same tag is stored. Kept in one object so another thread can't see one without the other.
 					@Volatile
 					private var decoded: Decoded<T>? = null
 
@@ -92,18 +86,15 @@ class NBTHolderImpl : NBTHolder
 							data[key] = encodedDef
 							return def
 						}
-						// try/catch rather than runCatching: the success path is the whole of the
-						// hot path, and runCatching allocates a Result to carry a value that is
-						// immediately unwrapped again.
+						// Not runCatching: this is a hot path, and that allocates a Result.
 						return try
 						{
 							SerializationManager.nbt.decodeFromNbtTagRootless(serializer, tag).also { decoded = Decoded(tag, it) }
 						}
 						catch (failure: Exception)
 						{
-							// A tag that no longer matches its serializer - a field whose shape
-							// changed under an existing save. Falling back to the default, and
-							// rewriting it, keeps one stale field from failing the whole load.
+							// The stored tag doesn't fit the serializer, e.g. the field's type changed since the save.
+							// Reset this field instead of failing the whole load.
 							val ret = default()
 							if (ret != null)
 								data[key] = SerializationManager.nbt.encodeToNbtTagRootless(serializer, ret)
@@ -159,9 +150,7 @@ class NBTHolderImpl : NBTHolder
 					thisRef.getStateContainer().setPropertySerializer(key, ListSerializer(serializer))
 				}
 			}
-			// The single write path: the initial default below and every [ObservableList] mutation
-			// both come through here, which is what lets the delegate hand out an [ObservableList]
-			// without a `setValue` that has to take one.
+			// Used for the default below and for every change to the [ObservableList].
 			fun persist(value: List<T>)
 			{
 				data[key] = SerializationManager.nbt.encodeToNbtTagRootless(ListSerializer(serializer), value)
@@ -251,12 +240,9 @@ class NBTHolderImpl : NBTHolder
 			lateinit var map: NestedNBTHolderMap<T>
 			map = NestedNBTHolderMap {
 				val encoded = map.toNbtCompound()
-				// A nested entry's own field writes don't reach here, so callers announce them with
-				// `touch()` - which says "something under here *may* have changed", not that it did.
-				// Whether it actually did is answerable right here, and answering it matters: a
-				// caller ticking its entries has to touch every tick to be safe, and the block
-				// update below costs a pair of collision-shape rebuilds and a packet to every
-				// tracking client. Paying that on a tick where nothing moved is pure waste.
+				// `touch()` only says that something may have changed, and is often called every tick. Compare
+				// first, since the block update below rebuilds collision shapes and sends a packet to every
+				// tracking client.
 				if (data[key] != encoded)
 				{
 					data[key] = encoded
@@ -283,7 +269,7 @@ class NBTHolderImpl : NBTHolder
 			lateinit var list: NestedNBTHolderList<T>
 			list = NestedNBTHolderList {
 				val encoded = list.toNbtCompound()
-				// Skipped when nothing actually changed - see the equivalent in [nestedMapField].
+				// Only when something changed, as in [nestedMapField].
 				if (data[key] != encoded)
 				{
 					data[key] = encoded
@@ -310,10 +296,10 @@ class NBTHolderImpl : NBTHolder
 			lateinit var holder: NestedNBTHolder<T>
 			holder = NestedNBTHolder {
 				val encoded = holder.toNbtCompoundOrNull()
-				// Skipped when nothing actually changed - see the equivalent in [nestedMapField].
+				// Only when something changed, as in [nestedMapField].
 				if (data[key] != encoded)
 				{
-					// Removed rather than stored empty when the holder is unset - see toNbtCompoundOrNull.
+					// Removed rather than stored empty, see toNbtCompoundOrNull.
 					if (encoded == null) data.remove(key) else data[key] = encoded
 					if (thisRef is BlockEntity) {
 						if (key in sync) {
@@ -618,12 +604,8 @@ class NBTHolderImpl : NBTHolder
 	}
 
 	/**
-	 * Copies every live storage's current contents into [data].
-	 *
-	 * A storage-backed field is canonically its **storage object**, not [data] - [data] holds only a
-	 * serialized snapshot, and that snapshot goes stale the instant anything inserts or extracts.
-	 * Anything reading [data] for such a field has to flush first, which is why both [saveToTag] and
-	 * [getSyncTag] call this rather than one of them re-deriving it.
+	 * Copies the contents of every storage into [data]. The storage objects hold the real contents, so
+	 * call this before reading [data].
 	 */
 	private fun flushStoragesToData()
 	{
@@ -653,10 +635,7 @@ class NBTHolderImpl : NBTHolder
 
 	override fun getSyncTag(): CompoundTag
 	{
-		// Without this flush the tag carries whatever [data] last held, which for a storage-backed
-		// field is only refreshed by a disk save - so a container filled at runtime syncs as empty
-		// and a screen reading it client-side draws nothing over a full tank. Invisible until
-		// something @Sync'd a storage rather than a plain field.
+		// Otherwise clients get the contents as of the last disk save.
 		flushStoragesToData()
 		return buildCompoundTag {
 			data.filter { (key, _) -> key in sync }
@@ -672,5 +651,5 @@ class NBTHolderImpl : NBTHolder
 	}
 }
 
-/** A field's value with the tag it was decoded from or encoded to - see [NBTHolderImpl.field]. */
+/** A value and the tag it was decoded from or encoded to, see [NBTHolderImpl.field]. */
 private class Decoded<T>(val tag: NbtTag, val value: T)

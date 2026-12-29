@@ -8,10 +8,9 @@ inline fun <reified T, R> T.getReflection(field: String): R = getReflection(this
 inline fun <reified T, R> T.setReflection(field: String, value: R) = setReflection(this, field, value)
 
 /**
- * Reads a private/inaccessible declared field named [field] off [instance] via reflection,
- * searching [T] and its superclasses.
+ * Reads the field [field] of [instance], even if it's private. It's looked for in [T] and its superclasses.
  *
- * @throws NoSuchFieldException if no field named [field] is found anywhere in the hierarchy.
+ * @throws NoSuchFieldException if there's no such field
  */
 inline fun <reified T, R> getReflection(instance: T, field: String): R
 {
@@ -24,10 +23,9 @@ inline fun <reified T, R> getReflection(instance: T, field: String): R
 }
 
 /**
- * Writes [value] to a private/inaccessible declared field named [field] on [instance] via
- * reflection, searching [T] and its superclasses.
+ * Sets the field [field] of [instance], even if it's private. It's looked for in [T] and its superclasses.
  *
- * @throws NoSuchFieldException if no field named [field] is found anywhere in the hierarchy.
+ * @throws NoSuchFieldException if there's no such field
  */
 inline fun <reified T, R> setReflection(instance: T, field: String, value: R)
 {

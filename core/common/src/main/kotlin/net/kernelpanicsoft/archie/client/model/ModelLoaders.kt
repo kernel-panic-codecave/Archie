@@ -11,10 +11,8 @@ import org.jetbrains.annotations.ApiStatus
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Model JSON baked by your own code: a model file naming one of these loaders in its `"loader"` key
- * is read by it into a [Geometry], which bakes the model - on both loaders, from the same JSON.
- *
- * Register while your mod is being constructed, before the client's first resource load.
+ * Lets your own code read model files. A file with the loader's id as its `"loader"` is passed to it, and the
+ * same file works on both loaders. Register loaders when your mod is constructed, before resources are loaded.
  */
 object ModelLoaders {
 	private val loaders = ConcurrentHashMap<ResourceLocation, GeometryLoader>()
@@ -29,13 +27,13 @@ object ModelLoaders {
 	}
 }
 
-/** Reads a model file into the [Geometry] that bakes it - see [ModelLoaders]. */
+/** Reads a model file into a [Geometry], see [ModelLoaders]. */
 fun interface GeometryLoader {
 	/**
-	 * The geometry [json] describes.
+	 * Reads a model file.
 	 *
-	 * @param json the whole model file, `"loader"`, `"parent"` and `"textures"` included
-	 * @param context deserializes the parts of a vanilla model file - elements, faces, transforms
+	 * @param json the whole file
+	 * @param context reads the parts that work as in Minecraft's models, such as elements and transforms
 	 */
 	fun read(json: JsonObject, context: JsonDeserializationContext): Geometry
 }
@@ -54,10 +52,7 @@ interface GeometryContext {
 	/** How the model is turned for the block state it is baked for. */
 	val state: ModelState
 
-	/**
-	 * The texture the model file's `"textures"` names [name] - looked up through its parents, as a
-	 * vanilla model's are.
-	 */
+	/** The texture called [name] in the file's `"textures"` or a parent's. */
 	fun material(name: String): Material
 
 	/** [material]'s sprite in its stitched atlas. */

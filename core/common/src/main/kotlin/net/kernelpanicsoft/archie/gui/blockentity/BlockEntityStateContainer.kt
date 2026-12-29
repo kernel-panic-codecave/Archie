@@ -15,35 +15,29 @@ import kotlin.reflect.full.safeCast
 import kotlin.reflect.jvm.isAccessible
 
 /**
- * Wraps a block entity and tracks which properties have changed since the last sync.
+ * Keeps track of which synced fields of a block entity have changed since they were last sent.
+ * Fields go by the snake_case name they're saved under.
  *
- * This class provides dirty tracking for efficient server-to-client synchronization.
- * Only modified properties are included in generated state packets.
- *
- * @param blockEntity The block entity to monitor for changes.
+ * @param blockEntity the block entity to track
  */
 class BlockEntityStateContainer(
     val blockEntity: BlockEntity,
 ) {
-    /** The block position of the wrapped block entity. */
+    /** The block entity's position. */
     val pos: BlockPos get() = blockEntity.blockPos
 
-    /** Map of property names to their current values. */
+    /** The last known value of each field. */
     private val propertyValues = mutableMapOf<String, Any?>()
 
-    /** Serializers used to encode dirty properties into a [BlockEntityStatePacket], keyed by property name. */
+    /** The serializer of each field that can be sent. */
     internal val propertySerializers = mutableMapOf<String, KSerializer<out Any>>()
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> anySerializer(serializer: KSerializer<T>): KSerializer<out Any> = serializer as KSerializer<out Any>
 
     /**
-     * The serializer registered for [propertyName], or `null` when it has none.
-     *
-     * Not every `@Sync` property has one: the `init` scan resolves what it can through
-     * `serializerOrNull`, and a property whose type it cannot describe - a nested holder map, say -
-     * simply gets no entry. Such a property can be tracked and read locally but never sent, so this
-     * is nullable rather than a cast that would blow up the sync tick for every block entity at once.
+     * The serializer for [propertyName], or `null` if its type has none, as with nested holders. Those
+     * fields are tracked but not sent.
      */
     @Suppress("UNCHECKED_CAST")
     private fun packetSerializer(propertyName: String): KSerializer<Any>? =
@@ -61,32 +55,25 @@ class BlockEntityStateContainer(
         }
     }
 
-    /** Set of property names that have changed since the last sync. */
+    /** Fields that have changed since the last sync. */
     private val dirtyProperties = mutableSetOf<String>()
 
-    /** Server tick when this container was last synced. */
+    /** The server tick of the last sync. */
     var lastSyncTick: Long = 0
 
-    /** Whether any properties have changed. */
+    /** Whether any field has changed since the last sync. */
     val isDirty: Boolean get() = dirtyProperties.isNotEmpty()
 
     /**
-     * Records a property value and marks it dirty if it changed.
+     * Records a new value and marks the field as changed if it's different.
      *
-     * @param propertyName The name of the property.
-     * @param value The new value.
-     * @return True if the value changed, false if it's the same as before.
+     * @return whether it was
      */
     fun <T> updateProperty(propertyName: String, value: T?): Boolean {
 
         val oldValue = propertyValues[propertyName]
-        // Identity counts as a change. A storage-backed property hands back the *same* mutable
-        // object every time it is touched - `fluidField` passes its own live storage - so comparing
-        // it against what is already recorded compares an object with itself and can never report a
-        // change, leaving the property permanently clean and its viewers permanently stale.
-        // Equality cannot distinguish "mutated in place" from "re-set to an equal value", and
-        // callers only reach here on an actual update, so a redundant packet is the right trade
-        // against a silent freeze.
+        // Storages change in place, so getting the same object again means its contents changed.
+        // Comparing it with itself would never show that.
         val changed = if (oldValue === value) oldValue != null else oldValue != value
         if (changed) {
             propertyValues[propertyName] = value
@@ -96,46 +83,29 @@ class BlockEntityStateContainer(
     }
 
     /**
-     * Registers a serializer for [propertyName] if one isn't already known.
-     *
-     * Only needed for properties whose type can't be resolved automatically via
-     * [kotlinx.serialization.serializerOrNull] (see the `init` block).
-     *
-     * @param propertyName The name of the property.
-     * @param serializer The serializer to use when encoding this property.
+     * Sets the serializer for [propertyName] unless it already has one. Needed for types the `init` block
+     * can't find one for.
      */
     fun <T> setPropertySerializer(propertyName: String, serializer: KSerializer<T>) {
         propertySerializers.putIfAbsent(propertyName, anySerializer(serializer))
     }
 
-    /**
-     * Gets the current value of a property.
-     *
-     * @param propertyName The name of the property.
-     * @return The property value, or null if not tracked.
-     */
+    /** The last known value of [propertyName], or `null` if there is none. */
     fun getProperty(propertyName: String): Any? = propertyValues[propertyName]
 
-    /**
-     * Gets the current value of a property with a type cast.
-     *
-     * @param propertyName The name of the property.
-     * @param T The expected type of the property.
-     * @return The property value cast to type T, or null if not found/wrong type.
-     */
+    /** The last known value of [propertyName], or `null` if there is none or it isn't a [type]. */
     fun <T : Any> getProperty(propertyName: String, type: KClass<T>): T? =
         type.safeCast(propertyValues[propertyName])
 
     /**
-     * Generates a state packet containing all dirty properties.
+     * A packet with every changed field, or `null` if there's nothing to send.
      *
-     * @param serverTick The current server tick.
-     * @return A packet with all dirty property updates, or null if no changes.
+     * @param serverTick the current server tick
      */
     fun generatePacket(serverTick: Long): BlockEntityStatePacket? {
         if (dirtyProperties.isEmpty()) return null
 
-        // A property with no serializer is skipped rather than fatal - see packetSerializer.
+        // Fields without a serializer can't be sent, see packetSerializer.
         val updates = dirtyProperties.mapNotNull { propertyName ->
             val serializer = packetSerializer(propertyName) ?: return@mapNotNull null
             propertyName to propertyValues[propertyName].toSerializedValue(serializer)
@@ -150,11 +120,9 @@ class BlockEntityStateContainer(
     }
 
     /**
-     * Clears the dirty flag, marking all properties as synced.
+     * Marks every field as sent.
      *
-     * Should be called after successfully sending a state packet to clients.
-     *
-     * @param serverTick The server tick when the sync completed.
+     * @param serverTick the current server tick
      */
     fun clearDirty(serverTick: Long) {
         dirtyProperties.clear()
@@ -162,17 +130,8 @@ class BlockEntityStateContainer(
     }
 
     /**
-     * Re-reads every `@Sync` property straight off the block entity into [propertyValues].
-     *
-     * A container only ever learned a value when something *changed* it, so anything that was
-     * already true before the container existed - a tank filled last session, a machine loaded from
-     * disk - was invisible to it. That is fine while the only consumer is a delta stream, and wrong
-     * the moment someone opens a screen expecting to see current state.
-     *
-     * Reads through the property getter rather than any backing map, so a delegated property (an
-     * `itemField`/`fluidField` storage) reports the live object exactly as the block entity's own
-     * code would. A getter that throws is skipped rather than propagated: seeding is best-effort,
-     * and one awkward property must not stop a screen opening.
+     * Reads every [Sync][net.kernelpanicsoft.archie.serialization.Sync] field from the block entity, to
+     * pick up values from before this container existed. A field whose getter throws is skipped.
      */
     fun captureCurrentValues() {
         blockEntity::class.memberProperties.forEach { property ->
@@ -184,38 +143,21 @@ class BlockEntityStateContainer(
     }
 
     /**
-     * Marks every known property dirty, so the next packet carries a full snapshot rather than a delta.
-     *
-     * For a viewer who has just started tracking: they have missed every change so far, and a delta
-     * stream tells them nothing until the next one happens.
+     * Marks every field that can be sent as changed, so the next packet has all of them. For a player who
+     * has just opened the screen.
      */
     fun markAllDirty() {
-        // Only what can actually be sent: marking a property with no serializer would leave it dirty
-        // forever, re-examined on every sync tick and never cleared by a successful send.
+        // Without a serializer a field is never sent, so it would stay marked forever.
         dirtyProperties.addAll(propertyValues.keys.filter { propertySerializers.containsKey(it) })
     }
 
-    /**
-     * Gets all dirty property names.
-     *
-     * Useful for debugging or logging.
-     *
-     * @return An immutable set of property names that have changed.
-     */
+    /** The names of the fields that have changed since the last sync. */
     fun getDirtyProperties(): Set<String> = dirtyProperties.toSet()
 
-    /**
-     * Gets a snapshot of all tracked properties.
-     *
-     * @return An immutable map of all property names and values.
-     */
+    /** The last known value of every field. */
     fun getAllProperties(): Map<String, Any?> = propertyValues.toMap()
 
-    /**
-     * Resets all tracking, clearing dirty flags and property values.
-     *
-     * Useful when the block entity is unloaded or the container is no longer needed.
-     */
+    /** Forgets every value and change. */
     fun reset() {
         propertyValues.clear()
         dirtyProperties.clear()

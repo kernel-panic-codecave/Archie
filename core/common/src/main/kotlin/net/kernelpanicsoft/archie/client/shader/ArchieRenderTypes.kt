@@ -15,29 +15,27 @@ object ArchieRenderTypes {
 		/** Drawn over, opaque. */
 		NONE({ RenderStateShard.NO_TRANSPARENCY }),
 
-		/** Mixed by its own alpha. */
+		/** Blended by its alpha. */
 		TRANSLUCENT({ RenderStateShard.TRANSLUCENT_TRANSPARENCY }),
 
-		/** Added on top, so it only ever brightens - a glow. */
+		/** Added to what's behind it, for a glow. */
 		ADDITIVE({ RenderStateShard.ADDITIVE_TRANSPARENCY }),
 
-		/** Added by its own alpha - how lightning and other light-like things are drawn. */
+		/** Added to what's behind it, by its alpha. Used for lightning. */
 		LIGHTNING({ RenderStateShard.LIGHTNING_TRANSPARENCY }),
 	}
 
 	/**
-	 * A render type drawing [mode] primitives of [format] with [shader].
+	 * Creates a render type that draws with [shader].
 	 *
-	 * @param name a name unique to this render type, conventionally `<mod id>_<what>`
-	 * @param cull whether faces turned away are left out
-	 * @param writeDepth whether what is drawn hides what is drawn behind it later; translucent things
-	 *   usually leave it off
-	 * @param depthTested whether what is drawn is hidden behind what is nearer
-	 * @param lightmap whether the world's light is applied
-	 * @param viewOffset whether it is pulled a hair toward the camera, so it does not fight a surface
-	 *   it lies on
-	 * @param lines whether it draws lines, which then take the game's line width
-	 * @param bufferSize how many bytes are set aside for it at once before it is drawn early
+	 * @param name a unique name, usually `<mod id>_<what>`
+	 * @param cull whether to skip faces pointing away from the camera
+	 * @param writeDepth whether it hides things drawn behind it later. Usually off for translucent things.
+	 * @param depthTested whether nearer things hide it
+	 * @param lightmap whether the world's light affects it
+	 * @param viewOffset pulls it slightly towards the camera, to stop it flickering on a surface
+	 * @param lines whether it draws lines, with the game's line width
+	 * @param bufferSize how many bytes to collect before drawing
 	 */
 	fun create(
 		name: String,

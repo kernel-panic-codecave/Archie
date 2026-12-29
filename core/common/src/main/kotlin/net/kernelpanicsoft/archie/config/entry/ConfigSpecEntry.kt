@@ -13,12 +13,7 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import java.util.*
 
-/**
- * Cloth Config list entry rendering a single "Edit" button for [value] that, when clicked, opens
- * the screen [openScreen] builds for it - e.g. navigating from a container's screen into a
- * [net.kernelpanicsoft.archie.config.ConfigSpec]'s own screen, or into a [net.kernelpanicsoft.archie.config.ConfigGroup]'s
- * subscreen. Built by `ConfigFieldBuilder`.
- */
+/** An entry with an "Edit" button that opens the screen made by [openScreen]. */
 class ConfigSpecEntry<T : Any>(
 	fieldName: Component,
 	buttonText: Component,

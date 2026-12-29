@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component
  * A [Modifier.Element] that attaches arbitrary debug information to a composable node.
  *
  * Debug information is only visible when the debug overlay is active (toggle with
- * **Ctrl + Shift** while the screen is open). When [net.kernelpanicsoft.archie.gui.layout.LayoutNode.extraDebug]
+ * **Ctrl + Shift + D** while the screen is open). When [net.kernelpanicsoft.archie.gui.layout.LayoutNode.extraDebug]
  * is enabled (hold Shift in debug mode), the attached strings and components are rendered
  * inside the debug tooltip alongside node dimensions and coordinates.
  *

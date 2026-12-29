@@ -8,19 +8,14 @@ import org.joml.Vector3f
 import org.joml.Vector4f
 
 /**
- * Moving baked quads about in block space, the same on both loaders.
- *
- * Works on the block vertex layout every baked quad uses: eight ints a vertex, the position as three
- * floats first and the normal packed into the last.
+ * Moves baked quads. Works with the vertex format of block models: eight ints for each vertex, starting with the
+ * position as three floats and ending with the packed normal.
  */
 object BakedQuads {
 	private const val STRIDE = 8
 	private const val NORMAL = 7
 
-	/**
-	 * [quad] with every corner moved by [matrix] - positions as points, the normal and the face it is
-	 * culled against turned with it. Colour, texture, light and tint stay as they were.
-	 */
+	/** A copy of [quad] moved by [matrix]. Its normal and cull side are turned along with it. */
 	fun transform(quad: BakedQuad, matrix: Matrix4f): BakedQuad {
 		val normalMatrix = Matrix3f(matrix).invert().transpose()
 		val source = quad.vertices

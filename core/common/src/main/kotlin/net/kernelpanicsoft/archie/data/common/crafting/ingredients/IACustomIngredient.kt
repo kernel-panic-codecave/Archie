@@ -5,12 +5,8 @@ import net.minecraft.world.item.crafting.Ingredient
 import org.jetbrains.annotations.ApiStatus
 
 /**
- * Interface that modders can implement to create new recipe-matching behaviors beyond vanilla
- * [Ingredient]s, ported from Fabric's custom ingredient API to work cross-loader.
- *
- * This is not directly implemented on vanilla [Ingredient]s; use [vanilla] to convert a custom
- * ingredient into one. On disk, a custom ingredient is encoded by its [serializer], keyed by
- * that serializer's registered identifier, plus whatever extra fields the serializer needs.
+ * A recipe ingredient with rules of its own, which works on both loaders. Based on Fabric's API for them. Use
+ * [vanilla] to turn it into an [Ingredient].
  *
  * @see IACustomIngredientSerializer
  */
@@ -22,24 +18,16 @@ interface IACustomIngredient
 	fun test(stack: ItemStack): Boolean
 
 	/**
-	 * The stacks that match this ingredient, for display purposes (e.g. in a recipe viewer).
+	 * Items that match, shown by recipe viewers. Return at least one, or the ingredient counts as
+	 * [empty][Ingredient.isEmpty], and preferably one stack for each item it accepts.
 	 *
-	 * Guidelines for good compatibility:
-	 * - These stacks need not be exhaustive or perfectly accurate, except when [requiresTesting]
-	 *   is `false`, in which case they must correspond exactly to every accepted item.
-	 * - At least one stack must be returned, or the ingredient is considered
-	 *   [empty][Ingredient.isEmpty].
-	 * - Try to include at least one stack per accepted item, so inspecting mods can enumerate
-	 *   what the ingredient might accept.
-	 *
-	 * No caching is required here; the ingredient itself already caches this.
+	 * The list doesn't have to be exact unless [requiresTesting] is `false`. The result is cached for you.
 	 */
 	val matchingStacks: MutableList<ItemStack>
 
 	/**
-	 * Whether [test] must always be called to know if a stack matches, as opposed to relying on
-	 * [matchingStacks] alone. `false` when this ingredient ignores extra stack data (like
-	 * components/NBT) and matching is fully determined by item type.
+	 * Whether [test] has to be called to know if a stack matches. Return `false` if only the item matters, not its
+	 * components, and [matchingStacks] is complete.
 	 */
 	val requiresTesting: Boolean
 

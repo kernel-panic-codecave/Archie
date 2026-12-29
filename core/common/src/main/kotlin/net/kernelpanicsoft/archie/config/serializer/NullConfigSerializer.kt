@@ -4,11 +4,7 @@ import net.kernelpanicsoft.archie.config.ConfigSpec
 import net.kernelpanicsoft.archie.config.IConfigSerializer
 import java.nio.file.Path
 
-/**
- * No-op [IConfigSerializer]: [load] and [save] do nothing, and the string-based methods all throw.
- * Useful as a [ConfigSpec.fileSerializer] override for a spec that should never persist to disk
- * (e.g. an in-memory-only or test config).
- */
+/** Saves nothing. Use it for a config that shouldn't have a file. Encoding to or from a string throws. */
 object NullConfigSerializer : IConfigSerializer
 {
 	override fun configPath(config: ConfigSpec, configFolder: Path): Path

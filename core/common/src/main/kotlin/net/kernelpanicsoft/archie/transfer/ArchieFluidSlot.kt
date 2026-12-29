@@ -29,11 +29,11 @@ import java.util.function.Predicate
 import kotlin.math.min
 
 /**
- * A single resource-backed slot inside an [ArchieFluidStorage], capped at [limit]. Tracks a
- * [FluidResource] + amount internally while exposing plain [FluidStack] access via
- * [getFluid]/[set].
+ * A tank of an [ArchieFluidStorage].
  *
- * @param onUpdate Invoked by [update] whenever this slot's contents should be persisted/synced.
+ * @param limit the most it holds
+ * @param filter which fluids it accepts
+ * @param onUpdate runs after each change
  */
 @Serializable(with = ArchieFluidSlot.Serializer::class)
 class ArchieFluidSlot(private val limit: Long, private val filter: Predicate<FluidResource> = Predicate { true }, private val onUpdate: () -> Unit = {}) : StorageSlot<FluidResource>, UpdateManager<NbtTag>
@@ -130,23 +130,10 @@ class ArchieFluidSlot(private val limit: Long, private val filter: Predicate<Flu
 	}
 
 	/**
-	 * Whether this slot already holds [unit] - a **value** comparison, on fluid type plus data
-	 * components.
+	 * Whether this tank holds the same fluid as [unit], with the same components.
 	 *
-	 * Deliberately not `==`. Common Storage Lib's [FluidResource] overrides neither `equals` nor
-	 * `hashCode` (unlike [earth.terrarium.common_storage_lib.resources.item.ItemResource], which
-	 * does), so `==` on it is reference identity. That made this slot accept the first insert into
-	 * a blank slot and then silently reject every later one, because the incoming resource is a
-	 * different object - anything that has been round-tripped through NBT or rebuilt from a packet
-	 * always is, even when it is plainly the same fluid. [extract] failed the same way, so a slot
-	 * could also refuse to give back what it was holding.
-	 *
-	 * [ArchieItemSlot] has never had this problem because it compares with
-	 * `resource.test(unit.toStack())` rather than `==`; this is the fluid equivalent.
-	 * [FluidResource.isOf] compares the [net.minecraft.world.level.material.Fluid] itself (a
-	 * registry singleton, so identity is right there) and
-	 * [earth.terrarium.common_storage_lib.resources.ResourceComponent.componentsMatch] compares the
-	 * component patch by value.
+	 * Don't use `==`: [FluidResource] has no `equals`, so it would only match the same object, which it never is
+	 * after loading or receiving a packet.
 	 */
 	private fun holds(unit: FluidResource): Boolean =
 		resource.isOf(unit.type) && resource.componentsMatch(unit.dataPatch)

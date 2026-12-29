@@ -22,22 +22,11 @@ private const val FLUID_TANK_MIN_HEIGHT = 54
 private const val FLUID_TANK_INSET = 1
 
 /**
- * A themed fluid-level indicator (looked up in the current theme as `"fluid_tank"`): a tank
- * frame sprite with the real fluid texture and tint (via [FluidStackHooks]) filling it bottom-up to
- * `fluid.amount / capacity`.
+ * A tank showing a fluid and how full it is. Uses the theme's `fluid_tank` texture.
  *
- * The fluid sprite is **tiled** at its own size, anchored to the bottom of the tank, and clipped
- * with a scissor at the waterline. Stretching one 16px texture over a tank several times taller
- * smears it into vertical streaks that read as a gradient rather than as a fluid. See
- * The appearance comes from Architectury's [FluidStackHooks] rather than from either loader's own
- * API: Fabric's `FluidRenderHandlerRegistry` and NeoForge's `IClientFluidTypeExtensions` expose the
- * same two facts through unrelated types, and Architectury already bridges them.
- *
- * @param fluid    The fluid and amount to display; an empty stack renders just the tank frame.
- * @param capacity The tank's total capacity; a non-positive value renders as empty rather than
- *   dividing by zero.
- * @param modifier Additional modifiers applied to the outer container.
- * @param variant  The theme variant used for the tank frame texture.
+ * @param fluid the fluid and its amount
+ * @param capacity the most it can hold. The tank is empty if this is 0.
+ * @param variant the theme variant
  */
 @Composable
 fun FluidTank(
@@ -83,19 +72,15 @@ fun FluidTank(
 				val g = ((tint ushr 8) and 0xFF) / 255f
 				val b = (tint and 0xFF) / 255f
 
-				// Tiled at the sprite's own size rather than stretched over the interior: a tank is
-				// usually much taller than the 16px texture, and stretching smears it into vertical
-				// streaks that read as a gradient rather than as a fluid.
+				// Tiled, because a 16px texture stretched over a tall tank no longer looks like a fluid.
 				val tileWidth = sprite.contents().width()
 				val tileHeight = sprite.contents().height()
 				if (tileWidth <= 0 || tileHeight <= 0) return@guiGraphics
 
 				val bottom = innerY + innerH
 				scissor(innerX, fillY, innerX + innerW, bottom) {
-					// Anchored to the bottom so the tiling stays put as the level moves - anchoring
-					// to the surface instead would slide the whole pattern on every change. The
-					// scissor trims the partial tiles at the waterline and the right edge, so the
-					// loops can overrun both.
+					// Starts at the bottom so that the pattern doesn't move with the level. The scissor cuts off what
+					// sticks out at the top and right.
 					// Vanilla's blit order is (x, y, blitOffset, width, height, sprite, ...).
 					var tileY = bottom - tileHeight
 					while (tileY + tileHeight > fillY) {

@@ -6,10 +6,9 @@ import net.benwoodworth.knbt.NbtTag
 import net.benwoodworth.knbt.buildNbtCompound
 
 /**
- * A dynamically-sized, key-ordered map of storage-like [UpdateManager]s (e.g. [net.kernelpanicsoft.archie.transfer.ArchieItemStorage]),
- * declared via [NBTHolder.itemMapField]/`fluidMapField`/`energyMapField`. Unlike [NestedNBTHolderMap],
- * every entry shares the same shape (size/limit/capacity), fixed once at field declaration, so
- * [factory] is supplied once here rather than per [getOrPut] call.
+ * A map of storages with string keys, declared with [NBTHolder.itemMapField],
+ * [NBTHolder.fluidMapField] or [NBTHolder.energyMapField]. The field decides the size of every storage
+ * in it.
  */
 class ArchieStorageMap<T : UpdateManager<NbtTag>> internal constructor(
 	private val factory: () -> T,
@@ -23,7 +22,7 @@ class ArchieStorageMap<T : UpdateManager<NbtTag>> internal constructor(
 	operator fun get(key: String): T? = entries[key]
 	fun containsKey(key: String): Boolean = key in entries
 
-	/** Returns the existing storage at [key], or builds one via [factory], stores it, and marks this dirty. */
+	/** The storage at [key], created if needed. */
 	fun getOrPut(key: String): T {
 		val existing = entries[key]
 		if (existing != null) return existing
@@ -33,7 +32,7 @@ class ArchieStorageMap<T : UpdateManager<NbtTag>> internal constructor(
 		return created
 	}
 
-	/** Removes and returns the storage at [key], marking this dirty - `null` if it wasn't present. */
+	/** Removes the storage at [key] and returns it, or `null` if there was none. */
 	fun remove(key: String): T? {
 		val removed = entries.remove(key) ?: return null
 		onChange()
@@ -48,29 +47,24 @@ class ArchieStorageMap<T : UpdateManager<NbtTag>> internal constructor(
 
 	override fun iterator(): Iterator<Map.Entry<String, T>> = entries.entries.iterator()
 
-	/** Rebuilds every entry (each freshly built via [factory], then hydrated from its snapshot) from [compound]. */
+	/** Replaces every entry with what's saved in [compound]. */
 	internal fun loadFrom(compound: NbtCompound?) {
 		entries.clear()
 		compound?.forEach { (key, snapshot) -> entries[key] = factory().apply { readSnapshot(snapshot) } }
 	}
 
-	/** Snapshots every entry, keyed by its map key. */
+	/** The contents of every storage, by key. */
 	internal fun toNbtCompound(): NbtCompound = buildNbtCompound {
 		for ((key, storage) in entries) put(key, storage.createSnapshot())
 	}
 }
 
 /**
- * A dynamically-sized, index-ordered list of storage-like [UpdateManager]s, declared via
- * [NBTHolder.itemListField]/`fluidListField`/`energyListField`. Every entry shares the same shape
- * (size/limit/capacity), built via [factory] on [add].
+ * A list of storages, declared with [NBTHolder.itemListField], [NBTHolder.fluidListField] or
+ * [NBTHolder.energyListField]. The field decides the size of every storage in it.
  *
- * Persisted as an [NbtCompound] keyed by stringified index, not a genuine NBT list - a raw NBT
- * `ListTag` requires every element be the *same* concrete tag type, which knbt only exposes a
- * public builder API for when that type is statically known. [T]'s snapshot shape is uniform at
- * runtime (every entry is the same concrete storage type) but erased to plain [NbtTag] at compile
- * time, so it can't use that API; a compound sidesteps the restriction entirely; ordering is
- * still preserved by parsing/reassigning indices on save.
+ * Saved as a compound with the indices as keys. knbt can only build an NBT list when its element type is
+ * known at compile time, and here it isn't.
  */
 class ArchieStorageList<T : UpdateManager<NbtTag>> internal constructor(
 	private val factory: () -> T,
@@ -81,7 +75,7 @@ class ArchieStorageList<T : UpdateManager<NbtTag>> internal constructor(
 	val size: Int get() = entries.size
 	operator fun get(index: Int): T = entries[index]
 
-	/** Builds a new entry via [factory], appends it, marks this dirty, and returns it. */
+	/** Adds a new, empty storage and returns it. */
 	fun add(): T {
 		val created = factory()
 		entries += created
@@ -89,7 +83,7 @@ class ArchieStorageList<T : UpdateManager<NbtTag>> internal constructor(
 		return created
 	}
 
-	/** Removes and returns the entry at [index], marking this dirty. */
+	/** Removes the storage at [index] and returns it. */
 	fun removeAt(index: Int): T {
 		val removed = entries.removeAt(index)
 		onChange()
@@ -104,7 +98,7 @@ class ArchieStorageList<T : UpdateManager<NbtTag>> internal constructor(
 
 	override fun iterator(): Iterator<T> = entries.iterator()
 
-	/** Rebuilds every entry, in index order, from [compound]'s stringified-index keys. */
+	/** Replaces every entry with what's saved in [compound]. */
 	internal fun loadFrom(compound: NbtCompound?) {
 		entries.clear()
 		compound ?: return
@@ -113,7 +107,7 @@ class ArchieStorageList<T : UpdateManager<NbtTag>> internal constructor(
 		}
 	}
 
-	/** Snapshots every entry under its (reassigned, 0-based) index as a string key. */
+	/** The contents of every storage, by index. */
 	internal fun toNbtCompound(): NbtCompound = buildNbtCompound {
 		entries.forEachIndexed { index, storage -> put(index.toString(), storage.createSnapshot()) }
 	}

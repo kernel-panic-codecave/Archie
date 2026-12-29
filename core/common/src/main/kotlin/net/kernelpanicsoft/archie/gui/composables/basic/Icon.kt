@@ -6,16 +6,16 @@ import net.kernelpanicsoft.archie.gui.modifiers.size
 import net.minecraft.resources.ResourceLocation
 
 /**
- * Convenience wrapper around [Texture] for fixed-size icon sprites.
+ * A square [Texture].
  *
- * @param texture The sprite sheet/texture location.
- * @param size The icon's rendered width and height, in pixels.
- * @param uOffset The sprite's left edge within [texture], in texture pixels.
- * @param vOffset The sprite's top edge within [texture], in texture pixels.
- * @param u The sprite's source width within [texture]. Defaults to [size].
- * @param v The sprite's source height within [texture]. Defaults to [size].
- * @param textureWidth The full width of [texture], in pixels.
- * @param textureHeight The full height of [texture], in pixels.
+ * @param texture the texture file
+ * @param size the width and height to draw it at, in pixels
+ * @param uOffset the left edge of the part to draw
+ * @param vOffset the top edge of the part to draw
+ * @param u the width of the part to draw
+ * @param v the height of the part to draw
+ * @param textureWidth the width of the whole texture
+ * @param textureHeight the height of the whole texture
  */
 @Composable
 fun Icon(

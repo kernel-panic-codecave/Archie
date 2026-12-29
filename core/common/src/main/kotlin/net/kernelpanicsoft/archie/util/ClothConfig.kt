@@ -3,10 +3,7 @@ package net.kernelpanicsoft.archie.util
 import dev.architectury.platform.Platform
 import net.kernelpanicsoft.archie.APlatform
 
-/**
- * Cloth Config's own mod id, which differs by loader: Fabric allows hyphens (`"cloth-config"`),
- * while NeoForge's mod id charset doesn't, so its variant registers as `"cloth_config"` instead.
- */
+/** Cloth Config's mod id: `cloth-config` on Fabric and `cloth_config` on NeoForge. */
 val clothConfigModId: String
 	get() = when (val platform = APlatform.platform)
 	{
@@ -16,10 +13,7 @@ val clothConfigModId: String
 	}
 
 /**
- * Whether Cloth Config is actually present among the currently loaded mods - not merely whether
- * this is the physical client. [onClient] alone only rules out a dedicated server; it still lets
- * client-only code run on a client that simply doesn't have Cloth Config installed, which is
- * exactly the case any code touching Cloth Config's own types (`ModifierKeyCode` and friends)
- * needs to additionally guard against to avoid a hard dependency on it.
+ * Whether Cloth Config is installed. Check this before using any of its classes, since it's optional even on
+ * the client.
  */
 val isClothConfigLoaded: Boolean get() = Platform.isModLoaded(clothConfigModId)

@@ -2,19 +2,10 @@ package net.kernelpanicsoft.archie.gui.composables.containers
 
 import net.minecraft.network.chat.Component
 
-/**
- * A node's own place on the canvas, in content pixels before zoom - see
- * [NodeGraphEditing.positionOf].
- */
+/** Where a node is on the canvas, in pixels before zoom. See [NodeGraphEditing.positionOf]. */
 data class NodeOffset(val x: Int, val y: Int)
 
-/**
- * The shape a connection nodule is drawn as.
- *
- * A graph whose wires mean more than one thing needs its ports to say which is which before one is
- * grabbed: a player should be able to see that a port carries control rather than a value without
- * reading a tooltip or pulling on it and being refused.
- */
+/** The shape a port is drawn as. Use different shapes to show which ports can be connected. */
 enum class PortShape {
 	/** A filled square. The plain one, and what a graph that makes no distinction shows everywhere. */
 	SQUARE,
@@ -28,13 +19,7 @@ enum class PortShape {
 	/** A circle with its middle left out, on the same footprint as [CIRCLE]. */
 	RING,
 
-	/**
-	 * A triangle lying on its side, pointing the way the graph flows.
-	 *
-	 * Which way that is comes from the view's own [RootAlignment], not from the port: every
-	 * triangle on a canvas points the same way, so they read as the direction of travel rather than
-	 * as each port's private opinion.
-	 */
+	/** A triangle pointing the way the graph flows, which is set by [RootAlignment]. */
 	TRIANGLE,
 }
 
@@ -42,85 +27,51 @@ enum class PortShape {
 const val DEFAULT_PORT_COLOR: Int = 0xFFB8C4D0.toInt()
 
 /**
- * Turns a [NodeTreeView] from a picture of a graph into an editor of one.
+ * Makes a [NodeTreeView] editable. Everything is optional: with only [onBackgroundClick], for example, the
+ * view gets a context menu and nothing else.
  *
- * Everything here is optional and independent: a view given only [onBackgroundClick] gains a
- * context menu and nothing else. Passing none of it at all - the default - leaves the view exactly
- * as it was, which is what every read-only consumer wants.
+ * Don't put clickable widgets in the nodes, as they take the presses that would otherwise drag a node or a
+ * connection. Use [onNodeClick] instead.
  *
- * **Interaction is handled by the view, not by the node content.** A node drawn with its own
- * [net.kernelpanicsoft.archie.gui.composables.input.Clickable] would swallow the press before the
- * canvas could tell a node drag from a port drag from a pan, so a graph that edits should draw
- * inert content and take clicks through [onNodeClick] instead.
+ * A port is a dot on a node's edge that connections are dragged from and to. Ports are counted from the top of
+ * each side, starting at 0. A slot of `-1` means that no port was named, for example because a connection was
+ * dropped on the node itself.
  *
- * @param T the node type, the same one [NodeTreeView] is generic over.
- * @property positionOf where a node sits, or `null` to leave it to the automatic layout. This is
- *   the whole of "unlocked": a node with a position is placed exactly there and can be dragged, one
- *   without is arranged by column and row like any other. Clearing every stored position is
- *   therefore how a graph goes back to arranging itself.
- * @property onNodeMoved a node was dragged to a new place, in content pixels. Also fired the moment
- *   an automatically-placed node is first dragged, reporting where it already was - so dragging one
- *   unlocks it where it stands rather than making it jump.
- * @property onNodeClick a node was clicked without being dragged, with the mouse button and the
- *   screen point it was clicked at - which is where a menu about that node should open.
- * @property onBackgroundClick empty canvas was clicked, with the button and the point in **both**
- *   spaces - the screen point a context menu should open at, and the content point whatever it adds
- *   should be placed at. They differ by the pan and are both needed: a menu drawn in a layer sits in
- *   screen space, and a node lives in the graph's own.
- * @property onTidy when given, the canvas shows a corner control beside its fullscreen button that
- *   calls this - for handing every node back to the automatic layout by forgetting their positions.
- *   `null` shows no such control, which is right for a graph that never places nodes by hand.
- * @property ports whether to draw connection nodules on a node's sides. They are what a connection
- *   is dragged between, so a graph that connects wants them; one that is only dragged around does
- *   not.
- * @property inputCount how many operands a node takes, and so how many nodules its input side
- *   shows, spread evenly down that edge. `0` draws none, which is what a node that reads nothing -
- *   a constant, a value picked from elsewhere - should show.
- * @property outputCount how many separate things a node produces, and so how many nodules its
- *   output side shows, spread evenly down that edge the way [inputCount]'s are. `0` draws none,
- *   which is what the end of a graph shows. More than one is what lets a node whose outputs mean
- *   different things - a value here, a branch of control there - be wired to separately.
- * @property producerOutput which of the producer's outputs feeds a consumer's given operand.
- *   Asked so a settled connection is drawn from the nodule it actually leaves, and so picking one
- *   up keeps hold of that end; a graph whose nodes produce one thing never needs to answer.
- * @property portShape what shape to draw a given nodule as - see [PortShape]. Asked per port, so
- *   one node can show a control port and a value port side by side.
- * @property portLabel what to write beside a given nodule, or `null` for one that needs no saying.
- * @property portTooltip the lines to show while the pointer rests on a given nodule, empty for one
- *   with nothing to add. A list rather than one component carrying line feeds, because a tooltip
- *   lays out the lines it is given and a `\n` inside one of them is drawn as a character. Shown rather than written beside it because it is read on demand: a graph
- *   whose every nodule carried its own running commentary would be unreadable at a glance, and a
- *   label that grew and shrank with what it said would move the node it is attached to.
- *   Drawn inside the node's own edge, so a node with several ports says which is which without a
- *   player having to pull on one to find out. A node with one obvious port is better without.
- * @property portColor what colour to draw a given nodule in, packed ARGB. For a graph whose ports
- *   carry types worth telling apart at a glance; defaults to [DEFAULT_PORT_COLOR] everywhere.
- * @property canConnect whether [onConnect] would accept this pairing, asked while a connection is
- *   being dragged so the view can show it will not take. `producer` is the node that would feed
- *   `consumer`. Either slot is `-1` where the gesture has not named one - a connection dropped on a
- *   node's body rather than on a particular nodule - so an editor that cares about which port is
- *   being joined should treat `-1` as "any of them would do".
- * @property producerAt what currently feeds a node's given operand, or `null` for one nothing
- *   feeds. Dragging a nodule that already holds a connection picks that connection *up* rather than
- *   starting a new one, so the view has to be able to ask what it just grabbed.
- * @property onDisconnect an operand's connection was pulled off - dropped on empty canvas, or moved
- *   somewhere else, in which case this fires alongside [onConnect] for the new home.
- * @property portInset how far down a node's own edge its nodules start, in the node's own unzoomed
- *   pixels - the canvas scales it with everything else. For a node drawing a title bar across its
- *   full width: nodules spread over the whole edge would sit on top of it, and a title that has to
- *   dodge them is not a title bar. Nothing above the inset carries a nodule, so the room it takes
- *   is added to the height a node is held to rather than taken out of what its ports had.
- * @property onConnect a connection was dragged from `producer` to `consumer` and [canConnect]
- *   allowed it. Which end was grabbed decides the direction: pulling from a node's input side makes
- *   whatever it lands on the producer, and from its output side makes it the consumer. Either slot
- *   is `-1` where the gesture named none, leaving that end to choose - a connection dropped on a
- *   node's body says which nodes to join and nothing about which ports.
- * @property isSelected whether a node is part of the selection, which the canvas outlines. Dragging
- *   a selected node moves every selected node by the same amount.
- * @property onBoxSelect when given, dragging with the left button across empty canvas draws a
- *   selection box instead of panning - the middle button pans instead - and letting go reports every
- *   node the box touched, with where each is in content pixels. A click on empty canvas reports none,
- *   which is how a selection is cleared. `null` leaves empty canvas to pan as before.
+ * @param T the type of the nodes, as in [NodeTreeView]
+ * @property positionOf where a node is, or `null` to place it automatically. Only nodes with a position can be
+ *   moved. Forget all positions to go back to the automatic layout.
+ * @property onNodeMoved called when a node is dragged, with its new position in content pixels. When a node
+ *   that was placed automatically is first dragged, it's also called with the position it had.
+ * @property onNodeClick called when a node is clicked without being dragged, with the button and the point on
+ *   the screen
+ * @property onBackgroundClick called when empty canvas is clicked, with the button and the point both on the
+ *   screen, for opening a menu, and on the canvas, for adding a node
+ * @property onTidy shows a button on the canvas that calls this, meant for forgetting every position. `null`
+ *   for no button.
+ * @property ports whether nodes have ports
+ * @property inputCount how many inputs a node has
+ * @property outputCount how many outputs a node has
+ * @property producerOutput which of the producer's outputs feeds an input of the consumer. Only needed if
+ *   nodes have more than one output.
+ * @property portShape the shape of a port
+ * @property portLabel the text next to a port, inside the node, or `null` for none
+ * @property portTooltip the lines shown when the mouse is over a port. Return a list, as line breaks within a
+ *   line aren't supported.
+ * @property portColor the colour of a port, as ARGB
+ * @property canConnect whether a connection from the producer to the consumer is allowed. Asked while it's
+ *   being dragged. Treat a slot of `-1` as any port.
+ * @property producerAt the node connected to an input, or `null` if there's none. Dragging from an input that's
+ *   connected picks up that connection.
+ * @property onDisconnect called when a connection is pulled off an input. If it's then dropped on another,
+ *   [onConnect] is called as well.
+ * @property portInset how far down a node's edge the ports start, in the node's own pixels. Use it to keep them
+ *   off a title bar. The node is made taller to fit.
+ * @property onConnect called when a connection allowed by [canConnect] is made. It always goes from producer to
+ *   consumer, whichever end was dragged. If a slot is `-1`, choose one.
+ * @property isSelected whether a node is selected. Selected nodes are outlined and dragged together.
+ * @property onBoxSelect lets the left button draw a selection box on empty canvas, and the middle button pan.
+ *   Called with every node in the box and its position, or with none when empty canvas is clicked. With `null`,
+ *   the left button pans.
  */
 class NodeGraphEditing<T>(
 	val positionOf: (T) -> NodeOffset? = { null },

@@ -32,24 +32,17 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val COLLAPSIBLE_VISIBILITY_EPSILON = 0.01f
 
 /**
- * A container that can be expanded or collapsed by clicking its header.
- *
- * The header displays [title] with an animated arrow indicator that rotates 90° when the
- * section is open. A vertical separator bar is shown to the left of the expanded content.
- *
- * ### Example
+ * A section that opens and closes when its header is clicked.
  * ```kotlin
- * Collapsible(title = Component.literal("Advanced Settings")) {
- *     // content shown when expanded
+ * Collapsible(Component.literal("Advanced")) {
  *     Text(Component.literal("Option A"))
  * }
  * ```
  *
- * @param title            The text displayed in the collapsible header.
- * @param modifier         Modifiers applied to the outer [Column] container.
- * @param initiallyExpanded Whether the section starts in the expanded state.
- * @param onToggled        Called when the expanded state changes; receives the new state.
- * @param content          The composable content shown when expanded.
+ * @param title the text of the header
+ * @param initiallyExpanded whether it starts open
+ * @param onToggled called with the new state when it's opened or closed
+ * @param content what's inside
  */
 @Composable
 fun Collapsible(
@@ -125,13 +118,9 @@ fun Collapsible(
                 // match, so a collapsing section stops taking clicks before it finishes closing.
                 modifier = Modifier.clipToBounds(),
             ) {
-                // A plain Row can't be used here: this whole subtree is measured with an
-                // unbounded maxHeight (see the measurePolicy above, which needs the content's
-                // natural height for the expand animation), so the separator's fillMaxHeight()
-                // would fill that unbounded height instead of matching its sibling - producing a
-                // separator (and this Row's own reported height) sized in the billions of pixels.
-                // Measuring content first and constraining the separator to its exact height
-                // sidesteps that: fillMaxHeight() then fills *this* bounded height correctly.
+                // Not a Row: the height is unbounded here, to let the animation know the content's full height, and
+                // the separator's fillMaxHeight() would make it billions of pixels tall. So the content is measured
+                // first and the separator is given its height.
                 Layout(
                     name = "Row",
                     measurePolicy = { _, measurables, constraints ->

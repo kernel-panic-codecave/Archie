@@ -28,12 +28,8 @@ import kotlin.reflect.KProperty
 import kotlin.reflect.full.hasAnnotation
 
 /**
- * [NBTHolder] implementation backing [NBTHolder.item], persisting field values into [stack]'s
- * [CustomData] component instead of an in-memory map.
- *
- * `@Sync`-annotated fields additionally push updates through [SyncedItemHolder] when the
- * delegating `thisRef` implements it - the [ItemStack]-holder equivalent of [NBTHolderImpl]'s
- * `thisRef is BlockEntity` handling.
+ * The [NBTHolder] behind [NBTHolder.item]. Fields are kept in the stack's [CustomData]. If the class
+ * declaring them is a [SyncedItemHolder], it's told about changes to [Sync] fields.
  */
 class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 {
@@ -101,8 +97,8 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 			if (key !in data)
 				delegate.setValue(thisRef, property, default())
 			else if (thisRef is SyncedItemHolder && key in sync)
-				// Value pre-existed on the stack, so setValue() above never ran - announce it now
-				// so a menu opened against pre-existing data doesn't start out unsynced.
+				// The stack already had a value, so nothing was set above. Announce it, or it would stay unsent
+				// until it changes.
 				thisRef.onSyncedPropertyChanged(key, serializer, delegate.getValue(thisRef, property))
 
 			delegate
@@ -133,7 +129,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 				ret
 			}.getOrThrow().toMutableList()
 
-			// The single write path - see the equivalent in [NBTHolderImpl.listField].
+			// Used for the default and for every change, as in [NBTHolderImpl.listField].
 			fun persist(value: List<T>)
 			{
 				data[key] = SerializationManager.nbt.encodeToNbtTagRootless(ListSerializer(serializer), value)
@@ -146,8 +142,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 				persist(default())
 			else if (thisRef is SyncedItemHolder && key in sync)
 			{
-				// See the equivalent branch in field() above - same pre-existing-data gap. Loaded
-				// from the stack first, exactly as a read through the delegate itself would be.
+				// Announce the value the stack already had, as in field().
 				loadFromStack()
 				thisRef.onSyncedPropertyChanged(key, ListSerializer(serializer), decode().toList())
 			}
@@ -200,7 +195,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 			if (key !in data)
 				delegate.setValue(thisRef, property, default().toMutableMap())
 			else if (thisRef is SyncedItemHolder && key in sync)
-				// See the equivalent branch in field() above - same pre-existing-data gap.
+				// Announce the value the stack already had, as in field().
 				thisRef.onSyncedPropertyChanged(key, MapSerializer(String.serializer(), serializer), delegate.getValue(thisRef, property).toMap())
 
 			delegate
@@ -248,7 +243,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 			if (property.hasAnnotation<Sync>()) sync += key
 			lateinit var holder: NestedNBTHolder<T>
 			holder = NestedNBTHolder {
-				// Removed rather than stored empty when the holder is unset - see toNbtCompoundOrNull.
+				// Removed rather than stored empty, see toNbtCompoundOrNull.
 				holder.toNbtCompoundOrNull().let { if (it == null) data.remove(key) else data[key] = it }
 				saveToStack()
 			}
@@ -282,7 +277,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 			val storage = ArchieItemStorage(size, filter, internalOnUpdate)
 			data[key]?.let { storage.readSnapshot(it) }
 			itemStorage[key] = storage
-			// readSnapshot() above never calls onUpdate, so announce the starting contents now.
+			// readSnapshot() doesn't call onUpdate, so announce the starting contents here.
 			if (thisRef is SyncedItemHolder && key in sync)
 				thisRef.onSyncedPropertyChanged(key, ArchieItemStorage.serializer(), storage)
 			ReadOnlyProperty { _, _ -> itemStorage[key]!! }
@@ -355,7 +350,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 			val storage = ArchieFluidStorage(limit, size, filter, internalOnUpdate)
 			data[key]?.let { storage.readSnapshot(it) }
 			fluidStorage[key] = storage
-			// See itemField() above - same "storage's initial contents never announced" gap.
+			// Announce the starting contents, as in itemField().
 			if (thisRef is SyncedItemHolder && key in sync)
 				thisRef.onSyncedPropertyChanged(key, ArchieFluidStorage.serializer(), storage)
 			ReadOnlyProperty { _, _ -> fluidStorage[key]!! }
@@ -425,7 +420,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 			val storage = ArchieEnergyStorage(capacity, internalOnUpdate)
 			data[key]?.let { storage.readSnapshot(it) }
 			energyStorage[key] = storage
-			// See itemField() above - same "storage's initial contents never announced" gap.
+			// Announce the starting contents, as in itemField().
 			if (thisRef is SyncedItemHolder && key in sync)
 				thisRef.onSyncedPropertyChanged(key, ArchieEnergyStorage.serializer(), storage)
 			ReadOnlyProperty { _, _ -> energyStorage[key]!! }
@@ -563,9 +558,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 
 	override fun <T> updateProperty(propertyName: String, serializer: KSerializer<T>, value: T)
 	{
-		// Storage-backed fields (item/fluid/energy) are canonically the *live* storage object, not
-		// `data` - write through readSnapshot(), or saveToTag() below would just re-derive `data`
-		// from the untouched live storage and clobber this write.
+		// Storages hold their own contents, and saveToTag() copies those over `data`. So write to the storage.
 		val storage: UpdateManager<NbtTag>? = itemStorage[propertyName] ?: fluidStorage[propertyName] ?: energyStorage[propertyName]
 		if (storage != null && value is UpdateManager<*>)
 		{
@@ -576,8 +569,7 @@ class ItemStackNBTHolderImpl(private val stack: ItemStack) : NBTHolder
 		{
 			this.data[propertyName] = SerializationManager.nbt.encodeToNbtTagRootless(serializer, value)
 		}
-		// Unlike NBTHolderImpl's `data` (a BlockEntity's own persisted state), `data` here is only
-		// a transient copy - must be flushed to the stack explicitly or a remote edit is lost.
+		// `data` is only a copy here, so the change is lost unless it's written to the stack.
 		saveToStack()
 	}
 }

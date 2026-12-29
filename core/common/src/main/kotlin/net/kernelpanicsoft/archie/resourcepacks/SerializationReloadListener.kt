@@ -12,33 +12,28 @@ import org.slf4j.Logger
 import java.io.InputStreamReader
 
 /**
- * An abstract [SimplePreparableReloadListener] that automatically discovers resource files
- * under a given [directory] and deserializes them using kotlinx.serialization.
- *
- * Override [apply] to store or process the resulting map of [ResourceLocation] to [T] after
- * each reload. Register instances of subclasses with Architectury's `ReloadListenerRegistry`
- * during `initClient()`.
- *
- * ### Example
+ * Loads the files in a resource or data pack folder with kotlinx.serialization, each time packs are
+ * reloaded. Register it with Architectury's `ReloadListenerRegistry`.
  * ```kotlin
- * class MyDataListener : SerializationReloadListener<MyData>(
- *     format    = Json { ignoreUnknownKeys = true },
- *     serializer = MyData.serializer(),
- *     directory = "my_data",
+ * object MachineLoader : SerializationReloadListener<Machine>(
+ *     format = Json { ignoreUnknownKeys = true },
+ *     serializer = Machine.serializer(),
+ *     directory = "machines",
  *     fileExtension = ".json",
  * ) {
- *     override fun apply(prepared: Map<ResourceLocation, MyData>, ...) {
- *         MyDataRegistry.ENTRIES.clear()
- *         MyDataRegistry.ENTRIES += prepared
+ *     var machines = mapOf<ResourceLocation, Machine>()
+ *
+ *     override fun apply(prepared: Map<ResourceLocation, Machine>, manager: ResourceManager, profiler: ProfilerFiller) {
+ *         machines = prepared
  *     }
  * }
  * ```
  *
- * @param T The data class type that each resource file deserializes into.
- * @param format The kotlinx.serialization [StringFormat] to use (e.g. `Json`, `Toml`).
- * @param serializer The [KSerializer] for [T].
- * @param directory The resource-pack directory to scan (e.g. `"archie_themes"`).
- * @param fileExtension The file extension to match, including the leading dot (e.g. `".json"`).
+ * @param T what each file contains
+ * @param format the files' format, e.g. JSON
+ * @param serializer reads the files
+ * @param directory the folder to look in, inside each namespace
+ * @param fileExtension the extension to look for, with the dot
  */
 abstract class SerializationReloadListener<T>(
     private val format: StringFormat,
@@ -51,20 +46,10 @@ abstract class SerializationReloadListener<T>(
         private val LOGGER: Logger = LogUtils.getLogger()
     }
 
-    /**
-     * Returns `true` when [fileLocation] should be decoded by this listener.
-     *
-     * Subclasses can override this to skip known non-data resources that share the same
-     * directory and extension pattern.
-     */
+    /** Whether to load a file. Override it to skip some of the files in the folder. */
     protected open fun shouldLoadResource(fileLocation: ResourceLocation): Boolean = true
 
-    /**
-     * Scans [resourceManager] for all files matching [directory] / * [fileExtension],
-     * deserializes each one, and returns the resulting map keyed by entry id.
-     *
-     * Errors in individual files are logged and that file is skipped; other entries still load.
-     */
+    /** Reads every file. Those that can't be read are logged and skipped. */
     override fun prepare(
         resourceManager: ResourceManager,
         profiler: ProfilerFiller,

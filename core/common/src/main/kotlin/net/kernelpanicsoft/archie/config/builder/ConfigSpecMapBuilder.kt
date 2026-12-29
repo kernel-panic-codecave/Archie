@@ -10,11 +10,9 @@ import net.kernelpanicsoft.archie.util.MutableEntry
 import net.minecraft.network.chat.Component
 
 /**
- * [MapFieldBuilder] for a [net.kernelpanicsoft.archie.config.ConfigSpecMap] - each row's value
- * column is an "Edit" button ([ConfigSpecEntry]) via [startConfigField]. A [ConfigSpec]'s [id] is
- * fixed at creation, so the row's key text only names a brand-new entry (see
- * [net.kernelpanicsoft.archie.config.ConfigSpecCollection.reconcile]) - retyping an existing row's
- * key doesn't rename its file.
+ * Builds the list of a [ConfigSpecMap][net.kernelpanicsoft.archie.config.ConfigSpecMap]. Each row has a
+ * key and an "Edit" button. The key only names new entries: changing an existing one doesn't rename its
+ * file.
  */
 class ConfigSpecMapBuilder<T : ConfigSpec>(
 	resetButtonKey: Component,

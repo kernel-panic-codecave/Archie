@@ -21,10 +21,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType
 import java.lang.reflect.Field
 import kotlin.reflect.KClass
 
-/**
- * A [DropdownBoxEntry] cell creator that renders each [BlockEntityType] option as its owning
- * block's item icon plus registry name, for use with a dropdown field over block entity types.
- */
+/** Dropdown cells for block entity types, showing the block's icon and the type's id. */
 fun ofBlockEntityTypeObject(): DropdownBoxEntry.SelectionCellCreator<BlockEntityType<*>>
 {
 	return object : DropdownBoxEntry.DefaultSelectionCellCreator<BlockEntityType<*>>({
@@ -97,10 +94,8 @@ var ColorFieldBuilder.alphaMode: Boolean
 	set(value) = setReflection("alpha", value)
 
 /**
- * The `start*Field`/`start*List`/`start*Map` functions below extend [ConfigEntryBuilder] the same
- * way Cloth Config's own built-ins do (`startBooleanToggle`, `startIntField`, ...), so the field
- * types Archie adds - nested specs, registry entries, keybind/color lists and maps - are used the
- * same way. Each one just forwards to the matching builder class's constructor.
+ * A field for a nested [DataSpec]. This and the functions below add Archie's field types to
+ * [ConfigEntryBuilder], next to Cloth Config's own such as `startIntField`.
  */
 fun <T : DataSpec> ConfigEntryBuilder.startSpecField(fieldNameKey: Component, value: T): SpecFieldBuilder<T>
 {
@@ -147,7 +142,7 @@ fun <T : Any, R : T> ConfigEntryBuilder.startRegistryField(
 	return RegistryFieldBuilder(resetButtonKey, fieldNameKey, subclass, registry, value)
 }
 
-/** See [startSpecField]. Builds a dropdown field over arbitrary [selections], accepting free-text input for a `String` value. */
+/** A dropdown for a string that offers [selections] and also accepts typed text. */
 fun ConfigEntryBuilder.startStringDropdownField(
 	fieldNameKey: Component,
 	value: String,
@@ -159,7 +154,7 @@ fun ConfigEntryBuilder.startStringDropdownField(
 	}
 }
 
-/** See [startSpecField]. Builds a dropdown field over arbitrary [selections] of any type [T]. */
+/** A dropdown that offers [selections]. */
 fun <T : Any> ConfigEntryBuilder.startDropdownField(
 	fieldNameKey: Component,
 	value: T,

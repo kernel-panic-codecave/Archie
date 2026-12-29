@@ -7,33 +7,28 @@ import net.minecraft.resources.ResourceLocation
 import net.minecraft.world.item.crafting.Ingredient
 
 
-/**
- * Serializer for an [IACustomIngredient] of type [T].
- *
- * All instances must be registered using [register] for deserialization to work.
- */
+/** Reads and writes a type of [IACustomIngredient]. It has to be registered with [register]. */
 interface IACustomIngredientSerializer<T : IACustomIngredient>
 {
-	/** The id this serializer is registered under; used to identify it in recipe JSON. */
+	/** The id used for this type in recipe files. */
 	val identifier: ResourceLocation
 
 	/**
-	 * The codec used to read the ingredient from recipe JSON files.
+	 * Reads and writes the ingredient in recipe files.
 	 *
-	 * @param allowEmpty Whether an ingredient matching no items should be accepted, mirroring
-	 * [Ingredient.CODEC] vs `Ingredient.CODEC_NONEMPTY`.
+	 * @param allowEmpty whether an ingredient that matches nothing is allowed
 	 */
 	fun getCodec(allowEmpty: Boolean): MapCodec<T>
 
-	/** The codec used to sync the ingredient to the client over the network. */
+	/** Reads and writes the ingredient in packets. */
 	val packetCodec: StreamCodec<RegistryFriendlyByteBuf, T>
 
 	companion object
 	{
 		/**
-		 * Registers [serializer] under its [identifier][IACustomIngredientSerializer.identifier].
+		 * Registers a type of ingredient.
 		 *
-		 * @throws IllegalArgumentException if a serializer is already registered under that identifier
+		 * @throws IllegalArgumentException if its id is already registered
 		 */
 		fun <T : IACustomIngredient> register(serializer: IACustomIngredientSerializer<T>)
 		{

@@ -12,22 +12,19 @@ import net.minecraft.world.level.block.entity.BlockEntityType
 import net.minecraft.world.level.block.state.BlockState
 
 /**
- * A [BlockEntity] base class that automatically persists fields declared with [NBTHolder]
- * delegates to and from the block entity's [CompoundTag].
- *
- * Subclass this and declare fields using the [NBTHolder] delegation API:
+ * A [BlockEntity] that saves and loads its fields for you. Declare them with the functions of
+ * [NBTHolder]:
  * ```kotlin
- * class MyBlockEntity(pos: BlockPos, state: BlockState)
- *     : NBTBlockEntity(MY_TYPE, pos, state) {
- *
- *     var energy by nbt.intField()
- *     var label  by nbt.stringField { "default" }
- *     val items  by nbt.itemField(9)
+ * class MyBlockEntity(pos: BlockPos, state: BlockState) : NBTBlockEntity(MY_TYPE, pos, state) {
+ *     @Sync
+ *     var energy by intField()
+ *     var label by stringField { "default" }
+ *     val items by itemField(9)
  * }
  * ```
  *
- * Saving and loading are handled automatically via [saveAdditional] and [loadAdditional].
- * Call [BlockEntity.setChanged] to push the block entity state to tracking clients.
+ * Setting a field calls [setChanged]. Fields marked [Sync][net.kernelpanicsoft.archie.serialization.Sync]
+ * are also sent to clients tracking the block entity.
  */
 abstract class NBTBlockEntity(type: BlockEntityType<*>, pos: BlockPos, blockState: BlockState) : BlockEntity(
 	type, pos,
@@ -46,13 +43,13 @@ abstract class NBTBlockEntity(type: BlockEntityType<*>, pos: BlockPos, blockStat
 		saveToTag(compoundTag)
 	}
 
-	/** Returns the [NBTHolder] sync tag sent to tracking clients; see [NBTHolder.getSyncTag]. */
+	/** The synced fields, see [NBTHolder.getSyncTag]. */
 	override fun getUpdateTag(provider: HolderLookup.Provider): CompoundTag
 	{
 		return getSyncTag()
 	}
 
-	/** Builds the block entity update packet carrying [getUpdateTag]'s data. */
+	/** A packet carrying [getUpdateTag]. */
 	override fun getUpdatePacket(): Packet<ClientGamePacketListener>?
 	{
 		return ClientboundBlockEntityDataPacket.create(this)

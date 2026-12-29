@@ -17,10 +17,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Cloth Config entry editing a [KGradient]: a preview bar of the gradient with a handle under each stop. Click the bar
- * to add a stop there (its colour the gradient's at that point), drag a handle to move its stop, right-click one to
- * remove it (at least two are kept); the selected stop's colour is typed in hex in the box below
- * (`#RRGGBB`, or `#AARRGGBB` with [alpha]). A reset button restores the default.
+ * Edits a [KGradient]. Clicking the preview bar adds a stop, dragging a handle moves one and
+ * right-clicking removes one, down to two. The selected stop's colour is typed below as `#RRGGBB`, or
+ * `#AARRGGBB` with [alpha].
  */
 class GradientEntry(
 	fieldName: Component,

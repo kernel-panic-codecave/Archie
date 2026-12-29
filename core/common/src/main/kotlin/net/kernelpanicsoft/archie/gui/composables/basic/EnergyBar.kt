@@ -6,19 +6,13 @@ import net.kernelpanicsoft.archie.gui.theme.ThemeVariants
 import net.kernelpanicsoft.archie.transfer.ArchieEnergyStorage
 
 /**
- * A themed energy-level indicator (looked up in the current theme as `"energy_bar"`), filled
- * with a solid color up to `energy / capacity`.
+ * A bar showing how full an energy storage is. Uses the theme's `energy_bar` texture.
  *
- * Shares [ProgressBar]'s rendering core but defaults to a bottom-up fill and an energy-flavored
- * color, matching how most tech mods orient a power gauge.
- *
- * @param energy    The current stored amount (see [ArchieEnergyStorage.getStoredAmount]).
- * @param capacity  The maximum capacity (see [ArchieEnergyStorage.getCapacity]); a non-positive
- *   value renders as empty rather than dividing by zero.
- * @param modifier  Additional modifiers applied to the outer container.
- * @param direction Which edge the fill grows from.
- * @param fillColor ARGB color of the filled portion.
- * @param variant   The theme variant used for the track texture.
+ * @param energy the stored amount
+ * @param capacity the most it can hold. The bar is empty if this is 0.
+ * @param direction the edge it fills from
+ * @param fillColor the colour of the filled part, as ARGB
+ * @param variant the theme variant
  */
 @Composable
 fun EnergyBar(

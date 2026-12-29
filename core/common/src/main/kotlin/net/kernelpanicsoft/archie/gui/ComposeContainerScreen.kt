@@ -59,25 +59,27 @@ val LocalContainerMenu: ProvidableCompositionLocal<ComposeContainerMenuBase<*>> 
     compositionLocalOf { throw IllegalStateException("Screen has not been provided") }
 
 /**
- * A Compose-driven [AbstractContainerScreen] with layer support, async recomposition, and
- * vanilla [Slot] rendering kept in sync with the Compose-reported [SlotGroup] layout.
+ * A container screen made with Compose. Works for block and item menus. Slots are placed with `Slots`, and
+ * stay ordinary Minecraft slots.
  *
- * Behaves like [ComposeScreen] but additionally bridges vanilla's container/slot machinery:
- * the base layer (layer 0) is rendered from [renderBg] so it draws under vanilla's slots, and
- * any additional layers (modals) render on top from [render] via [renderSlot]/[slotClipRect]
- * clipping so scrolled-out-of-view slots don't paint over unrelated content.
+ * Call [start] when the screen is constructed:
+ * ```kotlin
+ * class CrateScreen(menu: CrateMenu, inventory: Inventory, title: Component) :
+ *     ComposeContainerScreen<CrateMenu>(menu, inventory, title) {
+ *     init {
+ *         start {
+ *             ContainerPanel { Slots("items") }
+ *         }
+ *     }
+ * }
+ * ```
+ * The base layer is drawn below the slots, and other layers, such as modals, on top.
  *
- * Extend this class and call [start] inside your `init()` override, the same way as
- * [ComposeScreen]. Works uniformly for both [ComposeBlockContainerMenu] (BlockEntity-backed) and
- * [ComposeItemContainerMenu] (ItemStack-backed) subclasses - nothing here is holder-specific.
- *
- * @param T The concrete [ComposeContainerMenuBase] subclass driving this screen.
- * @param menu The container menu instance for this screen.
- * @param playerInventory The opening player's inventory.
- * @param title The screen title passed to the vanilla [AbstractContainerScreen] constructor.
- * @param asynchronous When `true` (default), recomposition runs off the main thread and
- *   the result is joined at the start of the next frame for smooth, non-blocking updates.
- *   Set to `false` to force synchronous recomposition (simpler but may stutter).
+ * @param T the menu's class
+ * @param menu the menu
+ * @param playerInventory the player's inventory
+ * @param title the title
+ * @param asynchronous whether recomposition runs off the main thread. Synchronous is simpler but may stutter.
  */
 abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
 	menu: T, playerInventory: Inventory, title: Component,
@@ -94,52 +96,31 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
         private const val BASE_LAYER_Z = 100f
 
         /**
-         * Wide enough that a layer's own *highest* real Z push - not just its base - never reaches
-         * into the next layer's own band. The tallest thing any one layer draws is a slot's own
-         * decorations: [SLOT_LAYER_OFFSET] to clear that layer's own compose content, plus vanilla's
-         * own hardcoded `translate(0, 0, 200)` inside `GuiGraphics.renderItemDecorations` (relative
-         * to whatever pose is already active, i.e. stacking on top of [SLOT_LAYER_OFFSET], not
-         * resetting it) for the count-text/durability-bar overlay - confirmed against the decompiled
-         * source, not just vanilla's own visual convention. A 200-wide step left `120 + 200 = 320`
-         * overshooting a 200-wide band by 120, which is exactly what let a base layer's own item
-         * decorations draw *above* an open modal (defeating its own dim overlay) instead of safely
-         * beneath it.
+         * The space between layers. It has to be more than the highest thing in a layer, which is the item count of a
+         * slot: [SLOT_LAYER_OFFSET] plus the 200 that `GuiGraphics.renderItemDecorations` adds. Otherwise the counts
+         * would show through a modal.
          */
         private const val LAYER_Z_STEP = 500f
         private const val SLOT_LAYER_OFFSET = 120f
 
         /**
-         * A label's Z offset above the base of the layer it belongs to - the title's is always the
-         * base layer's, the inventory label's is whichever layer [PlayerSlots] gave the player row.
-         *
-         * High enough to clear every other element of that layer (crucially, [SLOT_LAYER_OFFSET]
-         * *and* vanilla's own further `+200` for slot decorations, both explained on [LAYER_Z_STEP])
-         * that would otherwise paint over the label, while staying under the *next* layer's base so
-         * a modal opened over the label's own layer still correctly covers/dims it rather than the
-         * label poking through on top.
+         * How far a label is above the base of its layer. Above the slots and their item counts (see [LAYER_Z_STEP]),
+         * but below the next layer, so that a modal covers it.
          */
         private const val LABEL_LAYER_OFFSET = 450f
 
-        /** Vanilla's own label grey, `4210752` - what [labelColor] falls back to. */
+        /** Minecraft's label colour, used by [labelColor] if there's no theme. */
         private const val LABEL_COLOR = 0x404040
 
         /**
-         * Z offset, above the *top* layer's base, for the two overlays [ScreenOverlayDeferral] holds
-         * back and [render] draws itself: the hovered slot's highlight and the carried item.
-         *
-         * Above [SLOT_LAYER_OFFSET] plus vanilla's own `+200` for decorations (see [LAYER_Z_STEP]),
-         * so it clears the very slots it annotates. There is by definition no layer above the top
-         * one for it to reach into, so unlike [LABEL_LAYER_OFFSET] it has no ceiling to respect -
-         * and the carried stack adding vanilla's own further `+232` on top of this is fine.
+         * How far the slot highlight and the carried item are above the top layer, see [ScreenOverlayDeferral]. Above the
+         * slots and their item counts.
          */
         private const val OVERLAY_LAYER_OFFSET = 400f
 
         /**
-         * Extra room past a slot's own 16x16 icon box that [slotClipRect] leaves unclipped, for
-         * vanilla's own stack-count/durability-bar decorations - those (and the count text's drop
-         * shadow, offset a further 1px down-right) are drawn slightly past that box's bottom-right
-         * corner and were never meant to be clipped to it. Only the *group* clip (a [net.kernelpanicsoft.archie.gui.composables.containers.Scrollable]
-         * viewport boundary) needs to stay pixel-tight to the icon box itself.
+         * How far item counts and durability bars may stick out of a slot before [slotClipRect] cuts them off. Clipping by
+         * a [Scrollable][net.kernelpanicsoft.archie.gui.composables.containers.Scrollable] has no such margin.
          */
         private const val SLOT_DECORATION_MARGIN = 2
 
@@ -155,13 +136,8 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
     // kotlinx-coroutines-test.
     private val testPump = ComposeTestClockOverride.pump
 
-    // A fresh CoroutineScope/Job every [start] call (including a restart - see [init]'s own KDoc),
-    // never the one a prior [disposeCompose] already cancelled: a cancelled Job can never launch
-    // further children, so reusing it would silently make every coroutine start() launches
-    // (including the recomposer's own) instantly-cancelled no-ops instead of actually restarting
-    // anything. A computed [coroutineContext] getter (not a `val` snapshotting it once) means
-    // every consumer - including this class's own [CoroutineScope] delegation - always sees
-    // whichever scope is currently live.
+    // Replaced on every [start], since a cancelled Job can't launch anything. Read through a getter for the
+    // same reason: a copy would be out of date after a restart.
     private lateinit var composeScope: CoroutineScope
     final override val coroutineContext: CoroutineContext get() = composeScope.coroutineContext
 
@@ -173,13 +149,13 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
     private var applyScheduled = false
     private lateinit var snapshotHandle: ObserverHandle
 
-    /** The content passed to the most recent [start] call - retained so [init] can restart Compose with it after a prior [removed] disposed it. */
+    /** The content given to [start], for restarting it in [added]. */
     private var contentFn: (@Composable () -> Unit)? = null
 
     private var lastMouseX = 0.0
     private var lastMouseY = 0.0
 
-    /** The layer [render] last ran [setInitialFocus] for - see its use there. */
+    /** The layer that was on top when [setInitialFocus] was last called. */
     private var lastTopLayer: Layer? = null
 
     override fun isComposeIdle(): Boolean =
@@ -202,13 +178,8 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
         }
 
     /**
-     * Initialises (or re-initialises - see [init]) the Compose runtime and pushes the base layer
-     * with [content].
-     *
-     * Must be called once from a subclass's own construction. Also called automatically from
-     * [init] to restart Compose after a prior [removed] disposed it.
-     *
-     * @param content The root composable content for this screen.
+     * Starts Compose with [content] as the base layer. Call it when the screen is constructed. It's called again when
+     * the screen is shown after having been closed, see [added].
      */
     protected fun start(content: @Composable () -> Unit) {
         contentFn = content
@@ -229,27 +200,19 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
 
         recomposer = Recomposer(coroutineContext)
         layerManager = LayerStackManager(recomposer) { layerContent ->
-            // Applied to every layer this screen ever pushes (base, modal, dropdown, tooltip
-            // alike) - see LayerStackManager's screenLocals doc for why a plain
-            // CompositionLocalProvider wrapping only this start() call wouldn't reach them.
+            // Applied to every layer, as each is a composition of its own. See LayerStackManager.screenLocals.
             CompositionLocalProvider(
                 LocalContainerScreen provides this,
                 LocalVanillaScreen provides this,
                 LocalContainerMenu provides menu,
                 LocalSlotData provides menu.slotData,
-                // Only one of these is non-null for any given menu - LocalBlockEntityState /
-                // LocalItemState are both nullable-by-default composition locals precisely so
-                // composables reaching for the "wrong" one for this menu's holder kind get a
-                // clear null rather than a bogus fallback value.
+                // At most one of these isn't null, depending on the kind of menu.
                 LocalBlockEntityState provides (menu as? ComposeBlockContainerMenu<*, *>)?.blockEntityState,
                 LocalItemState provides (menu as? ComposeItemContainerMenu<*>)?.itemState,
                 LocalLayerManager provides layerManager,
                 LocalLayerManagerOrNull provides layerManager,
             ) {
-                // Re-supplies whatever Theme{} is currently mounted in the base layer (see
-                // LayerStackManager.rootTheme) so a later-pushed layer isn't stuck with
-                // LocalTheme's own default - it's a separate top-level composition, so it'd
-                // never otherwise see a Theme{} that only wraps the base layer's own content.
+                // Layers are separate compositions, so pass on the base layer's theme.
                 val theme = layerManager.rootTheme
                 if (theme != null) {
                     CompositionLocalProvider(LocalTheme provides theme) { layerContent() }
@@ -271,12 +234,7 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
 
     // ── Rendering ─────────────────────────────────────────────────────────
 
-    /**
-     * Measures and renders all active layers.
-     *
-     * In async mode the previous recompose job is joined before rendering, then a new
-     * job is launched if there are pending frame waiters.
-     */
+    /** Lays out and draws the layers. When asynchronous, this waits for the last recomposition and starts the next. */
     open fun renderNodes(baseLayer: Boolean, guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         // See ComposeScreen.renderNodes for why this runs first.
         testPump?.invoke()
@@ -292,12 +250,8 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
             clock.sendFrame(System.nanoTime())
         }
 
-        // layerManager.layers is a SnapshotStateList that can be structurally mutated (modal
-        // push/dismiss) from the recomposer coroutine on another thread while this method runs on
-        // the render thread. Reading it inside a snapshot gives a frozen, consistent view for the
-        // whole size-check-then-index sequence below, instead of racing the live list. A mutable
-        // (not read-only) snapshot is required because measure() can itself write state (e.g.
-        // ScrollableState.setChildSize), and those writes must be applied back afterward.
+        // Layers can be opened and closed on another thread while this runs, so use a snapshot. It has to be mutable,
+        // because measuring can change state, and those changes are applied afterwards.
         val layersSnapshot = Snapshot.takeMutableSnapshot()
         try {
             layersSnapshot.enter {
@@ -355,11 +309,8 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
                 renderTitleLabel(guiGraphics)
             }
 
-            // The inventory label rides at the depth of whichever layer is *placing* the player row,
-            // not the screen's - see PlayerSlots, which hands that row to the deepest layer asking
-            // for it. Drawn with the title while the base layer still holds it, and after the layer
-            // pass otherwise, since a label at the base band under an open modal is a label behind
-            // the row it names.
+            // The label belongs to the layer that has the player's slots, see PlayerSlots. Draw it here if that's the
+            // base layer, or else after the other layers.
             val inventoryLabelDepth = menu.slotData.playerSlotsOwner
             if (inventoryLabelDepth == 0) renderInventoryLabelAt(guiGraphics, 0)
             flush()
@@ -371,9 +322,8 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
 
                 if (inventoryLabelDepth > 0) renderInventoryLabelAt(guiGraphics, inventoryLabelDepth)
 
-                // The overlays super.render() held back, now that the layers they belong over have
-                // been drawn - see ScreenOverlayDeferral. Under the same leftPos/topPos translate
-                // vanilla drew them in, since both were handed screen-relative coordinates.
+                // The slot highlight and carried item that were held back, see ScreenOverlayDeferral. Drawn relative to
+                // leftPos and topPos, as Minecraft does.
                 pose {
                     translate(
                         leftPos.toFloat(),
@@ -388,17 +338,14 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
             pose {
                 translate(0f, 0f, layerBaseZ(layerManager.layers.size - 1))
                 renderTooltip(guiGraphics, mouseX, mouseY)
-                // A composable's own declared tooltip, drawn here for the same reason vanilla's is:
-                // above every layer, once they have all been drawn. Only the topmost layer is
-                // searched, since that is the only one the pointer can actually reach.
+                // Drawn after all layers. Only the top layer can be under the mouse.
                 layerManager.top?.let { top ->
                     tooltipAt(top.rootNode, mouseX, mouseY)?.let {
                         guiGraphics.renderComponentTooltip(font, it, mouseX, mouseY)
                     }
                 }
             }
-            // See ComposeScreen.renderNodes for why this only runs when the top layer actually
-            // changed (a modal opening or closing), not every frame.
+            // Only when a layer was opened or closed, see ComposeScreen.renderNodes.
             if (layerManager.top !== lastTopLayer)
             {
                 lastTopLayer = layerManager.top
@@ -417,16 +364,11 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
         mouseY: Double
     ): Boolean
     {
-        // Vanilla only ever asks about a 16x16 region on a slot's behalf; any other size is a
-        // subclass asking about decoration of its own, which belongs to the base layer.
+        // Slots are 16x16. Anything else is a check by a subclass, for something in the base layer.
         val slotIndex = if (width == 16 && height == 16) menu.slots.indexOfFirst { it.x == x && it.y == y } else -1
 
-        // A slot answers the mouse only from the layer that placed it, and only while that layer
-        // is the one on top - every layer draws over the ones beneath it, so their slots sit behind
-        // it and must not be clickable through it. Refusing *every* slot the moment any layer opens
-        // would be simpler, and was what this did, but the player inventory is the case that makes
-        // it wrong: see PlayerSlots, which hands the one player row to the deepest layer asking for
-        // it precisely so the row stays reachable from inside a modal.
+        // A slot can only be used if its layer is on top. That includes the player's slots, which move to the top
+        // layer if it asks for them, see PlayerSlots.
         val ownerDepth = if (slotIndex >= 0) menu.slotLayerDepth(slotIndex) else 0
         if (ownerDepth != layerManager.layers.size - 1) return false
 
@@ -449,44 +391,22 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
     }
 
     /**
-     * No-op here - vanilla's own [AbstractContainerScreen.render] calls this sandwiched between
-     * the slot loop and the floating dragged-item render, with `RenderSystem.disableDepthTest()`
-     * active for that whole span, so a plain call here can't reliably win against a slot's own
-     * icon/decorations. The real work moves to [render] instead, as [renderTitleLabel] and
-     * [renderInventoryLabel] - split in two because the two labels no longer share a depth: the
-     * title is the screen's, but the inventory label belongs to whichever layer is placing the
-     * player row (see [PlayerSlots]) and has to be drawn after that layer, not before it.
-     *
-     * Each is pinned to its own layer's Z-band ([layerBaseZ]` + `[LABEL_LAYER_OFFSET]) - high
-     * enough to clear that layer's own content, slots and their decorations included - and drawn
-     * *before* any layer above it ([renderNodes]) gets its turn, so a modal covers/dims a label
-     * beneath it the same ordinary way it covers a slot icon, through draw order, rather than the
-     * label needing to out-rank whatever Z the modal's own content happens to render at.
+     * Does nothing. Minecraft calls this without depth testing, right after the slots, so labels couldn't be placed
+     * properly. [render] draws them instead, with [renderTitleLabel] and [renderInventoryLabel], each in its own layer.
      */
     override fun renderLabels(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int) {
     }
 
     /**
-     * What the two labels are written in.
-     *
-     * Follows whatever theme this screen's own content declared - see
-     * [net.kernelpanicsoft.archie.gui.layer.LayerStackManager.rootTheme] - falling back to
-     * vanilla's grey for a screen that declares none. A theme is what decides ink everywhere else,
-     * and these two labels are the only text on a screen that vanilla draws rather than the
-     * composition, so left on a constant they are the only text a dark theme cannot reach: grey on
-     * dark stone, which reads as no title at all.
-     *
-     * Override to restyle either label past that.
+     * The colour of the title and the inventory label. Taken from the screen's
+     * [theme][net.kernelpanicsoft.archie.gui.layer.LayerStackManager.rootTheme], or Minecraft's grey if it has none.
      */
     protected open val labelColor: Int
         get() = layerManager.rootTheme?.lightTextColor?.let {
             (it.red shl 16) or (it.green shl 8) or it.blue
         } ?: LABEL_COLOR
 
-    /**
-     * Draws the screen's own title. Vanilla's own [renderLabels] body, split in two so the two
-     * labels can be drawn at different depths - override to restyle or suppress it.
-     */
+    /** Draws the title. Override it to change or hide it. */
     protected open fun renderTitleLabel(guiGraphics: GuiGraphics) {
         guiGraphics.drawString(font, title, titleLabelX, titleLabelY, labelColor, false)
     }
@@ -496,7 +416,7 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
         guiGraphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, labelColor, false)
     }
 
-    /** [renderInventoryLabel] in the Z band of the layer at [layerDepth] - see [render]'s use of it. */
+    /** Draws the inventory label in the layer at [layerDepth]. */
     private fun renderInventoryLabelAt(guiGraphics: GuiGraphics, layerDepth: Int) {
         guiGraphics.pose {
             translate(leftPos.toFloat(), topPos.toFloat(), layerBaseZ(layerDepth) + LABEL_LAYER_OFFSET)
@@ -504,12 +424,7 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
         }
     }
 
-    /**
-     * Hook point for slot rendering customisation.
-     *
-     * By default, slots are clipped against the container bounds so partially visible
-     * slots still render correctly when Compose repositions them.
-     */
+    /** Draws a slot, clipped to the container and any scrollable it's in. */
     override fun renderSlot(guiGraphics: GuiGraphics, slot: Slot) {
         val clip = slotClipRect(slot) ?: return
 
@@ -522,11 +437,8 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
     }
 
     /**
-     * Called by [net.kernelpanicsoft.archie.mixin.client.gui.AbstractContainerScreenMixin]
-     * (via [net.kernelpanicsoft.archie.gui.access.SlotHighlightClipProvider]) to clip the
-     * hover-highlight overlay the same way [renderSlot] clips the item icon - vanilla only
-     * exposes a static `renderSlotHighlight(GuiGraphics, x, y, blitOffset)` with no per-slot
-     * override point, so this has to be reached from a mixin redirect instead of `override`.
+     * Clips a slot's highlight like [renderSlot] clips the item. Called from a mixin, because Minecraft draws the
+     * highlight with a static method.
      */
     override fun slotHighlightClipRect(x: Int, y: Int): IntRect? {
         val slot = menu.slots.firstOrNull { it.x == x && it.y == y } ?: return null
@@ -535,19 +447,10 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
 
     override fun slotRenderLayerOffset(slot: Slot): Float? = slotRenderLayerZ(slot)
 
-    /**
-     * Only once something is actually drawn over the slot loop. With no layer open there is nothing
-     * for the highlight or the carried stack to end up behind, so vanilla's own inline draw is left
-     * exactly as it is - this costs a plain screen nothing and can regress nothing.
-     */
+    /** Only when a layer is open. Otherwise Minecraft can draw them as usual. */
     override fun defersScreenOverlays(): Boolean = layerManager.layers.size > 1
 
-    /**
-     * Z layer used when rendering a specific vanilla [slot].
-     *
-     * Slots render above the compose content of the layer that owns them, while
-     * still remaining below content from higher layers.
-     */
+    /** The height a slot is drawn at: above its layer's content and below the next layer. */
     protected open fun slotRenderLayerZ(slot: Slot): Float {
         val slotIndex = menu.slots.indexOf(slot).takeIf { it >= 0 } ?: return layerBaseZ(0) + SLOT_LAYER_OFFSET
         val layerDepth = menu.slotLayerDepth(slotIndex)
@@ -557,20 +460,12 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
     protected open fun slotRenderLayerZ(): Float = layerBaseZ(0) + SLOT_LAYER_OFFSET
 
     /**
-     * Computes the clip rectangle for [slot] in absolute screen coordinates.
-     *
-     * Intersects the overall container bounds with the slot's own group clip (if it sits
-     * inside a [net.kernelpanicsoft.archie.gui.composables.containers.Scrollable] viewport),
-     * so a slot scrolled out of view is actually clipped instead of rendering on top of
-     * whatever else occupies that screen area.
-     *
-     * Returns `null` when the slot does not intersect the (possibly narrower) clip area.
+     * The part of [slot] that's visible, in screen coordinates, or `null` if none of it is. Depends on the container's
+     * bounds and any [Scrollable][net.kernelpanicsoft.archie.gui.composables.containers.Scrollable] it's in.
      */
     protected open fun slotClipRect(slot: Slot): IntRect? {
         val slotIndex = menu.slots.indexOf(slot).takeIf { it >= 0 }
-        // The container's own bounds clip the base layer's slots. A slot a *layer* placed is not
-        // inside that panel at all - it is wherever the layer put it, which is routinely outside -
-        // so it gets the whole screen instead, and is still clipped by its own group below.
+        // Only slots of the base layer are inside the container. Other layers can place theirs anywhere.
         val containerClip = if (slotIndex == null || menu.slotLayerDepth(slotIndex) == 0)
             IntRect(leftPos, topPos, leftPos + imageWidth, topPos + imageHeight)
         else IntRect(0, 0, width, height)
@@ -587,22 +482,10 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
     private var composeDisposed = false
 
     /**
-     * Restarts the Compose runtime with [contentFn] if a prior [removed] disposed it - vanilla's
-     * `Minecraft.setScreen()` calls [removed] on this screen for *any* swap-away, including one a
-     * caller intends to reverse later by handing this exact instance back to `setScreen()` again
-     * (a recipe viewer's "view recipe" navigation, say), not just a genuine close. Without this,
-     * such a screen never renders its Compose content again once reactivated - only vanilla's own
-     * slot/title rendering (untouched by any of this) keeps working, which is what actually
-     * surfaces the bug: the screen looks blank apart from its slots after returning from a recipe
-     * lookup.
+     * Restarts Compose if the screen was closed before. Recipe viewers, for example, close a screen and later show the
+     * same one again, and it would otherwise only have its slots and title.
      *
-     * [added] rather than the no-arg `init()` hook - `Screen.init(Minecraft, int, int)` only calls
-     * that hook down a much more conditional path (gated by vanilla's own `initialized` flag *and*,
-     * on NeoForge, a cancellable `ScreenEvent.Init.Pre`), so it doesn't reliably fire on every
-     * reactivation. `Minecraft.setScreen()` calls [added] unconditionally on every activation,
-     * fresh construction and reactivation alike - confirmed against the decompiled source, not
-     * assumed. A no-op on the very first [added] (right after construction), since [composeDisposed]
-     * starts `false` until a real [removed] call has actually happened.
+     * This isn't done in `init()` because that isn't called every time.
      */
     override fun added() {
         super.added()
@@ -615,9 +498,7 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
         disposeCompose()
     }
 
-    // See ComposeScreen.removed()'s doc comment - vanilla's Minecraft.setScreen() calls removed()
-    // on the *old* screen for every transition, not just onClose()'s explicit-close path, and
-    // without this override this screen's entire Compose runtime leaked on any such swap.
+    // Not onClose(), which isn't called when another screen replaces this one. See ComposeScreen.removed().
     override fun removed() {
         super.removed()
         disposeCompose()
@@ -641,9 +522,7 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
 
     private fun getTopNode(): LayoutNode? = layerManager.top?.rootNode
 
-    // See ComposeScreen.children() for why this one override is enough to bridge Compose's
-    // `Modifier.focusable` nodes into vanilla's Tab/Shift-Tab/arrow-key navigation and any
-    // other GuiEventListener-walking consumer (e.g. Controlify).
+    // Makes keyboard and controller navigation work, see ComposeScreen.children().
     override fun children(): List<GuiEventListener> {
         val topNode = getTopNode() ?: return super.children()
         return collectFocusableChildren(topNode)
@@ -671,15 +550,10 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
     }
 
     /**
-     * Fires ENTER/EXIT for whatever [getTopNode] children actually changed hover state between
-     * [lastMouseX]/[lastMouseY] and [mouseX]/[mouseY] - shared by [mouseMoved] (the normal,
-     * discrete-event path) and [render] (called every frame regardless of whether a `mouseMoved`
-     * event ever fires). The per-frame call from [render] matters because a cursor moving straight
-     * from over a node to outside the game window entirely fires no further `mouseMoved` - there's
-     * nothing left inside the window to move *to* - which otherwise leaves that node's own hover
-     * state (and anything driven by it, e.g. a tooltip or slot highlight) stuck indefinitely,
-     * self-correcting only once the cursor re-enters and triggers a real `mouseMoved` again. See
-     * [ComposeScreen]'s identical [ComposeScreen.reconcileHoverState] for the non-container case.
+     * Sends ENTER and EXIT to nodes the mouse has moved onto or off.
+     *
+     * Also called every frame, because [mouseMoved] isn't called when the mouse leaves the window, and the last node
+     * would stay hovered.
      */
     private fun reconcileHoverState(mouseX: Double, mouseY: Double) {
         val topNode = getTopNode() ?: return
@@ -717,10 +591,7 @@ abstract class ComposeContainerScreen<T : ComposeContainerMenuBase<T>>(
 
     override fun keyPressed(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
         val topNode = getTopNode() ?: return super.keyPressed(keyCode, scanCode, modifiers)
-        // Ctrl+Shift+D toggles the debug overlay. A bitwise check (not `modifiers == 3`) is
-        // required here - GLFW also sets bits for Caps Lock/Num Lock in `modifiers` when those
-        // are active, so an exact-equality check against just the Ctrl+Shift bitmask silently
-        // never matches on those systems.
+        // Ctrl+Shift+D toggles the debug overlay. Masked, because Caps Lock and Num Lock also set bits in `modifiers`.
         val ctrlShiftMask = GLFW.GLFW_MOD_CONTROL or GLFW.GLFW_MOD_SHIFT
         if (keyCode == InputConstants.KEY_D && (modifiers and ctrlShiftMask) == ctrlShiftMask) {
             topNode.debug = !topNode.debug

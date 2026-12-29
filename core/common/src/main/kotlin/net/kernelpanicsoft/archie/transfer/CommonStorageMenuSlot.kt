@@ -12,18 +12,10 @@ import net.minecraft.world.item.ItemStack
 import java.util.function.Predicate
 
 /**
- * A vanilla [Slot] over one slot of *any* [CommonStorage] of items, so `net.minecraft.world.inventory`
- * machinery (shift-click, drag, hotbar swap, ...) can operate on a storage that is not an
- * [ArchieItemStorage].
+ * A menu slot for a slot of any [CommonStorage], such as a filtered view of another storage.
+ * [ArchieItemMenuSlot] does this for Archie's own.
  *
- * [ArchieItemMenuSlot] is the specialisation for Archie's own storage, which can be read and written
- * as an [ItemStack] directly. This one has only the [StorageSlot] contract to work with, so it
- * phrases the same operations as extract/insert - which is exactly what lets a *view* over some
- * larger structure (one kind's layer of a multi-kind storage, a filtered projection, a storage
- * assembled from several others) appear in a menu at all. Without it such a storage silently
- * contributes no slots, since [ComposeContainerMenuBase] can only build from what it recognises.
- *
- * @param filter Restricts which stacks [mayPlace] into this slot.
+ * @param filter which items the player may put in
  */
 class CommonStorageMenuSlot(
 	private val storage: CommonStorage<ItemResource>,
@@ -44,13 +36,7 @@ class CommonStorageMenuSlot(
 		return resource.toStack(slot.amount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 	}
 
-	/**
-	 * Replaces this slot's contents.
-	 *
-	 * Phrased as "take out whatever is there, put this in", because a [StorageSlot] has no
-	 * overwrite of its own - and that is the right meaning anyway: a storage that refuses part of
-	 * [stack] keeps only what it accepted rather than being forced past its own limit.
-	 */
+	/** Takes out what's in the slot and puts [stack] in. If the storage doesn't accept all of it, the rest is lost. */
 	override fun set(stack: ItemStack)
 	{
 		val slot = backing
@@ -65,7 +51,7 @@ class CommonStorageMenuSlot(
 	override fun getMaxStackSize(stack: ItemStack): Int =
 		backing.getLimit(ItemResource.of(stack)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
-	/** Only a storage that manages its own updates has anything to batch here; anything else persists through its own insert/extract. */
+	/** Only needed for storages that save when told to. Others do so when items are inserted or extracted. */
 	override fun setChanged()
 	{
 		(storage as? UpdateManager<*>)?.let { UpdateManager.batch(it) }
@@ -85,6 +71,6 @@ class CommonStorageMenuSlot(
 	override fun mayPlace(stack: ItemStack): Boolean =
 		filter.test(stack) && backing.isResourceValid(ItemResource.of(stack))
 
-	/** See [ArchieItemMenuSlot.allowModification] - the same reasoning, for the same reason. */
+	/** Whether the player may take items out, see [ArchieItemMenuSlot.allowModification]. */
 	override fun allowModification(player: Player): Boolean = mayPickup(player)
 }

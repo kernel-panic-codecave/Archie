@@ -11,12 +11,11 @@ import net.kernelpanicsoft.archie.gui.modifiers.width
 import net.kernelpanicsoft.archie.gui.util.KColor
 
 /**
- * Draws a thin horizontal or vertical separator line.
+ * A line between other widgets.
  *
- * @param color The line's fill color, as an ARGB int.
- * @param thickness The line's thickness in pixels along its short axis.
- * @param vertical When `true`, the line fills its height and is [thickness] pixels wide;
- *   when `false` (default), it fills its width and is [thickness] pixels tall.
+ * @param color its colour, as ARGB
+ * @param thickness its thickness in pixels
+ * @param vertical whether it runs from top to bottom instead of left to right
  */
 @Composable
 fun Divider(

@@ -5,24 +5,21 @@ import kotlin.reflect.KClass
 import kotlin.reflect.full.isSubclassOf
 
 /**
- * A folder grouping other [ConfigNode]s (config specs, nested groups, and collections), declared
- * as a nested singleton `object` inside a [ConfigContainer] or another [ConfigGroup]:
+ * A folder of configs. Declare it as an `object` nested in a [ConfigContainer] or another [ConfigGroup]:
  * ```kotlin
  * object Config : ConfigContainer(MyMod.MOD) {
  *     object Gui : ConfigGroup(Component.literal("GUI")) {
- *         object Theme : ConfigSpec.Client(MyMod.MOD) { ... }   // -> config/mymod/gui/theme.json5
+ *         // Saved as config/mymod/gui/theme.json5
+ *         object Theme : ConfigSpec.Client(MyMod.MOD) { ... }
  *     }
  * }
  * ```
- * [children] are discovered the same way [ConfigContainer.children] discovers its own - by
- * reflecting over nested objects - so there's nothing to override or register manually. This
- * group's [id] becomes one path segment for every [ConfigSpec]/[ConfigSpecCollection] nested
- * under it (however deep), and one "Edit" row drilling into a subscreen in its parent's UI.
+ * Configs inside are saved in a folder named after the group's [id], and get a screen of their own.
  */
 @Suppress("unused")
 abstract class ConfigGroup(override val title: Component, override val id: String = title.string.toSnakeCase()) : ConfigNode
 {
-	/** Client-side mirror of this group, used to build its subscreen. */
+	/** Builds the group's screen. */
 	internal val client by lazy { ClientConfigGroup(this) }
 
 	/** Nested [ConfigNode]s declared inside this group. */

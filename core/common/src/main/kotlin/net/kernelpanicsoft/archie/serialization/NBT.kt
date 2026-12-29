@@ -16,16 +16,15 @@ import kotlin.contracts.InvocationKind
 import kotlin.contracts.contract
 import kotlin.experimental.ExperimentalTypeInference
 
-/** A [Nbt] (knbt) instance pre-configured for Minecraft's Java-edition NBT format, uncompressed. */
+/** knbt set up for Minecraft's NBT: Java edition, uncompressed. */
 val NBT = Nbt {
 	variant = NbtVariant.Java
 	compression = NbtCompression.None
 }
 
 /**
- * Like [Nbt.encodeToNbtTag], but for class/polymorphic types unwraps the single top-level
- * compound entry keyed by the serial name, returning its value directly instead of a
- * one-entry [NbtCompound] wrapper.
+ * Encodes [value] without the extra compound that [Nbt.encodeToNbtTag] puts around classes and
+ * polymorphic types, which has the serial name as its only key.
  */
 @OptIn(ExperimentalSerializationApi::class, InternalSerializationApi::class)
 fun <T> Nbt.encodeToNbtTagRootless(serializer: SerializationStrategy<T>, value: T): NbtTag
@@ -38,10 +37,7 @@ fun <T> Nbt.encodeToNbtTagRootless(serializer: SerializationStrategy<T>, value: 
 		encodeToNbtTag(serializer, value)
 }
 
-/**
- * The inverse of [encodeToNbtTagRootless]: decodes [tag] as [T], re-wrapping it in a one-entry
- * compound keyed by the serial name first if [T] is a class/polymorphic type.
- */
+/** Decodes a tag made by [encodeToNbtTagRootless]. */
 @OptIn(ExperimentalSerializationApi::class, InternalSerializationApi::class)
 fun <T> Nbt.decodeFromNbtTagRootless(deserializer: DeserializationStrategy<T>, tag: NbtTag): T
 {
@@ -55,18 +51,18 @@ fun <T> Nbt.decodeFromNbtTagRootless(deserializer: DeserializationStrategy<T>, t
 		decodeFromNbtTag(deserializer, tag)
 }
 
-/** Reified variant of [encodeToNbtTagRootless] that resolves [T]'s serializer automatically. */
+/** [encodeToNbtTagRootless] with the serializer for [T] looked up for you. */
 @OptIn(ExperimentalSerializationApi::class, InternalSerializationApi::class)
 inline fun <reified T> Nbt.encodeToNbtTagRootless(value: T): NbtTag =
 	encodeToNbtTagRootless(serializersModule.serializer(), value)
 
-/** Reified variant of [decodeFromNbtTagRootless] that resolves [T]'s serializer automatically. */
+/** [decodeFromNbtTagRootless] with the serializer for [T] looked up for you. */
 @OptIn(ExperimentalSerializationApi::class, InternalSerializationApi::class)
 inline fun <reified T> Nbt.decodeFromNbtTagRootless(tag: NbtTag): T =
 	decodeFromNbtTagRootless(serializersModule.serializer(), tag)
 
 
-/** Builds a Minecraft [ListTag] using knbt's [NbtListBuilder] DSL via [builderAction]. */
+/** Builds a Minecraft [ListTag] with knbt's DSL. */
 @OptIn(ExperimentalTypeInference::class, ExperimentalContracts::class)
 inline fun <T : NbtTag> buildListTag(
 	@BuilderInference builderAction: NbtListBuilder<T>.() -> Unit,
@@ -76,7 +72,7 @@ inline fun <T : NbtTag> buildListTag(
 	return buildNbtList(builderAction).toMinecraft
 }
 
-/** Builds a Minecraft [CompoundTag] using knbt's [NbtCompoundBuilder] DSL via [builderAction]. */
+/** Builds a Minecraft [CompoundTag] with knbt's DSL. */
 @OptIn(ExperimentalContracts::class)
 inline fun buildCompoundTag(builderAction: NbtCompoundBuilder.() -> Unit): CompoundTag
 {
@@ -84,7 +80,7 @@ inline fun buildCompoundTag(builderAction: NbtCompoundBuilder.() -> Unit): Compo
 	return buildNbtCompound(builderAction).toMinecraft
 }
 
-/** Builds entries via knbt's [NbtCompoundBuilder] DSL and puts each of them into the existing [compoundTag]. */
+/** Adds entries to [compoundTag] with knbt's DSL. */
 @OptIn(ExperimentalContracts::class)
 inline fun mergeToCompoundTag(compoundTag: CompoundTag, builderAction: NbtCompoundBuilder.() -> Unit)
 {
@@ -94,7 +90,7 @@ inline fun mergeToCompoundTag(compoundTag: CompoundTag, builderAction: NbtCompou
 	}
 }
 
-/** Runs [action] for each element of [listTag], converted to a knbt [NbtTag]. No-op for an empty/untyped list. */
+/** Runs [action] on each element of [listTag] as a knbt tag. */
 @OptIn(ExperimentalContracts::class)
 inline fun forEachTag(listTag: ListTag, action: (NbtTag) -> Unit)
 {
@@ -104,7 +100,7 @@ inline fun forEachTag(listTag: ListTag, action: (NbtTag) -> Unit)
 	}
 }
 
-/** Runs [action] for each key/value entry of [compoundTag], with the value converted to a knbt [NbtTag]. */
+/** Runs [action] on each entry of [compoundTag], with the value as a knbt tag. */
 @OptIn(ExperimentalContracts::class)
 inline fun forEachTag(compoundTag: CompoundTag, action: (Map.Entry<String, NbtTag>) -> Unit)
 {
@@ -114,7 +110,7 @@ inline fun forEachTag(compoundTag: CompoundTag, action: (Map.Entry<String, NbtTa
 	}
 }
 
-/** Builds a [DataComponentPatch] using Minecraft's [DataComponentPatch.Builder] DSL via [builderAction]. */
+/** Builds a [DataComponentPatch]. */
 @OptIn(ExperimentalContracts::class)
 inline fun buildComponentPatch(builderAction: DataComponentPatch.Builder.() -> Unit): DataComponentPatch
 {
@@ -122,7 +118,7 @@ inline fun buildComponentPatch(builderAction: DataComponentPatch.Builder.() -> U
 	return DataComponentPatch.builder().apply(builderAction).build()
 }
 
-/** Converts a knbt tag to the equivalent Minecraft [Tag] (a `null` receiver becomes [EndTag]). */
+/** This knbt tag as a Minecraft one. `null` becomes an [EndTag]. */
 val NbtTag?.toMinecraft: Tag
 	get() = when (this)
 	{
@@ -141,7 +137,7 @@ val NbtTag?.toMinecraft: Tag
 		is NbtString -> StringTag.valueOf(value)
 	}
 
-/** Converts a knbt [NbtCompound] to the equivalent Minecraft [CompoundTag]. */
+/** This knbt compound as a Minecraft one. */
 val NbtCompound.toMinecraft: CompoundTag
 	get() = CompoundTag().apply {
 		mapValues { it.value.toMinecraft }.forEach { (key, value) ->
@@ -149,7 +145,7 @@ val NbtCompound.toMinecraft: CompoundTag
 		}
 	}
 
-/** Converts a knbt [NbtList] to the equivalent Minecraft [ListTag]. */
+/** This knbt list as a Minecraft one. */
 val NbtList<*>.toMinecraft: ListTag
 	get() = ListTag().apply {
 		this@toMinecraft.map {
@@ -159,7 +155,7 @@ val NbtList<*>.toMinecraft: ListTag
 		}
 	}
 
-/** Converts a Minecraft [Tag] to the equivalent knbt tag, or `null` for an [EndTag]. */
+/** This Minecraft tag as a knbt one, or `null` for an [EndTag]. */
 val Tag.fromMinecraft: NbtTag?
 	get() = when (id.toInt())
 	{
@@ -179,7 +175,7 @@ val Tag.fromMinecraft: NbtTag?
 		else -> throw IllegalStateException("Unknown tag type: $this")
 	}
 
-/** Converts a Minecraft [CompoundTag] to the equivalent knbt [NbtCompound]. */
+/** This Minecraft compound as a knbt one. */
 val CompoundTag.fromMinecraft: NbtCompound
 	get() = buildNbtCompound {
 		this@fromMinecraft.allKeys.associateWith {
@@ -189,7 +185,7 @@ val CompoundTag.fromMinecraft: NbtCompound
 				put(key, value)
 		}
 	}
-/** Converts a Minecraft [ListTag] to the equivalent knbt [NbtList], or `null` for an untyped (empty) list. */
+/** This Minecraft list as a knbt one, or `null` if it's empty. */
 val ListTag.fromMinecraft: NbtList<*>?
 	get() = when (elementType.toInt())
 	{

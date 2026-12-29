@@ -34,34 +34,28 @@ import kotlin.reflect.KClass
 import kotlin.reflect.full.isSubclassOf
 
 /**
- * The root of a mod's config. [ConfigSpec] is sealed - declare one or more nested singleton
- * `object`s subclassing [Common], [Client], [Server], or [Startup] (nested inside a
- * [ConfigContainer]) depending on when the config should load and whether it should sync.
- * [categories] are discovered automatically from nested [CategorySpec] objects - no need to
- * override anything:
+ * A config file. Extend [Common], [Client], [Server] or [Startup] with an `object` nested in a
+ * [ConfigContainer]. Which one you choose decides when it loads and whether it's synced. The
+ * [CategorySpec]s nested inside are found automatically:
  * ```kotlin
  * object Config : ConfigContainer(MyMod.MOD) {
- *     object MyConfig : ConfigSpec.Common(MyMod.MOD, Component.literal("My Config")) {
- *         object General : CategorySpec(Component.literal("General"), "general") { ... }
- *         object Advanced : CategorySpec(Component.literal("Advanced"), "advanced") { ... }
+ *     object Common : ConfigSpec.Common(MyMod.MOD) {
+ *         object General : CategorySpec(Component.literal("General")) {
+ *             val maxItems by int(Component.literal("Max Items"), default = 64)
+ *         }
  *     }
  * }
  * ```
- * Call [ConfigContainer.init] once during common mod init (on both physical sides); it loads (or
- * creates) the config file(s) and, on the client, also registers the Cloth Config UI screen(s).
- * There is no separate client-side init step to call.
  *
- * @param mod The owning mod, used to derive the default [filename] and locate the config
- * directory.
- * @param title Display title of the config, shown as the Cloth Config screen title.
- * @param id Unique identifier for this config, used to derive the default [filename] and
- * register the network channel. Defaults to the snake-cased [title].
+ * @param mod the mod the config belongs to
+ * @param title the title of the config screen
+ * @param id the name used for the file and the network channel
  */
 @Suppress("unused")
 sealed class ConfigSpec(val type: Type, val mod: Mod, override val title: Component, override val id: String = title.string.toSnakeCase()) : ConfigNode
 {
 	internal val channel = NetworkChannel(mod % id)
-	/** Client-side mirror of this spec, used to build the Cloth Config UI screen. */
+	/** Builds the config screen. */
 	internal val client by lazy { ClientConfigSpec(this) }
 
 	open val synchronized = false
@@ -78,10 +72,7 @@ sealed class ConfigSpec(val type: Type, val mod: Mod, override val title: Compon
 		categories.associateBy { it.id }
 	}
 
-	/**
-	 * Serializer used to read/write the config file. Defaults per-platform: JSON5 on Fabric,
-	 * TOML on NeoForge. Override to force a specific format regardless of platform.
-	 */
+	/** Reads and writes the file. JSON5 on Fabric and TOML on NeoForge, unless you override it. */
 	protected open val fileSerializer: IConfigSerializer = when (val platform = APlatform.platform)
 	{
 		"fabric" -> Json5ConfigSerializer
@@ -90,27 +81,26 @@ sealed class ConfigSpec(val type: Type, val mod: Mod, override val title: Compon
 	}
 
 	/**
-	 * Path segments this spec is nested under, assigned top-down when a [ConfigGroup]/[ConfigContainer]
-	 * discovers it. Left empty for an entry of a [ConfigSpecCollection], whose [configFolder] is
-	 * pointed directly at its resolved directory instead (see [filenamePrefixed]).
+	 * The ids of the groups this config is in. Empty for entries of a [ConfigSpecCollection], which get their
+	 * folder directly.
 	 */
 	internal var pathSegments: List<String> = emptyList()
 
-	/** When `false`, [filename] is just [id] with no [mod]/[pathSegments] prefix - set by [ConfigSpecCollection] on its entries. */
+	/**
+	 * Whether the file name starts with the mod id and [pathSegments]. `false` for entries of a
+	 * [ConfigSpecCollection].
+	 */
 	internal var filenamePrefixed: Boolean = true
 
 	/**
-	 * Set by [ConfigSpecCollection.createEntry] on an entry it creates - tells [init] to skip this
-	 * instance's own standalone [registerSync]/[NetworkChannel.register] (a new payload type per
-	 * entry can't be negotiated after the server has already accepted connections), since a
-	 * synchronized collection instead syncs all its entries over one shared channel.
+	 * Whether this is an entry of a [ConfigSpecCollection]. Those are synced over the collection's channel,
+	 * because an entry can be created after players have joined, when it's too late to add one.
 	 */
 	internal var partOfCollection: Boolean = false
 
 	/**
-	 * Set by [ConfigSpecCollection.createEntry] on a synchronized collection's entry: routes this
-	 * entry's client -> server save through the collection's shared channel instead of this
-	 * instance's own (unregistered, since [partOfCollection]) one. Consulted by `ClientConfigSpec`.
+	 * Sends an entry's edits over its collection's channel. `null` if this isn't an entry of a synchronized
+	 * collection.
 	 */
 	internal var collectionSync: (() -> Unit)? = null
 
@@ -123,11 +113,8 @@ sealed class ConfigSpec(val type: Type, val mod: Mod, override val title: Compon
 		internal set
 
 	/**
-	 * Whether [isLoaded] is owed to a server's push rather than to this side's own [load].
-	 *
-	 * Distinguishes the two ways a synced spec becomes readable, which matters exactly once: on
-	 * client disconnect, where only the pushed kind should be discarded. See the client-quit handler
-	 * in [init].
+	 * Whether the values came from a server instead of the local file. If so, they're discarded when the
+	 * client disconnects.
 	 */
 	private var loadedFromSync: Boolean = false
 
@@ -139,16 +126,8 @@ sealed class ConfigSpec(val type: Type, val mod: Mod, override val title: Compon
 	abstract val predicate: () -> Boolean
 
 	/**
-	 * Registers all [categories] (and their subcategories) and, for a [synchronized] spec,
-	 * registers this spec's [NetworkChannel] plus the player-join/quit listeners that push it to
-	 * joining clients and reset [isLoaded] on disconnect.
-	 *
-	 * This does **not** load the config file or touch the client UI - each of [Common], [Client],
-	 * [Server], and [Startup] overrides this to additionally register the lifecycle event
-	 * (documented on that subclass) that calls [load] at the right time. The client-side settings
-	 * screen is built and registered separately, once every nested spec in the container is
-	 * initialized, by [ConfigContainer.initClient]. Call [ConfigContainer.init], not this method
-	 * directly.
+	 * Sets up the categories, and syncing if the config is [synchronized]. The file is loaded later, at the
+	 * time given by the subclass. Called by [ConfigContainer.init], so don't call it yourself.
 	 */
 	open fun init()
 	{
@@ -192,15 +171,11 @@ sealed class ConfigSpec(val type: Type, val mod: Mod, override val title: Compon
 
 
 	/**
-	 * Reads the config file via [fileSerializer], creating it with defaults if absent, marks
-	 * [isLoaded], and attaches/scans every [DataSpec.configSpecList]/[DataSpec.configSpecMap]
-	 * field reachable from [categories] - deferred to here, rather than [init], since [configFolder]
-	 * isn't final until just before this runs (a [Server] spec only repoints it at the per-world
-	 * folder right before calling [load]).
+	 * Loads the file, creating it if needed, and then the [ConfigSpecCollection]s declared as fields. Those
+	 * can't be loaded earlier because a [Server] config only gets its folder just before this.
 	 */
 	fun load() = fileSerializer.load(this, configFolder).also {
 		isLoaded = true
-		// This side's own file, not a push - so a client disconnect must not discard it.
 		loadedFromSync = false
 		categoriesMap.values.forEach { cat -> cat.attachSpecCollections(this) }
 	}
@@ -216,11 +191,8 @@ sealed class ConfigSpec(val type: Type, val mod: Mod, override val title: Compon
 	}
 
 	/**
-	 * Wires this [synchronized] spec's sync packets on [channel]: a server-bound edit that's
-	 * only decoded (applying it to this live singleton, since [serializer]'s factory always
-	 * returns `this`) after [Player.hasPermissions] passes - an unprivileged client's edit is
-	 * never applied, just rejected with a message and corrected back to the current value - and a
-	 * client-bound push that decodes and saves unconditionally, trusting the server.
+	 * Registers the packets that sync this config. An edit from a client is only applied if the player has
+	 * permission. Otherwise they get a message and the current values. Clients accept anything the server sends.
 	 */
 	@Suppress("UNCHECKED_CAST")
 	private fun registerSync()
@@ -253,7 +225,7 @@ sealed class ConfigSpec(val type: Type, val mod: Mod, override val title: Compon
 		}
 	}
 
-	/** Serializes/deserializes a [ConfigSpec] by delegating each entry of [categoriesMap] to its own [DataSpec.serializer]. */
+	/** Reads and writes a [ConfigSpec], one category at a time. */
 	internal class ConfigSerializer(val factory: () -> ConfigSpec) : KSerializer<ConfigSpec>
 	{
 		override val descriptor: SerialDescriptor by lazy {

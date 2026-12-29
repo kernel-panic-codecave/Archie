@@ -4,31 +4,22 @@ import net.minecraft.world.entity.player.Player
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 
-/**
- * Locates the [ItemStack] backing a [ComposeItemContainerMenu] and reports whether it's still
- * valid to keep the menu open.
- */
+/** Finds the item an open [ComposeItemContainerMenu] belongs to. */
 interface ItemContainerAccess
 {
-	/**
-	 * Resolves the current backing [ItemStack]. Must be re-resolved fresh on every call, not
-	 * cached - the underlying stack reference can be swapped out from under the menu (e.g. by
-	 * another mod replacing the inventory slot's stack wholesale), and a cached reference would
-	 * silently go stale rather than reflect that.
-	 */
+	/** The item's current stack. Look it up on every call, since the stack in a slot can be replaced. */
 	fun getStack(): ItemStack
 
-	/** Whether [player] should still be allowed to keep this menu open. */
+	/** Whether [player] may keep the menu open. */
 	fun stillValid(player: Player): Boolean
 }
 
 /**
- * An [ItemContainerAccess] for an item sitting in [player]'s own inventory at [slot] (vanilla
- * [net.minecraft.world.entity.player.Inventory] numbering: hotbar 0-8, main 9-35).
+ * An item in a player's inventory.
  *
- * @param expectedItem Guards [stillValid] against the slot's contents having been swapped out
- *   for a different item entirely (e.g. dropped and something else picked up into the same
- *   slot index) while the menu was open.
+ * @param player the player holding it
+ * @property slot its inventory slot: 0-8 for the hotbar, 9-35 for the rest
+ * @param expectedItem the menu closes when the slot no longer holds this item
  */
 class PlayerInventoryItemAccess(
 	private val player: Player,

@@ -5,18 +5,12 @@ import net.benwoodworth.knbt.buildNbtCompound
 import net.minecraft.nbt.CompoundTag
 
 /**
- * A dynamically-sized, index-ordered list of nested [NBTHolder]s, declared via
- * [NBTHolder.nestedListField]. Like [NestedNBTHolderMap], entries can be heterogeneous - [add]
- * takes its own [factory], and reconstructing a saved entry inspects that entry's own raw
- * sub-[CompoundTag] first (the same [factory] shape [NBTHolder.nestedListField] itself takes) to
- * decide which concrete holder type to rebuild. [T] is the common upper bound every entry shares -
- * see [NestedNBTHolderMap]'s KDoc for why that's still useful even for a genuinely heterogeneous
- * list.
+ * A list of [NBTHolder]s, declared with [NBTHolder.nestedListField]. Adding and removing entries saves
+ * the list. After changing a field inside an entry, call [touch].
  *
- * Persisted as an [NbtCompound] keyed by stringified index, not a genuine NBT list - see
- * [ArchieStorageList]'s KDoc for why (the same reasoning applies: every entry is its own
- * sub-[CompoundTag], but a raw NBT `ListTag` requires one uniform concrete tag type, which knbt
- * only exposes a public builder API for when that's statically known).
+ * Saved as a compound with the indices as keys, for the same reason as [ArchieStorageList].
+ *
+ * @param T what the entries have in common. They can be of different types.
  */
 class NestedNBTHolderList<T : NBTHolder> internal constructor(private val onChange: () -> Unit) : Iterable<T> {
 	private val entries: MutableList<T> = mutableListOf()
@@ -24,7 +18,7 @@ class NestedNBTHolderList<T : NBTHolder> internal constructor(private val onChan
 	val size: Int get() = entries.size
 	operator fun get(index: Int): T = entries[index]
 
-	/** Builds a new entry via [factory], appends it, and marks this dirty. */
+	/** Adds the entry made by [factory] and returns it. */
 	fun <R : T> add(factory: () -> R): R {
 		val created = factory()
 		entries += created
@@ -32,7 +26,7 @@ class NestedNBTHolderList<T : NBTHolder> internal constructor(private val onChan
 		return created
 	}
 
-	/** Removes and returns the entry at [index], marking this dirty. */
+	/** Removes the entry at [index] and returns it. */
 	fun removeAt(index: Int): T {
 		val removed = entries.removeAt(index)
 		onChange()
@@ -45,15 +39,14 @@ class NestedNBTHolderList<T : NBTHolder> internal constructor(private val onChan
 		onChange()
 	}
 
-	/** Marks this dirty without a structural change - call after mutating an existing entry's own field(s) in place. */
+	/** Saves the list again. Call it after changing a field inside an entry, which isn't noticed otherwise. */
 	fun touch() = onChange()
 
 	override fun iterator(): Iterator<T> = entries.iterator()
 
 	/**
-	 * Rebuilds every entry, in index order, from [compound]'s stringified-index keys via [factory].
-	 * Does not call [onChange]. See [NestedNBTHolderMap.loadFrom]'s KDoc for why [factory] takes
-	 * plain [NBTHolder] rather than [T].
+	 * Replaces every entry with what's saved in [compound], without calling [onChange]. See
+	 * [NestedNBTHolderMap.loadFrom] for the type of [factory].
 	 */
 	@Suppress("UNCHECKED_CAST")
 	internal fun loadFrom(compound: NbtCompound?, factory: (CompoundTag) -> NBTHolder?) {
@@ -66,7 +59,7 @@ class NestedNBTHolderList<T : NBTHolder> internal constructor(private val onChan
 		}
 	}
 
-	/** Serializes every entry to its own sub-[CompoundTag], under its (reassigned, 0-based) index as a string key. */
+	/** The contents of every entry, by index. */
 	internal fun toNbtCompound(): NbtCompound = buildNbtCompound {
 		entries.forEachIndexed { index, holder ->
 			val subTag = CompoundTag()

@@ -38,37 +38,23 @@ internal typealias EncodeSerializer<T> = (T, Codec<Any>, Any) -> Unit
 internal typealias DecodeSerializer<T> = (T, Codec<Any>) -> Any
 
 /**
- * Manages serializers for KLib, allowing customization and extension.
- *
- * ### Adding Serializers
- * KLib respects your serializer annotations, because of this you can use the `@Serializable()` annotation:
+ * The formats Archie serializes with, and the serializers they share. Common Minecraft types already
+ * have one. To add your own, include a module when your mod starts:
  * ```kotlin
- * data class MyData(@Serializable(MyClassSerializer::class) val field: MyClass)
- * ```
- * Otherwise, you can mark it as a `@Contextual` serializer and specify it in the [SerializationManager]:
- * ```kotlin
- * data class MyData(@Contextual val field: MyClass)
- *
  * val myModule = SerializersModule {
- *  contextual(MyClass::class, MyClassSerializer)
+ *     contextual(MyClass::class, MyClassSerializer)
  * }
  *
  * SerializationManager {
- *  module {
- *   include(myModule)
- *  }
+ *     module { include(myModule) }
  * }
  * ```
- *
- * ### Overwriting Existing Serializers
- * To overwrite existing serializers:
+ * Fields of that type then only need `@Contextual`:
  * ```kotlin
- * val myModule = SerializersModule {
- *  contextual(ResourceLocation::class, CustomResourceLocationSerializer)
- * }
- *
- * SerializationManager overwriteWith myModule
+ * @Serializable
+ * data class MyData(@Contextual val field: MyClass)
  * ```
+ * If a type already has a serializer, the one added last is used.
  */
 @OptIn(ExperimentalSerializationApi::class)
 object SerializationManager {
@@ -91,26 +77,28 @@ object SerializationManager {
 	}
 
 	/**
-	 * The [SerializersModule] shared by [cbor]/[json]/[nbt], for code that needs a serializer
-	 * without going through one of those formats - e.g. `module.serializer<T>()` instead of the
-	 * bare top-level `serializer<T>()`, which silently ignores every contextual serializer
-	 * registered here (ResourceLocation, BlockPos, etc. - see [MinecraftSerializersModule]) and
-	 * falls back to raw reflection instead.
+	 * The serializers shared by [cbor], [json] and [nbt]. Use `module.serializer<T>()` to look one up. The
+	 * top-level `serializer<T>()` doesn't know about the serializers registered here.
 	 */
 	val module: SerializersModule get() = sharedModule
 
-	/** The shared [Cbor] instance, reconfigured with [sharedModule] whenever [overwriteWith] or [invoke] runs. */
+	/** CBOR, used for packets. Replaced when serializers are added, so don't keep a reference to it. */
 	var cbor: Cbor = createCbor()
 		private set
-	/** The shared [Json] instance (unknown keys ignored, nulls omitted), kept in sync with [sharedModule]. */
+	/**
+	 * JSON, ignoring unknown keys and leaving out nulls. Replaced when serializers are added, so don't keep
+	 * a reference to it.
+	 */
 	var json: Json = createJson()
 		private set
-	/** The shared Java-edition, uncompressed [Nbt] instance, kept in sync with [sharedModule]. */
+	/**
+	 * NBT, in Java edition's format and uncompressed. Replaced when serializers are added, so don't keep a
+	 * reference to it.
+	 */
 	var nbt: Nbt = createNbt()
 		private set
 
-	// ConcurrentHashMap/CopyOnWriteArrayList: mods can call registerDynamicOp/registerSerializer
-	// concurrently during parallel mod init, and lookups happen far more often than registrations.
+	// Safe for concurrent use, since mods can register while others are loading.
 	private val ops: MutableMap<DynamicOps<*>, DynamicOpRegistryBuilder.Operation<Any>> =
 		java.util.concurrent.ConcurrentHashMap()
 	internal val serializers: MutableList<SerializerRegistryBuilder.Registry> =
@@ -122,83 +110,50 @@ object SerializationManager {
 		nbt = createNbt()
 	}
 
-	/**
-	 * Overwrites existing serializers with the provided module.
-	 *
-	 * @param module The new `SerializersModule` to use.
-	 */
+	/** Adds the serializers in [module], replacing any there already are for the same types. */
 	infix fun overwriteWith(module: SerializersModule) {
 		sharedModule = sharedModule overwriteWith module
 		rebuild()
 	}
 
-	/**
-	 * Retrieves the ops registry for a specific [DynamicOps] instance.
-	 *
-	 * @param op The [DynamicOps] instance.
-	 * @return A registry that can encode/decode the `DynamicOp`, or `null` if not found.
-	 */
+	/** The functions registered for [op], or `null` if there are none. */
 	operator fun get(op: DynamicOps<*>): DynamicOpRegistryBuilder.Operation<Any>?
 	{
 		if (op is DelegatingOps<*>) {
-			// Handle DelegatingOps by checking the delegate
 			return get(op.delegate)
 		}
 		return ops[op]
 	}
 
-	/**
-	 * Retrieves the serializer registry for a specific [Encoder].
-	 *
-	 * @param encoder The [Encoder] interface.
-	 * @return A registry that contains the [Encoder], or `null` if not found.
-	 */
+	/** The serializer registered for [encoder]'s format, or `null` if there is none. */
 	operator fun get(encoder: Encoder) = serializers.find { it.operation.encoder.isInstance(encoder) }
 
-	/**
-	 * Retrieves the serializer registry for a specific [Decoder].
-	 *
-	 * @param decoder The [Decoder] interface.
-	 * @return A registry that contains the [Decoder], or `null` if not found.
-	 */
+	/** The serializer registered for [decoder]'s format, or `null` if there is none. */
 	operator fun get(decoder: Decoder) = serializers.find { it.operation.decoder.isInstance(decoder) }
 
-	/**
-	 * Configures the [SerializationManager]
-	 */
+	/** Adds serializers and formats. */
 	operator fun invoke(block: SerializationManagerBuilder.() -> Unit) {
 		SerializationManagerBuilder().block()
 		rebuild()
 	}
 
 	class SerializationManagerBuilder {
-		/**
-		 * Uses the [SerializersModuleBuilder] to configure the shared module between all serializer instances.
-		 *
-		 * @param block A builder function for creating a [SerializersModule]
-		 */
+		/** Adds serializers, replacing any there already are for the same types. */
 		fun module(block: SerializersModuleBuilder.() -> Unit) {
 			sharedModule = sharedModule.overwriteWith(SerializersModule { block() })
 		}
 
 		/**
-		 * Registers a new [DynamicOps] instance with its associated encode and decode functions.
-		 * This is used when you convert a [KSerializer] into a [Codec] via [SerializerCodec].
-		 *
-		 * ### Usage
+		 * Lets codecs made with [KSerializer.codec] work with another [DynamicOps].
 		 * ```kotlin
 		 * registerDynamicOp(JsonOps.INSTANCE) {
-		 *  encode { input, strategy -> json.encodeToJsonElement(strategy, input).toGson }
-		 *  decode { input, strategy ->
-		 *   require(input is GsonElement) { "Expected input of type JsonElement but received ${input.javaClass.simpleName}." }
-		 *
-		 *   json.decodeFromJsonElement(strategy, input.toKson)
-		 *  }
+		 *     encode { input, strategy -> json.encodeToJsonElement(strategy, input).toGson }
+		 *     decode { input, strategy -> json.decodeFromJsonElement(strategy, (input as GsonElement).toKson) }
 		 * }
 		 * ```
 		 *
-		 * @param op The `DynamicOps` instance.
-		 * @param block The builder function of the `DynamicOpRegistry`
+		 * @param op the ops to support
+		 * @param block sets how to encode and decode. Both are required.
 		 */
 		@Suppress("UNCHECKED_CAST")
 		fun <T : Any> registerDynamicOp(
@@ -211,27 +166,22 @@ object SerializationManager {
 		}
 
 		/**
-		 * Registers a new `Serializer` with its associated encode and decode functions.
-		 * This is used when you convert a [Codec] into [KSerializer].
-		 *
-		 * **Note:** Because a limitation of the [Codec] structure you need an "intermediary" such as [JsonElement] or [NbtTag] for example.
-		 *
-		 * ### Usage
+		 * Lets serializers made with [Codec.kSerializer] work with another format. A codec can't write to an
+		 * [Encoder] itself, so the value goes through a tree type such as [JsonElement].
 		 * ```kotlin
 		 * registerSerializer(JsonElement.serializer().descriptor) {
-		 *  encode(JsonEncoder::class) { encoder, codec, input ->
-		 *   encoder.encodeJsonElement(codec.encodeStart(KOps.Json, input).orThrow)
-		 *  }
-		 *
-		 *  decode(JsonDecoder::class) { decoder, codec ->
-		 *   codec.parse(KOps.Json, decoder.decodeJsonElement()).orThrow
-		 *  }
+		 *     encode(JsonEncoder::class) { encoder, codec, input ->
+		 *         encoder.encodeJsonElement(codec.encodeStart(KOps.Json, input).orThrow)
+		 *     }
+		 *     decode(JsonDecoder::class) { decoder, codec ->
+		 *         codec.parse(KOps.Json, decoder.decodeJsonElement()).orThrow
+		 *     }
 		 * }
 		 * ```
 		 *
-		 * @param descriptor The descriptor of the serializer
-		 * @param name An optional name for the element in the [CodecSerializer] descriptor
-		 * @param block The builder function of the `SerializerRegistry`
+		 * @param descriptor the descriptor of the tree type
+		 * @param name the element's name in the [CodecSerializer]'s descriptor
+		 * @param block sets how to encode and decode. Both are required.
 		 */
 		fun registerSerializer(
 			descriptor: SerialDescriptor,
@@ -258,20 +208,12 @@ object SerializationManager {
 			private var encode: EncodeDynamicOp<T>? = null
 			private var decode: DecodeDynamicOp<T>? = null
 
-			/**
-			 * Defines the encoder for this `DynamicOp`
-			 *
-			 * @param block The function used for encoding data
-			 */
+			/** Sets how a value is turned into a [T]. */
 			fun encode(block: EncodeDynamicOp<T>) {
 				encode = block
 			}
 
-			/**
-			 * Defines the decoder for this `DynamicOp`
-			 *
-			 * @param block The function used for decoding data
-			 */
+			/** Sets how a [T] is turned back into a value. */
 			fun decode(block: DecodeDynamicOp<T>) {
 				decode = block
 			}
@@ -304,22 +246,14 @@ object SerializationManager {
 			private var decoder: KClass<out Decoder>? = null
 			private var decode: DecodeSerializer<Any>? = null
 
-			/**
-			 * Defines the encoder for this `Serializer`
-			 *
-			 * @param block The function used for encoding data
-			 */
+			/** Sets how a value is written, and the type of [Encoder] this is for. */
 			@Suppress("UNCHECKED_CAST")
 			fun <T : Encoder> encode(enc: KClass<T>, block: EncodeSerializer<T>) {
 				encoder = enc
 				encode = block as EncodeSerializer<Any>
 			}
 
-			/**
-			 * Defines the decoder for this `Serializer`
-			 *
-			 * @param block The function used for decoding data
-			 */
+			/** Sets how a value is read, and the type of [Decoder] this is for. */
 			@Suppress("UNCHECKED_CAST")
 			fun <T : Decoder> decode(dec: KClass<T>, block: DecodeSerializer<T>) {
 				decoder = dec

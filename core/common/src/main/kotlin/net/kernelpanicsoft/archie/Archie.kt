@@ -38,7 +38,7 @@ import org.slf4j.Logger
  */
 object Archie
 {
-	/** Archie's own mod id, used as the namespace for its resources and network channel. */
+	/** Archie's mod id. */
 	const val MOD_ID = "archie"
 
 
@@ -46,19 +46,15 @@ object Archie
 	@JvmField
 	val MOD: Mod = Platform.getMod(MOD_ID)
 
-	/** Shared SLF4J logger for Archie's own internal logging. */
+	/** Archie's logger. */
 	@JvmField
 	val LOGGER: Logger = LogUtils.getLogger()
 
 	/**
-	 * Initializes Archie's shared (loader-independent) systems.
+	 * Sets up everything that's shared between loaders. Data generation and game tests are separate mods with
+	 * their own entrypoints.
 	 *
-	 * Wires up networking (skipped only for a server-only gametest run, since Architectury's
-	 * networking registration touches client-only classes), initializes block entity state
-	 * syncing, built-in data providers, and Archie's own config. Datagen/GameTest code paths are
-	 * activated separately, by archie-datagen/archie-gametest's own mod entrypoints.
-	 *
-	 * @throws IllegalStateException if running on LexForge, which is not supported.
+	 * @throws IllegalStateException on LexForge, which isn't supported
 	 */
 	@JvmStatic
 	fun init()
@@ -78,27 +74,15 @@ object Archie
 		ACommonTags.init()
 		Config.init()
 
-		// [withMinecraftClient], not [onClient]: Architectury resolves the manager a CLIENT_RESOURCES
-		// listener registers into through Minecraft.getInstance(), which a data run does not have.
-		// This threw out of FMLConstructModEvent and killed every data run outright, Archie's own
-		// and those of the mods that depend on it.
-		//
-		// Registered here rather than from [initClient] because the client's first resource reload
-		// can precede FMLClientSetupEvent; a listener added that late would miss it and leave themes
-		// unloaded until a manual reload. Nothing is lost by skipping a data run - themes are read
-		// to draw with, and a data run draws nothing.
+		// Not onClient: registering a client reload listener needs Minecraft, which doesn't exist while generating
+		// data. And not in initClient, which can run after the first resource load, leaving themes unloaded.
 		withMinecraftClient {
 			ReloadListenerRegistry.register(PackType.CLIENT_RESOURCES, ThemeManifestResourceListener(), Archie % "theme_manifest")
 			ReloadListenerRegistry.register(PackType.CLIENT_RESOURCES, ThemeResourceListener(), Archie % "theme")
 		}
 	}
 
-	/**
-	 * Reserved for client-only initialization that must run after [init], from a client
-	 * entrypoint. Currently a no-op: Archie's own config screen(s) already register synchronously
-	 * inside [init] via `Config.init()` (see [ConfigContainer.initClient]), so there's nothing left
-	 * to do here.
-	 */
+	/** Client setup to run after [init]. There is none at the moment. */
 	@JvmStatic
 	fun initClient()
 	{
@@ -117,9 +101,8 @@ object Archie
 	}
 
 	/**
-	 * Archie's own config, registered under the "Config" title. `General` holds Archie's real
-	 * settings; `Test` is a self-test fixture exercising every [DataSpec] value type
-	 * supported by the config system and is not meant to be user-facing.
+	 * Archie's own config. `General` has the settings, and `Test` has a field of every type for testing the
+	 * config screen.
 	 */
 	object Config : ConfigContainer(MOD)
 	{

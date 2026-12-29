@@ -7,13 +7,7 @@ import net.minecraft.network.chat.Component
 import java.util.*
 import kotlin.jvm.optionals.getOrNull
 
-/**
- * Cloth Config field builder producing a [ConfigSpecEntry] - a single "Edit" button field that
- * navigates into whatever screen [openScreen] builds for [value]. Built via
- * `ConfigEntryBuilder.startConfigField`/`startScreenField`, used by
- * [net.kernelpanicsoft.archie.config.ClientConfigContainer] and [net.kernelpanicsoft.archie.config.ClientConfigGroup]
- * to let a container/group screen drill down into each of its children.
- */
+/** Builds a [ConfigSpecEntry], a row with an "Edit" button that opens the screen made by [openScreen]. */
 class ConfigFieldBuilder<T : Any>(
 	resetButtonKey: Component,
 	fieldNameKey: Component,

@@ -28,7 +28,7 @@ private const val COLUMN_SPACING    = 6
  *
  * Every composable in the Archie GUI framework ultimately creates one [LayoutNode].
  * It handles measurement, draw-chain rendering (including [DrawModifier] wrapping),
- * z-index sorting, input hit-testing, and the Ctrl+Shift debug overlay.
+ * z-index sorting, input hit-testing, and the Ctrl+Shift+D debug overlay.
  *
  * Do not instantiate directly — use [Layout] and higher-level composables instead.
  *

@@ -2,10 +2,7 @@ package net.kernelpanicsoft.archie.serialization
 
 import earth.terrarium.common_storage_lib.data.DataManager
 
-/**
- * Thin wrapper around a single Common Storage Lib [DataManager], backing [AttachmentRegistry.attachment].
- * See [ArchieDataAttachment] for the full contract this implements.
- */
+/** The [ArchieDataAttachment] behind [AttachmentRegistry.attachment], backed by a [DataManager]. */
 internal class ArchieDataAttachmentImpl<T>(private val manager: DataManager<T>) : ArchieDataAttachment<T>
 {
 	override fun get(holder: Any): T = manager.get(holder)

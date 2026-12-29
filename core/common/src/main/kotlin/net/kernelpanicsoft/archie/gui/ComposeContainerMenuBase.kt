@@ -21,21 +21,16 @@ import net.minecraft.world.level.Level
 import java.util.function.Predicate
 
 /**
- * Holder-agnostic base for Compose-backed container menus: everything about slot layout,
- * registration, and vanilla-menu plumbing that doesn't care whether the menu is backed by a
- * [net.minecraft.world.level.block.entity.BlockEntity] ([ComposeBlockContainerMenu]) or an
- * [net.minecraft.world.item.ItemStack] ([net.kernelpanicsoft.archie.gui.item.ComposeItemContainerMenu]).
+ * The base of [ComposeBlockContainerMenu] and
+ * [ComposeItemContainerMenu][net.kernelpanicsoft.archie.gui.item.ComposeItemContainerMenu]. Extend one of those.
  *
- * Slots are pre-registered at construction time with placeholder pixel positions so that
- * [AbstractContainerMenu.initializeContents] (triggered by the server's slot-sync packet)
- * always finds the correct number of slots. When the Compose layout runs and reports actual
- * on-screen positions via [updateSlotData], existing slot objects have their pixel coordinates
- * updated in-place rather than the slot list being rebuilt from scratch.
+ * All slots are created with the menu, because the server sends their contents before the screen has been laid out.
+ * Once it has, [updateSlotData] moves them into place.
  *
- * @param SELF The concrete menu subclass (self-referential for the [MenuType]).
- * @param type The registered [MenuType] for this menu.
- * @param id The container id assigned by the server.
- * @param playerInventory The opening player's inventory.
+ * @param SELF the menu's own class
+ * @param type the registered menu type
+ * @param id the container id the menu was opened with
+ * @param playerInventory the inventory of the player opening the menu
  */
 abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
     type: MenuType<SELF>,
@@ -43,11 +38,7 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
     protected val playerInventory: Inventory,
 ) : AbstractContainerMenu(type, id) {
 
-    /**
-     * The most recently reported [SlotData] from the Compose layout.
-     * On the server this is the authoritative source of slot group sizes.
-     * On the client it is received from the server via a [net.kernelpanicsoft.archie.networking.NetworkChannel].
-     */
+    /** The slot layout last reported by the screen. The client sends it to the server. */
     var slotData: SlotData = SlotData()
         private set
 
@@ -60,25 +51,15 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
     private var slotClipBoundsByIndex: Array<IntRect?> = emptyArray()
 
     /**
-     * The enabled group ids [rebuildSlots] last ran with, in [SlotData.groups] iteration order.
-     * Used by [applySlotData] to tell a genuine shape change (e.g. switching tabs to a group
-     * backed by different storage) from a mere reposition (scrolling, resizing) that must not
-     * discard existing [Slot] identity.
+     * The groups that the slots were last built for. As long as they stay the same, slots are only moved, see
+     * [applySlotData].
      */
     private var registeredGroupIds: List<String> = emptyList()
 
-    /**
-     * The screen's `leftPos` offset — set by [ComposeContainerScreen] so that absolute
-     * Compose coordinates can be converted to slot-relative coordinates that vanilla's
-     * item rendering expects (vanilla renders items at `leftPos + slot.x`).
-     */
+    /** The screen's `leftPos`. Slots are positioned relative to it. */
     var screenLeftPos: Int = 0
 
-    /**
-     * The screen's `topPos` offset — set by [ComposeContainerScreen] so that absolute
-     * Compose coordinates can be converted to slot-relative coordinates that vanilla's
-     * item rendering expects (vanilla renders items at `topPos + slot.y`).
-     */
+    /** The screen's `topPos`. Slots are positioned relative to it. */
     var screenTopPos: Int = 0
 
     /** Maps slot-group id → the storage that backs it. */
@@ -89,39 +70,25 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
     protected val level: Level = player.level()
 
     /**
-     * Register whatever state-tracking this menu's holder needs here. **Not called
-     * automatically** - each concrete subclass must call this from its own `init {}` block,
-     * after its own constructor-parameter properties (e.g. `tile`) are assigned. Calling it from
-     * *this* class's own `init {}` instead would dispatch into the subclass's override before
-     * those properties exist yet (Kotlin/JVM run a subclass's own property initializers only
-     * after its superclass's constructor - including this class's `init {}` - has fully
-     * returned), silently observing them as null despite their non-null declared type.
+     * Starts syncing. A subclass must call this in its `init` block. This class can't, because the subclass's
+     * properties aren't assigned yet at that point.
      */
     protected abstract fun onMenuOpened()
 
-    /** Called from [removed] - unregister whatever [onMenuOpened] registered here. */
+    /** Stops syncing. Called when the menu is closed. */
     protected abstract fun onMenuClosed(player: Player)
 
     /**
-     * Excludes the player-inventory slot at container-relative [index] (0-35, matching
-     * [Inventory]'s own numbering: hotbar 0-8, main 9-35) from placement/pickup - frozen in
-     * place rather than removed from the slot list, to avoid reworking [addPlayerSlots]'s
-     * hardcoded 36-slot/3x9+9 assumptions elsewhere. Used by
-     * [net.kernelpanicsoft.archie.gui.item.ComposeItemContainerMenu] to freeze the backpack's
-     * own slot in the player's inventory while its GUI is open (also special-cased in
-     * [quickMoveStack], so shift-clicking it doesn't duplicate its contents into itself).
+     * Whether to lock a slot of the player's inventory. Used for the slot with the item whose menu this is, which would
+     * otherwise let it be put into itself.
+     *
+     * @param index the slot's index in [Inventory]: 0-8 for the hotbar, 9-35 for the rest
      */
     protected open fun isPlayerSlotExcluded(index: Int): Boolean = false
 
     // ── Slot registration ──────────────────────────────────────────────────
 
-    /**
-     * Implement this to call [handler] for each slot group your menu exposes.
-     *
-     * This is called:
-     * 1. Once at construction time so the slots list is pre-populated with the correct count.
-     * 2. Again every time [updateSlotData] fires with updated positions.
-     */
+    /** Connects the menu's slot groups to storages. Call [handler] for each one. This can run several times. */
     protected abstract fun registerSlotHandlers()
 
     /**
@@ -134,15 +101,7 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
 
     // ── Called by the Compose layout ───────────────────────────────────────
 
-    /**
-     * Called by the [Slot] composable once its absolute screen position is known.
-     *
-     * On the **first** call (before any slots exist) the full slot list is built.
-     * On **subsequent** calls (re-layout / window resize) existing slot objects have their
-     * pixel coordinates updated in-place so [initializeContents] is never broken.
-     *
-     * @param data The updated [SlotData] from the Compose layout.
-     */
+    /** Applies the layout reported by the screen. Slots that already exist are moved. */
     fun updateSlotData(data: SlotData) {
         slotData = data
         applySlotData()
@@ -155,13 +114,8 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
     fun slotClipBounds(slotIndex: Int): IntRect? = slotClipBoundsByIndex.getOrNull(slotIndex)
 
     /**
-     * Whether the slot at [slotIndex] currently overlaps its group's clip bounds (if it has
-     * any, i.e. it sits inside a [net.kernelpanicsoft.archie.gui.composables.containers.Scrollable]).
-     *
-     * Used as this slot's [Slot.isActive] - the same vanilla hook that hides the Donkey/Mule
-     * armor slot - so a slot scrolled out of view stops rendering its item icon and stops being
-     * hoverable/clickable, without needing to remove it from [slots] and break its identity.
-     * A slot with no clip bounds (not inside a scrollable) is always visible.
+     * Whether any of a slot is visible, or it's scrolled out of view. Slots that aren't visible are inactive, so they
+     * aren't drawn and can't be clicked.
      */
     fun isSlotVisible(slotIndex: Int): Boolean {
         val clip = slotClipBoundsByIndex.getOrNull(slotIndex) ?: return true
@@ -171,13 +125,7 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
         return absX + 16 > clip.minX && absX < clip.maxX && absY + 16 > clip.minY && absY < clip.maxY
     }
 
-    /**
-     * Re-derives every [Slot]'s pixel position from the current [slotData] without touching
-     * slot identity or [slotHandlers]. Call after [screenLeftPos]/[screenTopPos] change -
-     * slot coordinates have the screen offset baked into their subtraction (see
-     * [repositionSlots]), so they go stale whenever the screen recenters, independent of
-     * whether Compose's own slot layout changed.
-     */
+    /** Moves the slots into place again. Call it after changing [screenLeftPos] or [screenTopPos]. */
     fun refreshSlotPositions() {
         if (slots.isEmpty()) return
         repositionSlots()
@@ -185,14 +133,8 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
     }
 
     /**
-     * Applies the current [slotData]: rebuilds the vanilla [Slot] list from scratch only when
-     * the set of enabled groups actually changed (or on first layout); otherwise repositions
-     * the existing slots in place.
-     *
-     * Every layout pass - including a single frame of scrolling - re-reports the full
-     * [SlotData], so rebuilding unconditionally here would discard and recreate every [Slot]
-     * object on every scroll tick / resize, breaking anything holding a reference to one
-     * (drag-in-progress, vanilla's own hovered-slot tracking, quick-move).
+     * Applies [slotData]. Slots are only rebuilt if the groups have changed, and moved otherwise. The layout is reported
+     * again for every step of a scroll, and new slots each time would break dragging and hovering.
      */
     private fun applySlotData() {
         val enabledGroupIds = slotData.groups.entries.filter { it.value.enabled }.map { it.key }
@@ -205,10 +147,7 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
         rebuildSlotMetadataMaps()
     }
 
-    /**
-     * Full slot-list (re)construction: registers all menu slots and player slots.
-     * Only called by [applySlotData] when the enabled group set actually changed.
-     */
+    /** Creates every slot, including the player's. */
     private fun rebuildSlots() {
         registerSlotHandlers()
         this.slots.clear()
@@ -219,13 +158,7 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
         repositionSlots()
     }
 
-    /**
-     * Subsequent calls: update pixel coordinates of already-registered slots in-place.
-     * Converts absolute Compose screen coordinates to slot-relative coordinates by
-     * subtracting [screenLeftPos]/[screenTopPos], because vanilla renders items at
-     * `leftPos + slot.x` and `topPos + slot.y`.
-     * Slot *count* must not change between layouts.
-     */
+    /** Moves every slot to its place in [slotData], converted to be relative to the screen's position. */
     private fun repositionSlots() {
         var slotIndex = 0
 
@@ -330,10 +263,7 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
         }
     }
 
-    /**
-     * Adds one player-inventory slot at container-relative [containerIndex], frozen against
-     * placement/pickup if [isPlayerSlotExcluded] says so - see its KDoc.
-     */
+    /** Adds a slot of the player's inventory, locked if [isPlayerSlotExcluded]. */
     private fun playerSlot(containerIndex: Int, x: Int, y: Int) {
         val excluded = isPlayerSlotExcluded(containerIndex)
         addSlot(object : Slot(playerInventory, containerIndex, x, y)
@@ -372,8 +302,7 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
 	    {
 		    is ArchieItemStorage -> slot(storage, filter, slot, x, y)
 		    is AbstractVanillaContainer -> slot(storage, filter, slot, x, y)
-		    // Anything else through the plain StorageSlot contract - see CommonStorageMenuSlot for
-		    // why a storage that is neither of the above still has to be able to appear in a menu.
+		    // Any other storage, such as a view of part of another one.
 		    else -> addSlot(CommonStorageMenuSlot(storage, filter, slot, x, y, this))
 	    }
     }
@@ -397,14 +326,8 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
     // ── AbstractContainerMenu overrides ────────────────────────────────────
 
     /**
-     * Shift-click handling: menu slots move into the player inventory/hotbar, and player
-     * slots move into the menu, falling back between main inventory and hotbar when the menu
-     * has no room. Slot ranges are derived from [slots].size rather than hardcoded, since the
-     * number of menu slots varies with which groups are enabled.
-     *
-     * The player-inventory slot excluded via [isPlayerSlotExcluded] (if any) is special-cased
-     * to return [ItemStack.EMPTY] immediately - shift-clicking a backpack's own slot while its
-     * GUI is open must not be able to move the backpack into itself.
+     * Moves a stack on shift-click: from the menu to the player's inventory, or the other way. If the menu is full, items
+     * move between the inventory and the hotbar.
      */
     override fun quickMoveStack(player: Player, index: Int): ItemStack {
         val slot = slots.getOrNull(index) ?: return ItemStack.EMPTY
@@ -467,11 +390,7 @@ abstract class ComposeContainerMenuBase<SELF : ComposeContainerMenuBase<SELF>>(
 
     companion object {
 
-        /**
-         * Registers the serverbound [SlotData] packet handler that keeps the server's slot
-         * positions/clip bounds in sync with whichever [ComposeContainerMenuBase] the sending
-         * player has open. Call once during network channel setup.
-         */
+        /** Registers the packet that sends the slot layout to the server. Call once during mod init. */
         fun register() {
             ArchieNetworkChannel.serverbound(SlotData::class) { data, context ->
                  val menu = context.player.containerMenu

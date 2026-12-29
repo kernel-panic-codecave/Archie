@@ -10,9 +10,8 @@ import me.shedaniel.clothconfig2.impl.builders.KeyCodeBuilder
 import net.minecraft.network.chat.Component
 
 /**
- * [ListFieldBuilder] for [ModifierKeyCode] values, using Cloth Config's `startModifierKeyCodeField`
- * per row. [allowKey] and [allowMouse] can't both be `false` - at least one input source must
- * remain selectable. [allowModifiers] toggles whether Ctrl/Shift/Alt can be bound alongside the key.
+ * Builds a list of key bindings. At least one of [allowKey] and [allowMouse] must be `true`.
+ * [allowModifiers] allows combinations with Ctrl, Shift and Alt.
  */
 class KeycodeListBuilder(
 	resetButtonKey: Component,

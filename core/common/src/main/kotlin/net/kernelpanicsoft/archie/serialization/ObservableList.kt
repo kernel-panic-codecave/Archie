@@ -5,9 +5,8 @@ import java.util.function.Predicate
 import java.util.function.UnaryOperator
 
 /**
- * A [MutableList] wrapper that invokes [listener] with the underlying [list] after every
- * mutating operation. Used by [listField]-style [NBTHolder] delegates to detect changes and
- * persist/sync them.
+ * A list that calls [listener] after each change. Changes made through an iterator or a sublist aren't
+ * noticed.
  */
 class ObservableList<T>(private val list: MutableList<T>, private val listener: (MutableList<T>) -> Unit) : MutableList<T> by list
 {
@@ -97,13 +96,9 @@ class ObservableList<T>(private val list: MutableList<T>, private val listener: 
 	}
 
 	/**
-	 * Replaces the whole contents with [elements], notifying [listener] exactly **once**.
-	 *
-	 * The one bulk write. Every other mutator here notifies per operation, which for a persisted
-	 * field means a whole-list encode per element touched - so a caller rewriting `n` entries one
-	 * at a time pays `n` encodes of `n` entries, and the cost of holding a list grows with the
-	 * square of its length. A caller that already knows the entire next state says so through this
-	 * instead: copy the list out, work on the copy, hand it back in one call.
+	 * Replaces the contents with [elements] and calls [listener] once. Every other change calls it
+	 * separately, and for a saved field each call saves the whole list, so use this for changing many
+	 * entries.
 	 */
 	fun setAll(elements: Collection<T>)
 	{

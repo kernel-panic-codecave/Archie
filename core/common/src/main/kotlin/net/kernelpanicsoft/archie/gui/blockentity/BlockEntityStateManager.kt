@@ -9,26 +9,17 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Server-side manager for tracking and syncing block entity state to clients.
- *
- * This manager:
- * - Maintains a registry of block entities by position
- * - Tracks which properties have changed on each block entity
- * - Sends state packets to players who are observing each block entity
- * - Cleans up state when block entities are unloaded
+ * Sends block entities' synced fields to the players who have their screens open, once a tick. Server
+ * side only.
  */
 object BlockEntityStateManager {
-    /** Registry of tracked block entities keyed by (level, pos) */
+    /** Tracked block entities by [getKey]. */
     private val trackedEntities = ConcurrentHashMap<String, BlockEntityStateContainer>()
 
-    /** Registry of players tracking each block entity, keyed by (level, pos) */
+    /** The players watching each block entity, by [getKey]. */
     private val trackedPlayers = ConcurrentHashMap<String, MutableSet<ServerPlayer>>()
 
-    /**
-     * Registers the server tick listener that drives [syncDirtyEntities] every tick.
-     *
-     * Must be called once during mod init.
-     */
+    /** Starts syncing every server tick. Call once during mod init. */
     fun init() {
         TickEvent.SERVER_POST.register {
             syncDirtyEntities(it.tickCount.toLong())
@@ -36,14 +27,7 @@ object BlockEntityStateManager {
 
     }
 
-    /**
-     * Registers a block entity for state tracking.
-     *
-     * Should be called when a container menu is opened for a block entity.
-     *
-     * @param blockEntity The block entity to track.
-     * @return The state container for this block entity.
-     */
+    /** Starts tracking [blockEntity], or returns the container it already has. */
     fun registerBlockEntity(blockEntity: BlockEntity): BlockEntityStateContainer {
         val key = getKey(blockEntity)
         val container = trackedEntities.computeIfAbsent(key) {
@@ -52,50 +36,29 @@ object BlockEntityStateManager {
         return container
     }
 
-    /**
-     * Unregisters a block entity from state tracking.
-     *
-     * Should be called when a container menu is closed.
-     *
-     * @param blockEntity The block entity to untrack.
-     */
+    /** Stops tracking [blockEntity] for every player. Check [hasTrackedPlayers] first. */
     fun unregisterBlockEntity(blockEntity: BlockEntity) {
         val key = getKey(blockEntity)
         trackedEntities.remove(key)?.reset()
         trackedPlayers.remove(key)
     }
 
-    /**
-     * Adds a player to the tracking list for a block entity.
-     *
-     * The player will receive state packets when the block entity changes.
-     *
-     * @param blockEntity The block entity.
-     * @param player The player to add.
-     */
+    /** Starts sending [blockEntity]'s synced fields to [player], beginning with all of their current values. */
     fun addTrackedPlayer(blockEntity: BlockEntity, player: ServerPlayer) {
         val key = getKey(blockEntity)
         trackedPlayers.computeIfAbsent(key) { mutableSetOf() }.add(player)
 
-        // A player who has just started tracking has missed every change so far, and the sync is a
-        // delta stream - without this they would see nothing at all until the block entity next
-        // changed, which for anything sitting idle is never. Seeding from the live block entity
-        // covers state that predates the container entirely.
+        // Only changes are sent, so without this the player sees nothing until something changes.
         val container = registerBlockEntity(blockEntity)
         container.captureCurrentValues()
         container.markAllDirty()
     }
 
-    /** Whether anyone is still tracking [blockEntity] - see [unregisterBlockEntity]'s own caveat. */
+    /** Whether any player is watching [blockEntity]. */
     fun hasTrackedPlayers(blockEntity: BlockEntity): Boolean =
         trackedPlayers[getKey(blockEntity)]?.isNotEmpty() == true
 
-    /**
-     * Removes a player from the tracking list for a block entity.
-     *
-     * @param blockEntity The block entity.
-     * @param player The player to remove.
-     */
+    /** Stops sending [blockEntity]'s synced fields to [player]. */
     fun removeTrackedPlayer(blockEntity: BlockEntity, player: ServerPlayer) {
         val key = getKey(blockEntity)
         trackedPlayers[key]?.remove(player)
@@ -104,23 +67,16 @@ object BlockEntityStateManager {
         }
     }
 
-    /**
-     * Gets the state container for a block entity, if it exists.
-     *
-     * @param blockEntity The block entity.
-     * @return The state container, or null if not registered.
-     */
+    /** [blockEntity]'s container, or `null` if it isn't tracked. */
     fun getContainer(blockEntity: BlockEntity): BlockEntityStateContainer? {
         return trackedEntities[getKey(blockEntity)]
     }
 
     /**
-     * Syncs all dirty block entities to their tracked players.
+     * Sends every change to the players watching.
      *
-     * Should be called once per server tick via a tick event.
-     *
-     * @param currentTick The current server tick.
-     * @param networkChannel The network channel to send packets through.
+     * @param currentTick the current server tick
+     * @param networkChannel sends a packet to some players
      */
     fun syncDirtyEntities(
         currentTick: Long,
@@ -136,39 +92,25 @@ object BlockEntityStateManager {
         }
     }
 
-    /**
-     * Clears all tracking data.
-     *
-     * Useful for cleanup on server shutdown.
-     */
+    /** Stops tracking everything. */
     fun clear() {
         trackedEntities.values.forEach { it.reset() }
         trackedEntities.clear()
         trackedPlayers.clear()
     }
 
-    /**
-     * Gets a unique key for a block entity based on level and position.
-     *
-     * @param blockEntity The block entity.
-     * @return A unique key string.
-     */
+    /** A key made of [blockEntity]'s dimension and position. */
     private fun getKey(blockEntity: BlockEntity): String {
         val levelName = blockEntity.level?.hashCode() ?: 0
         return "${levelName}_${blockEntity.blockPos.x}_${blockEntity.blockPos.y}_${blockEntity.blockPos.z}"
     }
 
-    /**
-     * Default network sender used by [syncDirtyEntities]; sends [BlockEntityStatePacket]s to the
-     * given players via [ArchieNetworkChannel].
-     */
+    /** Sends packets through [ArchieNetworkChannel]. */
     private val DEFAULT_NETWORK_SENDER: (BlockEntityStatePacket, List<ServerPlayer>) -> Unit = { packet, players ->
         ArchieNetworkChannel.toPlayers(players, packet)
     }
 }
 
-/**
- * Convenience extension to get or create a state container for a block entity.
- */
+/** This block entity's container, created if needed. */
 fun BlockEntity.getStateContainer(): BlockEntityStateContainer =
     BlockEntityStateManager.getContainer(this) ?: BlockEntityStateManager.registerBlockEntity(this)

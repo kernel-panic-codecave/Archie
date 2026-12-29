@@ -9,10 +9,7 @@ import java.util.*
 import java.util.function.Supplier
 import kotlin.jvm.optionals.getOrNull
 
-/**
- * Cloth Config builder for a nested [DataSpec] field, rendered as a collapsible group
- * containing [value]'s own fields and subcategories (via [DataSpec.client]).
- */
+/** Builds a collapsible group with the fields and subcategories of a nested [DataSpec]. */
 class SpecFieldBuilder<T : DataSpec>(
 	resetButtonKey: Component,
 	fieldNameKey: Component,
@@ -39,9 +36,6 @@ class SpecFieldBuilder<T : DataSpec>(
 					add(entryBuilder.builder())
 				}
 
-//				value.subcategories.forEach { cat ->
-//					add(cat.client.buildSub(entryBuilder))
-//				}
 			},
 			isExpanded
 		)

@@ -21,11 +21,8 @@ import java.util.function.Supplier
 import kotlin.jvm.optionals.getOrNull
 
 /**
- * Base Cloth Config builder for a `String`-keyed map field, rendered as a nested list of
- * editable key/value rows. Concrete subclasses (e.g. [IntegerMapBuilder]) only need to implement
- * [valueFactory] (the default for a newly-inserted row) and [valueBuilder] (the field builder for
- * the value column); this class handles the key column, duplicate-key validation, and row
- * add/remove wiring.
+ * Base for map fields with string keys. Subclasses give the value of a new row in [valueFactory] and
+ * each value's field in [valueBuilder]. Duplicate keys are shown as errors.
  */
 abstract class MapFieldBuilder<T, A : AbstractConfigListEntry<T>, SELF : MapFieldBuilder<T, A, SELF>>(
 	resetButtonKey: Component,

@@ -8,14 +8,11 @@ import net.kernelpanicsoft.archie.serialization.serializers.SBlockPos
 import net.minecraft.core.BlockPos
 
 /**
- * A network packet that carries block entity state changes from server to client.
+ * Tells a client about changed fields of a block entity.
  *
- * This packet is used to synchronize block entity property changes with connected clients,
- * enabling reactive UI updates in Compose-based screens.
- *
- * @property pos The block position of the block entity being updated.
- * @property updates A map of property names to their serialized values.
- * @property timestamp Server tick when this packet was created (for ordering/deduplication).
+ * @property pos the block entity's position
+ * @property updates the new values by field name
+ * @property timestamp the server tick it was made on
  */
 @Serializable
 data class BlockEntityStatePacket(
@@ -23,12 +20,7 @@ data class BlockEntityStatePacket(
     val updates: Map<String, SerializedValue> = emptyMap(),
     val timestamp: Long = 0,
 ) {
-    /**
-     * A serialized property value that can be transmitted over the network.
-     *
-     * Supports common types (Int, String, Boolean, Float, Double, etc.) as well as
-     * complex types that need NBT serialization.
-     */
+    /** A field's value in a packet. Simple types are sent as they are and everything else as CBOR. */
     @Serializable
     sealed class SerializedValue {
         @Serializable
@@ -80,14 +72,7 @@ data class BlockEntityStatePacket(
     }
 
     companion object {
-        /**
-         * Creates a new packet with a single property update.
-         *
-         * @param pos The block position.
-         * @param propertyName The name of the property being updated.
-         * @param value The new value.
-         * @param timestamp The server tick.
-         */
+        /** A packet with a single field. */
         fun singleUpdate(
             pos: BlockPos,
             propertyName: String,

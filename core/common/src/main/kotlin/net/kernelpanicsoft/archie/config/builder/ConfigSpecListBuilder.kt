@@ -7,7 +7,10 @@ import net.kernelpanicsoft.archie.config.ConfigSpec
 import net.kernelpanicsoft.archie.config.entry.ConfigSpecEntry
 import net.minecraft.network.chat.Component
 
-/** [ListFieldBuilder] for a [net.kernelpanicsoft.archie.config.ConfigSpecList] - each row is an "Edit" button ([ConfigSpecEntry]) via [startConfigField]; a new row comes from [scratchFactory] (auto-named, wired to the collection's own directory). */
+/**
+ * Builds the list of a [ConfigSpecList][net.kernelpanicsoft.archie.config.ConfigSpecList]. Each row has
+ * an "Edit" button, and new rows come from [scratchFactory].
+ */
 class ConfigSpecListBuilder<T : ConfigSpec>(
 	resetButtonKey: Component,
 	fieldNameKey: Component,

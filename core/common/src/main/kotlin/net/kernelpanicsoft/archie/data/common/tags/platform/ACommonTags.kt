@@ -14,12 +14,7 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockBehaviour
 import net.minecraft.world.level.material.Fluid
 
-/**
- * Constants for the `c` (common) convention tags shared across the modding ecosystem, grouped by
- * registry ([Blocks], [Items], [Fluids], [EntityTypes], [Biomes]). Each constant is a [TagKey]
- * that can be used directly when building recipes/tags; entries not documented inline are
- * self-explanatory from their name.
- */
+/** The `c` tags that mods share, by registry: [Blocks], [Items], [Fluids], [EntityTypes] and [Biomes]. */
 @Suppress("unused")
 object ACommonTags
 {
@@ -50,7 +45,7 @@ object ACommonTags
 			return TagKey.create(registry, ResourceLocation.fromNamespaceAndPath(namespace, name)).also { tags[it.location] = it }
 		}
 
-		/** Tracks a pre-existing [tag] key (e.g. a vanilla tag) alongside this group's own tags. */
+		/** Adds a tag that already exists, such as one of Minecraft's. */
 		protected fun existing(tag: TagKey<T>): TagKey<T>
 		{
 			return tag.also { tags[it.location] = it }
@@ -210,10 +205,8 @@ object ACommonTags
 		val PLAYER_WORKSTATIONS_FURNACES: TagKey<Block> = tag("player_workstations/furnaces")
 
 		/**
-		 * Blocks should be included in this tag if their movement/relocation can cause serious issues such
-		 * as world corruption upon being moved or for balance reason where the block should not be able to be relocated.
-		 * Example: Chunk loaders or pipes where other mods that move blocks do not respect
-		 * [BlockBehaviour.BlockStateBase.getPistonPushReaction].
+		 * Blocks that break or cause problems when moved, such as chunk loaders and pipes. Mods that move blocks without
+		 * checking [BlockBehaviour.BlockStateBase.getPistonPushReaction] should leave these alone.
 		 */
 		val RELOCATION_NOT_SUPPORTED: TagKey<Block> = tag("relocation_not_supported")
 		val ROPES: TagKey<Block> = tag("ropes")
@@ -245,12 +238,9 @@ object ACommonTags
 		val STONES: TagKey<Block> = tag("stones")
 
 		/**
-		 * A storage block is generally a block that has a recipe to craft a bulk of 1 kind of resource to a block
-		 * and has a mirror recipe to reverse the crafting with no loss in resources.
+		 * Blocks crafted from many of one item, which can be crafted back into them without loss.
 		 *
-		 *
-		 * Honey Block is special in that the reversing recipe is not a perfect mirror of the crafting recipe
-		 * and so, it is considered a special case and not given a storage block tag.
+		 * Honey blocks aren't included, because they don't turn back into the same items.
 		 */
 		val STORAGE_BLOCKS: TagKey<Block> = tag("storage_blocks")
 		val STORAGE_BLOCKS_AMETHYST: TagKey<Block> = tag("storage_blocks/amethyst")
@@ -284,18 +274,10 @@ object ACommonTags
 		val MINECARTS: TagKey<EntityType<*>> = tag("minecarts")
 		val BOATS: TagKey<EntityType<*>> = tag("boats")
 
-		/**
-		 * Entities should be included in this tag if they are not allowed to be picked up by items or grabbed in a way
-		 * that a player can easily move the entity to anywhere they want. Ideal for special entities that should not
-		 * be able to be put into a mob jar for example.
-		 */
+		/** Entities that shouldn't be picked up or carried around by the player, e.g. in a mob jar. */
 		val CAPTURING_NOT_SUPPORTED: TagKey<EntityType<*>> = tag("capturing_not_supported")
 
-		/**
-		 * Entities should be included in this tag if they are not allowed to be teleported in any way.
-		 * This is more for mods that allow teleporting entities within the same dimension. Any mod that is
-		 * teleporting entities to new dimensions should be checking canChangeDimensions method on the entity itself.
-		 */
+		/** Entities that shouldn't be teleported within a dimension. */
 		val TELEPORTING_NOT_SUPPORTED: TagKey<EntityType<*>> = tag("teleporting_not_supported")
 	}
 
@@ -374,15 +356,8 @@ object ACommonTags
 		val DUSTS_GLOWSTONE: TagKey<Item> = tag("dusts/glowstone")
 
 		/**
-		 * Tag that holds all blocks and items that can be dyed a specific color.
-		 * (Does not include color blending items like leather armor
-		 * Use [net.minecraft.tags.ItemTags.DYEABLE] tag instead for color blending items)
-		 *
-		 *
-		 * Note: Use custom ingredients in recipes to do tag intersections and/or tag exclusions
-		 * to make more powerful recipes utilizing multiple tags such as dyed tags for an ingredient.
-		 * See `net.neoforged.neoforge.common.crafting.DifferenceIngredient` and `net.neoforged.neoforge.common.crafting.CompoundIngredient`
-		 * for various custom ingredients available that can also be used in data generation.
+		 * Blocks and items that come in dye colours. For items that mix colours, such as leather armour, use
+		 * [net.minecraft.tags.ItemTags.DYEABLE].
 		 */
 		val DYED: TagKey<Item> = tag("dyed")
 		val DYED_BLACK: TagKey<Item> = tag("dyed/black")
@@ -631,12 +606,9 @@ object ACommonTags
 		val SKULLS: TagKey<Item> = existing(ItemTags.SKULLS)
 
 		/**
-		 * A storage block is generally a block that has a recipe to craft a bulk of 1 kind of resource to a block
-		 * and has a mirror recipe to reverse the crafting with no loss in resources.
+		 * Blocks crafted from many of one item, which can be crafted back into them without loss.
 		 *
-		 *
-		 * Honey Block is special in that the reversing recipe is not a perfect mirror of the crafting recipe
-		 * and so, it is considered a special case and not given a storage block tag.
+		 * Honey blocks aren't included, because they don't turn back into the same items.
 		 */
 		val STORAGE_BLOCKS: TagKey<Item> = tag("storage_blocks")
 		val STORAGE_BLOCKS_AMETHYST: TagKey<Item> = tag("storage_blocks/amethyst")
@@ -663,83 +635,45 @@ object ACommonTags
 
 		// Tools and Armors
 		/**
-		 * A tag containing all existing tools. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
+		 * Every tool. To find out what a tool can do, don't use this tag or those below, but NeoForge's
+		 * `ItemAbilities` where available.
 		 */
 		val TOOLS: TagKey<Item> = tag("tools")
 
-		/**
-		 * A tag containing all existing axes. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every axe. */
 		val TOOLS_AXES: TagKey<Item> = existing(ItemTags.AXES)
 
-		/**
-		 * A tag containing all existing hoes. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every hoe. */
 		val TOOLS_HOES: TagKey<Item> = existing(ItemTags.HOES)
 
-		/**
-		 * A tag containing all existing pickaxes. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every pickaxe. */
 		val TOOLS_PICKAXES: TagKey<Item> = existing(ItemTags.PICKAXES)
 
-		/**
-		 * A tag containing all existing shovels. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every shovel. */
 		val TOOLS_SHOVELS: TagKey<Item> = existing(ItemTags.SHOVELS)
 
-		/**
-		 * A tag containing all existing swords. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every sword. */
 		val TOOLS_SWORDS: TagKey<Item> = existing(ItemTags.SWORDS)
 
-		/**
-		 * A tag containing all existing shields. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every shield. */
 		val TOOLS_SHIELDS: TagKey<Item> = tag("tools/shields")
 
-		/**
-		 * A tag containing all existing bows. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every bow. */
 		val TOOLS_BOWS: TagKey<Item> = tag("tools/bows")
 
-		/**
-		 * A tag containing all existing crossbows. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every crossbow. */
 		val TOOLS_CROSSBOWS: TagKey<Item> = tag("tools/crossbows")
 
-		/**
-		 * A tag containing all existing fishing rods. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every fishing rod. */
 		val TOOLS_FISHING_RODS: TagKey<Item> = tag("tools/fishing_rods")
 
-		/**
-		 * A tag containing all existing spears. Other tools such as throwing knives or boomerangs
-		 * should not be put into this tag and should be put into their own tool tags.
-		 * Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every spear. Other throwing weapons, such as knives and boomerangs, should have tags of their own. */
 		val TOOLS_SPEARS: TagKey<Item> = tag("tools/spears")
 
-		/**
-		 * A tag containing all existing shears. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every pair of shears. */
 		val TOOLS_SHEARS: TagKey<Item> = tag("tools/shears")
 
-		/**
-		 * A tag containing all existing brushes. Do not use this tag for determining a tool's behavior.
-		 * Please use `net.neoforged.neoforge.common.ToolActions` instead for what action a tool can do.
-		 */
+		/** Every brush. */
 		val TOOLS_BRUSHES: TagKey<Item> = tag("tools/brushes")
 
 		/**
@@ -747,9 +681,7 @@ object ACommonTags
 		 */
 		val ARMORS: TagKey<Item> = tag("armors")
 
-		/**
-		 * A tag containing all existing helmets.
-		 */
+		/** Every helmet. */
 		val ARMORS_HELMETS: TagKey<Item> = existing(ItemTags.HEAD_ARMOR)
 
 		/**
@@ -757,14 +689,10 @@ object ACommonTags
 		 */
 		val ARMORS_CHESTPLATES: TagKey<Item> = existing(ItemTags.CHEST_ARMOR)
 
-		/**
-		 * A tag containing all existing leggings.
-		 */
+		/** Every pair of leggings. */
 		val ARMORS_LEGGINGS: TagKey<Item> = existing(ItemTags.LEG_ARMOR)
 
-		/**
-		 * A tag containing all existing boots.
-		 */
+		/** Every pair of boots. */
 		val ARMORS_BOOTS: TagKey<Item> = existing(ItemTags.FOOT_ARMOR)
 
 		/**
@@ -809,18 +737,14 @@ object ACommonTags
 		val HONEY: TagKey<Fluid> = tag("honey")
 
 		/**
-		 * Holds all fluids related to potions. The effects of the potion fluid should be read from NBT.
-		 * The effects and color of the potion fluid should be read from [net.minecraft.core.component.DataComponents.POTION_CONTENTS]
-		 * component that people should be attaching to the fluidstack of this fluid.<br></br>
-		 * (Standard unit for potions is 250mb per bottle)
+		 * Potions as fluids, 250 mB for a bottle. The effects and colour are in the stack's
+		 * [net.minecraft.core.component.DataComponents.POTION_CONTENTS].
 		 */
 		val POTION: TagKey<Fluid> = tag("potion")
 
 		/**
-		 * Holds all fluids related to Suspicious Stew.
-		 * The effects of the suspicious stew fluid should be read from [net.minecraft.core.component.DataComponents.SUSPICIOUS_STEW_EFFECTS]
-		 * component that people should be attaching to the fluidstack of this fluid.<br></br>
-		 * (Standard unit for suspicious stew is 250mb per bowl)
+		 * Suspicious stew as a fluid, 250 mB for a bowl. The effects are in the stack's
+		 * [net.minecraft.core.component.DataComponents.SUSPICIOUS_STEW_EFFECTS].
 		 */
 		val SUSPICIOUS_STEW: TagKey<Fluid> = tag("suspicious_stew")
 
@@ -854,11 +778,7 @@ object ACommonTags
 		{
 		}
 
-		/**
-		 * For biomes that should not spawn monsters over time the normal way.
-		 * In other words, their Spawners and Spawn Cost entries have the monster category empty.
-		 * Example: Mushroom Biomes not having Zombies, Creepers, Skeleton, nor any other normal monsters.
-		 */
+		/** Biomes where monsters don't spawn naturally, such as mushroom fields. Their spawn settings have none. */
 		val NO_DEFAULT_MONSTERS: TagKey<Biome> = tag("no_default_monsters")
 
 		/**
@@ -897,13 +817,9 @@ object ACommonTags
 		val IS_DRY_END: TagKey<Biome> = tag("is_dry/end")
 
 		/**
-		 * Biomes that spawn in the Overworld.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_OVERWORLD]
-		 *
-		 *
-		 * NOTE: If you do not add to the vanilla Overworld tag, be sure to add to
-		 * [net.minecraft.tags.BiomeTags.HAS_STRONGHOLD] so some Strongholds do not go missing.)
+		 * Biomes in the Overworld. Unlike [net.minecraft.tags.BiomeTags.IS_OVERWORLD], this doesn't affect the game. If
+		 * you don't add your biome to that tag, add it to [net.minecraft.tags.BiomeTags.HAS_STRONGHOLD], or some
+		 * strongholds may be missing.
 		 */
 		val IS_OVERWORLD: TagKey<Biome> = tag("is_overworld")
 
@@ -912,11 +828,7 @@ object ACommonTags
 		val IS_JUNGLE_TREE: TagKey<Biome> = tag("is_tree/jungle")
 		val IS_DECIDUOUS_TREE: TagKey<Biome> = tag("is_tree/deciduous")
 
-		/**
-		 * Biomes that spawn as part of giant mountains.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_MOUNTAIN])
-		 */
+		/** Mountain biomes. Unlike [net.minecraft.tags.BiomeTags.IS_MOUNTAIN], this doesn't affect the game. */
 		val IS_MOUNTAIN: TagKey<Biome> = tag("is_mountain")
 		val IS_MOUNTAIN_PEAK: TagKey<Biome> = tag("is_mountain/peak")
 		val IS_MOUNTAIN_SLOPE: TagKey<Biome> = tag("is_mountain/slope")
@@ -934,81 +846,43 @@ object ACommonTags
 		val IS_SNOWY_PLAINS: TagKey<Biome> = tag("is_snowy_plains")
 
 		/**
-		 * Biomes densely populated with deciduous trees.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_FOREST])
+		 * Biomes full of deciduous trees. Unlike [net.minecraft.tags.BiomeTags.IS_FOREST], this doesn't affect the game.
 		 */
 		val IS_FOREST: TagKey<Biome> = tag("is_forest")
 		val IS_BIRCH_FOREST: TagKey<Biome> = tag("is_birch_forest")
 		val IS_FLOWER_FOREST: TagKey<Biome> = tag("is_flower_forest")
 
-		/**
-		 * Biomes that spawn as a taiga.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_TAIGA])
-		 */
+		/** Taiga biomes. Unlike [net.minecraft.tags.BiomeTags.IS_TAIGA], this doesn't affect the game. */
 		val IS_TAIGA: TagKey<Biome> = tag("is_taiga")
 		val IS_OLD_GROWTH: TagKey<Biome> = tag("is_old_growth")
 
-		/**
-		 * Biomes that spawn as a hills biome. (Previously was called Extreme Hills biome in past)
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_HILL])
-		 */
+		/** Hill biomes. Unlike [net.minecraft.tags.BiomeTags.IS_HILL], this doesn't affect the game. */
 		val IS_HILL: TagKey<Biome> = tag("is_hill")
 		val IS_WINDSWEPT: TagKey<Biome> = tag("is_windswept")
 
-		/**
-		 * Biomes that spawn as a jungle.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_JUNGLE])
-		 */
+		/** Jungle biomes. Unlike [net.minecraft.tags.BiomeTags.IS_JUNGLE], this doesn't affect the game. */
 		val IS_JUNGLE: TagKey<Biome> = tag("is_jungle")
 
-		/**
-		 * Biomes that spawn as a savanna.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_SAVANNA])
-		 */
+		/** Savanna biomes. Unlike [net.minecraft.tags.BiomeTags.IS_SAVANNA], this doesn't affect the game. */
 		val IS_SAVANNA: TagKey<Biome> = tag("is_savanna")
 		val IS_SWAMP: TagKey<Biome> = tag("is_swamp")
 		val IS_DESERT: TagKey<Biome> = tag("is_desert")
 
-		/**
-		 * Biomes that spawn as a badlands.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_BADLANDS])
-		 */
+		/** Badlands biomes. Unlike [net.minecraft.tags.BiomeTags.IS_BADLANDS], this doesn't affect the game. */
 		val IS_BADLANDS: TagKey<Biome> = tag("is_badlands")
 
-		/**
-		 * Biomes that are dedicated to spawning on the shoreline of a body of water.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_BEACH])
-		 */
+		/** Biomes along the shore. Unlike [net.minecraft.tags.BiomeTags.IS_BEACH], this doesn't affect the game. */
 		val IS_BEACH: TagKey<Biome> = tag("is_beach")
 		val IS_STONY_SHORES: TagKey<Biome> = tag("is_stony_shores")
 		val IS_MUSHROOM: TagKey<Biome> = tag("is_mushroom")
 
-		/**
-		 * Biomes that spawn as a river.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_RIVER])
-		 */
+		/** River biomes. Unlike [net.minecraft.tags.BiomeTags.IS_RIVER], this doesn't affect the game. */
 		val IS_RIVER: TagKey<Biome> = tag("is_river")
 
-		/**
-		 * Biomes that spawn as part of the world's oceans.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_OCEAN])
-		 */
+		/** Ocean biomes. Unlike [net.minecraft.tags.BiomeTags.IS_OCEAN], this doesn't affect the game. */
 		val IS_OCEAN: TagKey<Biome> = tag("is_ocean")
 
-		/**
-		 * Biomes that spawn as part of the world's oceans that have low depth.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_DEEP_OCEAN])
-		 */
+		/** Deep ocean biomes. Unlike [net.minecraft.tags.BiomeTags.IS_DEEP_OCEAN], this doesn't affect the game. */
 		val IS_DEEP_OCEAN: TagKey<Biome> = tag("is_deep_ocean")
 		val IS_SHALLOW_OCEAN: TagKey<Biome> = tag("is_shallow_ocean")
 
@@ -1043,11 +917,7 @@ object ACommonTags
 		 */
 		val IS_SANDY: TagKey<Biome> = tag("is_sandy")
 
-		/**
-		 * For biomes that contains lots of naturally spawned snow.
-		 * For biomes where lot of ice is present, see [IS_ICY].
-		 * Biome with lots of both snow and ice may be in both tags.
-		 */
+		/** Biomes with a lot of snow. Use [IS_ICY] for a lot of ice, or both. */
 		val IS_SNOWY: TagKey<Biome> = tag("is_snowy")
 
 		/**
@@ -1067,19 +937,11 @@ object ACommonTags
 		 */
 		val IS_AQUATIC_ICY: TagKey<Biome> = tag("is_aquatic_icy")
 
-		/**
-		 * Biomes that spawn in the Nether.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_NETHER])
-		 */
+		/** Biomes in the Nether. Unlike [net.minecraft.tags.BiomeTags.IS_NETHER], this doesn't affect the game. */
 		val IS_NETHER: TagKey<Biome> = tag("is_nether")
 		val IS_NETHER_FOREST: TagKey<Biome> = tag("is_nether_forest")
 
-		/**
-		 * Biomes that spawn in the End.
-		 * (This is for people who want to tag their biomes without getting
-		 * side effects from [net.minecraft.tags.BiomeTags.IS_END])
-		 */
+		/** Biomes in the End. Unlike [net.minecraft.tags.BiomeTags.IS_END], this doesn't affect the game. */
 		val IS_END: TagKey<Biome> = tag("is_end")
 
 		/**

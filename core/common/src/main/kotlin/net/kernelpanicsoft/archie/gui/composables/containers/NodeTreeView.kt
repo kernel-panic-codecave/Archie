@@ -63,7 +63,7 @@ private const val SPLINE_CORNER_SAMPLES = 8
 
 /** How [NodeTreeView] draws the connector between a node and its parent. */
 enum class ConnectorStyle {
-	/** A plain unbroken elbow line - the default. */
+	/** A solid line. The default. */
 	SOLID,
 
 	/** A finely dotted elbow line. */
@@ -75,50 +75,50 @@ enum class ConnectorStyle {
 	/** A solid elbow line ending in an arrowhead pointing into the parent. */
 	ARROW,
 
-	/** A short, dim, sine-perturbed stub waving toward the other end - "this connection is severed/inactive." Ignores [ConnectorAnimation]. */
+	/** Short wavy ends that don't meet. Always drawn without [ConnectorAnimation]. */
 	DISCONNECTED,
 }
 
 /** How [NodeTreeView] animates the connector between a node and its parent over time. Layered on top of [ConnectorStyle], except [ConnectorStyle.DISCONNECTED], which ignores this. */
 enum class ConnectorAnimation {
-	/** No animation - a static line. */
+	/** No animation. */
 	NONE,
 
 	/** A repeating dash pattern marches from child to parent over a dim full-length base line. */
 	FLOWING,
 }
 
-/** How [NodeTreeView] routes/renders a connector's own path shape. Orthogonal to [ConnectorStyle]/[ConnectorAnimation]. */
+/** The path a connector takes. */
 enum class ConnectorShape {
-	/** A plain axis-aligned elbow, exactly the waypoints [pointsFor] computes. The default. */
+	/** Straight lines with square corners. The default. */
 	ELBOW,
 
 	/** The same waypoints, with each corner replaced by a circular arc (see [roundOrthogonalPolyline]). */
 	SPLINE,
 }
 
-/** How [NodeTreeView] animates a node's own rendered box over time, independent of any connector. Tints the node's content directly. */
+/** An effect on a node itself. */
 enum class NodeAnimation {
-	/** No overlay - the node renders exactly as `content` draws it. */
+	/** No effect. */
 	NONE,
 
-	/** A soft highlight pulses in and out - "this is available right now." */
+	/** Fades in and out, e.g. for something that's available. */
 	BLINKING,
 
-	/** A fixed, greyed-out look - "this can't be obtained right now." */
+	/** Greyed out, e.g. for something that isn't available. */
 	DISABLED,
 }
 
 /** Which end of a connector [ConnectorStyle.ARROW]'s arrowhead points into. Purely cosmetic; doesn't affect layout. */
 enum class ConnectorDirection {
-	/** Points into the parent - the default. */
+	/** Points at the parent. The default. */
 	CHILD_TO_PARENT,
 
 	/** Points into the child. */
 	PARENT_TO_CHILD,
 }
 
-/** Which side of the drawn forest every tree's own root sits on. */
+/** The side the roots are on. */
 enum class RootAlignment {
 	/** Every root sits at the leftmost column, descendants extending rightward. The default. */
 	START,
@@ -131,12 +131,8 @@ enum class RootAlignment {
 private enum class ArrowDirection { LEFT, RIGHT, UP, DOWN }
 
 /**
- * One node in [NodeTreeView]'s own flattened, positioned layout. [parents] holds every incoming
- * connector source (via [children] or an optional `parents` callback - see [layoutForest]).
- * [depth] is only finalized by [layoutForest]'s own topological pass. [hiddenParentCount] counts
- * declared prerequisites not present anywhere in the forest at all. Deliberately holds nothing
- * about `visible` - that's read fresh every render frame instead, so live state changes are
- * picked up immediately.
+ * A node in the layout. [parents] has every connection into it and [hiddenParentCount] how many of its declared
+ * parents aren't in the forest. Whether it's visible isn't kept here, since that can change at any time.
  */
 private class FlatNode<T>(val node: T) {
 	val parents: MutableList<Int> = mutableListOf()
@@ -145,16 +141,14 @@ private class FlatNode<T>(val node: T) {
 }
 
 /**
- * Flattens every tree in [roots]' own forest (via [children], plus [parentsOf] when given) into
- * [FlatNode]s in composition order. When [dedupe] is on, a node already visited (by [key]
- * equality) gets a new [FlatNode.parents] entry instead of being remeasured; off, every occurrence
- * gets its own [FlatNode]. [parentsOf] supplies additional incoming edges for a node already
- * discovered via [children]; a declared parent [children] never reaches at all is counted in
- * [FlatNode.hiddenParentCount] instead. `visible` never prunes anything here - a rejected node is
- * still discovered/measured/laid out, so the forest's shape never shifts depending on what's
- * hidden; [NodeTreeView]'s render loop reads visibility fresh every frame instead.
- * [FlatNode.depth] is set to one more than the deepest of a node's own parents' final depths, via
- * a topological pass once the whole graph is known.
+ * Turns the forest into a list of nodes with their connections and depth.
+ *
+ * A node's depth is one more than that of its deepest parent. Hidden nodes are included, so that hiding one
+ * doesn't change the layout.
+ *
+ * @param parentsOf more connections, from child to parent. Parents that aren't reached through [children] are
+ *   only counted, in [FlatNode.hiddenParentCount].
+ * @param dedupe whether a node reached more than once, going by [key], is only added once
  */
 private fun <T> layoutForest(roots: List<T>, children: (T) -> List<T>, parentsOf: ((T) -> List<T>)?, dedupe: Boolean, key: (T) -> Any?): List<FlatNode<T>> {
 	val flat = mutableListOf<FlatNode<T>>()
@@ -187,16 +181,12 @@ private fun <T> layoutForest(roots: List<T>, children: (T) -> List<T>, parentsOf
 		}
 	}
 
-	// childrenOf: the reverse of every node's own now-final `parents` list, needed to walk the
-	// graph parent-to-child for the topological sort below (parents alone only lets us walk
-	// child-to-parent).
+	// The connections from parent to child, for the sort below.
 	val childrenOf = List(flat.size) { mutableListOf<Int>() }
 	for (i in flat.indices) for (p in flat[i].parents) childrenOf[p] += i
 
-	// Post-order DFS topological sort: a node's own finishing position always lands after every
-	// one of its descendants', so reversing finish order yields a valid topological order (parents
-	// before children) for any DAG, regardless of which order the discovery walk above happened to
-	// reach things in.
+	// A depth-first search finishes with a node only after everything below it, so the reverse of that order
+	// has parents before their children.
 	val topoVisited = BooleanArray(flat.size)
 	val topoOrder = IntArray(flat.size)
 	var topoCursor = flat.size
@@ -214,9 +204,8 @@ private fun <T> layoutForest(roots: List<T>, children: (T) -> List<T>, parentsOf
 }
 
 /**
- * Assigns every [flat] node a row (a "tidy tree" placement): a leaf gets the next sequential row;
- * a node with owned children centers between its first and last owned child's row. Each tree in
- * the forest stacks below the previous one via a shared running row counter.
+ * Gives each node a row. A leaf gets the next free one, and a parent is centred on its children. Trees are
+ * stacked below each other.
  */
 private fun <T> assignRows(flat: List<FlatNode<T>>, ownedChildren: List<List<Int>>): FloatArray {
 	val rows = FloatArray(flat.size)
@@ -235,9 +224,9 @@ private fun <T> assignRows(flat: List<FlatNode<T>>, ownedChildren: List<List<Int
 }
 
 /**
- * Fills an axis-aligned segment from ([x1],[y1]) to ([x2],[y2]) [thickness] px wide, broken into
- * dashes for [ConnectorStyle.DOTTED]/[DASHED], or a marching dash pattern for
- * [ConnectorAnimation.FLOWING] (`animPhase` is `0f..1f`, looping).
+ * Draws a horizontal or vertical line, with dashes if [style] or the animation calls for them.
+ *
+ * @param animPhase how far the animation is, from 0 to 1
  */
 private fun drawSegment(guiGraphics: GuiGraphics, x1: Int, y1: Int, x2: Int, y2: Int, thickness: Int, color: Int, style: ConnectorStyle, animation: ConnectorAnimation, animPhase: Float) {
 	val horizontal = y1 == y2
@@ -266,11 +255,7 @@ private fun drawSegment(guiGraphics: GuiGraphics, x1: Int, y1: Int, x2: Int, y2:
 	}
 }
 
-/**
- * A dim [color] base line the segment's full length, plus a repeating [FLOW_DASH_LENGTH]-wide,
- * [FLOW_GAP_LENGTH]-spaced dash pattern tiled along it, shifted by [animPhase] (`0f..1f`, looping)
- * - [ConnectorAnimation.FLOWING]'s own rendering.
- */
+/** Draws a line for [ConnectorAnimation.FLOWING]: a dim one with dashes moving along it. */
 private fun drawFlowingSegment(guiGraphics: GuiGraphics, x1: Int, y1: Int, x2: Int, y2: Int, thickness: Int, color: Int, horizontal: Boolean, animPhase: Float) {
 	val dimColor = dimAlpha(color, 0.35f)
 	if (horizontal) guiGraphics.fill(minOf(x1, x2), y1, maxOf(x1, x2), y1 + thickness, dimColor)
@@ -280,9 +265,7 @@ private fun drawFlowingSegment(guiGraphics: GuiGraphics, x1: Int, y1: Int, x2: I
 	if (length <= 0) return
 	val dir = if (horizontal) (if (x2 >= x1) 1 else -1) else (if (y2 >= y1) 1 else -1)
 	val start = if (horizontal) x1 else y1
-	// Shifting *toward* increasing pos (toward x2/y2, the arrowhead end) as animPhase advances -
-	// `pos = -shift` would instead make each dash's own position decrease with time, drifting
-	// visually from x2 back toward x1 regardless of which end the arrow's actually pointing at.
+	// Adding the shift moves the dashes towards x2/y2, where the arrow is.
 	val shift = (animPhase * FLOW_PATTERN_PERIOD).toInt().mod(FLOW_PATTERN_PERIOD)
 	var pos = shift - FLOW_PATTERN_PERIOD
 	while (pos < length) {
@@ -298,14 +281,14 @@ private fun drawFlowingSegment(guiGraphics: GuiGraphics, x1: Int, y1: Int, x2: I
 	}
 }
 
-/** [color] with its own alpha channel scaled by [factor] (`0f..1f`) - [ConnectorAnimation.FLOWING]'s dim base line, [ConnectorStyle.DISCONNECTED]'s own faded look. */
+/** [color] with its alpha multiplied by [factor]. */
 private fun dimAlpha(color: Int, factor: Float): Int {
 	val alpha = ((color ushr 24) and 0xFF)
 	val dimmed = (alpha * factor).roundToInt().coerceIn(0, 255)
 	return (dimmed shl 24) or (color and 0x00FFFFFF)
 }
 
-/** Which axis-aligned direction travel from ([x1],[y1]) to ([x2],[y2]) points in - [drawPolyline]'s own way of orienting an [ArrowDirection]/wavy-leg check without the caller needing to say so explicitly. */
+/** The direction of a horizontal or vertical line. */
 private fun directionOf(x1: Int, y1: Int, x2: Int, y2: Int): ArrowDirection = when {
 	x2 > x1 -> ArrowDirection.RIGHT
 	x2 < x1 -> ArrowDirection.LEFT
@@ -313,7 +296,7 @@ private fun directionOf(x1: Int, y1: Int, x2: Int, y2: Int): ArrowDirection = wh
 	else -> ArrowDirection.UP
 }
 
-/** ([x],[y]) pulled back by [size] against [direction] - where a leg ending in an arrowhead should actually stop drawing, leaving room for [drawArrowhead] to fill in without the line poking through the point. */
+/** Moves a point back by [size] against [direction], so that a line ends where its arrowhead begins. */
 private fun pullBack(x: Int, y: Int, direction: ArrowDirection, size: Int): IntArray = when (direction) {
 	ArrowDirection.RIGHT -> intArrayOf(x - size, y)
 	ArrowDirection.LEFT -> intArrayOf(x + size, y)
@@ -321,7 +304,7 @@ private fun pullBack(x: Int, y: Int, direction: ArrowDirection, size: Int): IntA
 	ArrowDirection.UP -> intArrayOf(x, y + size)
 }
 
-/** A small triangle whose tip sits at ([tipX],[tipY]), [size] px deep, pointing [direction] - the arrowhead [ConnectorStyle.ARROW] appends at a connector's parent end (whichever direction that leg happens to approach the parent from). */
+/** Draws an arrowhead with its tip at a point. */
 private fun drawArrowhead(guiGraphics: GuiGraphics, tipX: Int, tipY: Int, size: Int, color: Int, direction: ArrowDirection) {
 	for (i in 0 until size) {
 		val half = size - i
@@ -335,9 +318,9 @@ private fun drawArrowhead(guiGraphics: GuiGraphics, tipX: Int, tipY: Int, size: 
 }
 
 /**
- * A short, dim, sine-perturbed stub of [length] px starting at ([startX],[startY]) and advancing
- * along ([dirX],[dirY]) - the shared look for [ConnectorStyle.DISCONNECTED] and a hidden-parent
- * dead-end. Optional [angleSign] fans multiple stubs from the same edge apart instead of stacking.
+ * Draws a short wavy line, for [ConnectorStyle.DISCONNECTED] and for parents that aren't in the forest.
+ *
+ * @param angleSign bends it to one side, to keep several from the same point apart
  */
 private fun drawWavyStub(
 	guiGraphics: GuiGraphics,
@@ -376,11 +359,9 @@ private fun drawWavyStub(
 }
 
 /**
- * Draws a connector along [points] (an already-routed axis-aligned path, [points].first() the
- * *child* end, [points].last() the *parent* end - see [NodeTreeView]'s own `pointsFor`) in
- * [style]/[animation]. [ConnectorStyle.DISCONNECTED] is handled at the call site (short
- * [drawWavyStub]s toward the other end). Every other [style] defers to [drawSegment] per leg,
- * with [ConnectorStyle.ARROW]'s arrowhead landing on the *last* leg.
+ * Draws a connector with square corners.
+ *
+ * @param points the path, from child to parent. The arrowhead goes on the last part.
  */
 private fun drawPolyline(guiGraphics: GuiGraphics, points: List<IntArray>, thickness: Int, color: Int, style: ConnectorStyle, animation: ConnectorAnimation, animPhase: Float) {
 	val segmentCount = points.size - 1
@@ -405,18 +386,8 @@ private operator fun FloatArray.component1() = this[0]
 private operator fun FloatArray.component2() = this[1]
 
 /**
- * Fills a [thickness]-px-wide quad between ([x1],[y1]) and ([x2],[y2]) at whatever angle they
- * describe - [ConnectorShape.SPLINE]'s thick stroke. Pose-rotates so local +X points along the
- * segment, scales a unit square to the segment's own length and thickness, and fills that - so the
- * quad is exactly as long as the segment rather than as long as the nearest whole pixel, and
- * consecutive segments meet where they actually meet. Canonicalizes which endpoint drives the
- * rotation (always the one pointing into the right half-plane, or straight down if vertical) so the
- * same physical segment covers the same pixels regardless of argument order.
- */
-/**
- * One settled connector as routed for a frame, from [child] into [parent]'s input [parentSlot] out of
- * [child]'s output [childSlot] (`-1` for either when no port names it), with the screen-space
- * [points] and look it is drawn with.
+ * A connector as drawn in a frame. It goes from output [childSlot] of [child] to input [parentSlot] of
+ * [parent], either of them `-1` if there's no port. [points] are on the screen.
  */
 private class DrawnConnector(
 	val child: Int,
@@ -455,6 +426,10 @@ private fun dimmed(color: Int): Int {
 	return (alpha shl 24) or (color and 0x00FFFFFF)
 }
 
+/**
+ * Draws a line at any angle, for [ConnectorShape.SPLINE]. The result is the same whichever end comes first, and
+ * isn't rounded to whole pixels, so that segments meet.
+ */
 private fun fillLine(guiGraphics: GuiGraphics, x1: Float, y1: Float, x2: Float, y2: Float, thickness: Float, color: Int) {
 	var originX = x1
 	var originY = y1
@@ -475,12 +450,8 @@ private fun fillLine(guiGraphics: GuiGraphics, x1: Float, y1: Float, x2: Float, 
 		pose {
 			translate(originX.toDouble(), originY.toDouble(), 0.0)
 			mulPose(Quaternionf(AxisAngle4f(angle, 0f, 0f, 1f)))
-			// Scaled rather than measured out in whole pixels. Rounding the length made each
-			// segment end somewhere other than where the next one starts, and a spline is drawn as
-			// several samples per corner - so every corner was a row of quads that did not quite
-			// meet, which is the fraying. Rounding the thickness was worse for being silent: a
-			// one-pixel stroke halves to nothing and was drawn entirely to one side of the line it
-			// was meant to be, so a curve crawled sideways as its angle changed.
+			// Not rounded to whole pixels: segments of a curve would no longer meet at the corners, and thin lines
+			// would shift to one side.
 			scale(length, thickness, 1f)
 			translate(0.0, -0.5, 0.0)
 			fill(0, 0, 1, 1, color)
@@ -488,13 +459,7 @@ private fun fillLine(guiGraphics: GuiGraphics, x1: Float, y1: Float, x2: Float, 
 	}
 }
 
-/**
- * Fills a solid, [size]-px-deep triangle whose tip sits at ([tipX],[tipY]) pointing along
- * ([dirX],[dirY]) (any angle, need not be normalized) - [ConnectorShape.SPLINE]'s own arrowhead.
- * Same pose-rotate trick as [fillLine]: translate to the tip, rotate so local +X matches the
- * direction, then reuse the axis-aligned strip [drawArrowhead] already used for [ConnectorShape.ELBOW]
- * (pointing [ArrowDirection.RIGHT] in local space).
- */
+/** Draws a triangle pointing in any direction, as the arrowhead of [ConnectorShape.SPLINE]. */
 private fun fillTriangle(guiGraphics: GuiGraphics, tipX: Float, tipY: Float, dirX: Float, dirY: Float, size: Float, color: Int) {
 	val length = sqrt(dirX * dirX + dirY * dirY)
 	if (length < 0.0001f) return
@@ -510,9 +475,9 @@ private fun fillTriangle(guiGraphics: GuiGraphics, tipX: Float, tipY: Float, dir
 }
 
 /**
- * Rounds each sharp corner of an axis-aligned orthogonal polyline [rawPoints] into a circular arc
- * of radius at most [cornerRadius] (clamped to half of each adjacent leg), leaving the first and
- * last legs straight. Consecutive duplicate waypoints are collapsed first.
+ * Replaces each corner of a path with an arc.
+ *
+ * @param cornerRadius the radius, less where a side is too short for it
  */
 private fun roundOrthogonalPolyline(rawPoints: List<IntArray>, cornerRadius: Float): List<FloatArray> {
 	val points = rawPoints.filterIndexed { i, p -> i == 0 || p[0] != rawPoints[i - 1][0] || p[1] != rawPoints[i - 1][1] }
@@ -596,7 +561,7 @@ private fun roundOrthogonalPolyline(rawPoints: List<IntArray>, cornerRadius: Flo
 	return result
 }
 
-/** [points]' own cumulative arc length up to and including each point, `[0] == 0f` - parallels [points] index-for-index, what every dash/wave walker in [drawSplinePolyline] measures its own on/off or perpendicular-offset phase against, instead of a single axis-aligned coordinate the way [drawSegment]'s own family does for a plain elbow leg. */
+/** The distance along the path to each of [points]. */
 private fun cumulativeLengths(points: List<FloatArray>): FloatArray {
 	val lengths = FloatArray(points.size)
 	for (i in 1 until points.size) {
@@ -607,12 +572,7 @@ private fun cumulativeLengths(points: List<FloatArray>): FloatArray {
 	return lengths
 }
 
-/**
- * [dense] (with [lengths], its own [cumulativeLengths]) cut off at arc length [maxLength] - every
- * point up to the last one still short of it, plus one new point interpolated onto the segment
- * [maxLength] falls inside. [ConnectorShape.SPLINE]'s own equivalent of [pullBack] for
- * [ConnectorShape.ELBOW]'s arrowhead.
- */
+/** Cuts a path off at [maxLength], to make room for the arrowhead. */
 private fun clipToLength(dense: List<FloatArray>, lengths: FloatArray, maxLength: Float): Pair<List<FloatArray>, FloatArray> {
 	if (maxLength >= lengths.last()) return dense to lengths
 	var i = 0
@@ -627,17 +587,11 @@ private fun clipToLength(dense: List<FloatArray>, lengths: FloatArray, maxLength
 	return (dense.subList(0, i + 1) + listOf(cutPoint)) to (lengths.copyOfRange(0, i + 1) + floatArrayOf(maxLength))
 }
 
-/**
- * Fills a [thickness]-px square centered on ([x],[y]) - [drawSplinePolyline]'s own joint filler,
- * covering the wedge two adjacent [fillLine] quads meeting at an angle leave on the outside of the
- * turn. Centred exactly, like the quads it sits between.
- */
+/** Fills the gap between two segments that meet at an angle. */
 private fun fillJointDot(guiGraphics: GuiGraphics, x: Float, y: Float, thickness: Float, color: Int) {
 	guiGraphics {
 		pose {
-			// Centred where the joint actually is. Snapping it to a whole pixel put it up to half a
-			// pixel off the stroke it is patching, which is visible precisely because the thing it
-			// patches is a gap that small.
+			// Not rounded, since being half a pixel off would show.
 			translate(x.toDouble(), y.toDouble(), 0.0)
 			scale(thickness, thickness, 1f)
 			translate(-0.5, -0.5, 0.0)
@@ -646,13 +600,7 @@ private fun fillJointDot(guiGraphics: GuiGraphics, x: Float, y: Float, thickness
 	}
 }
 
-/**
- * Draws the portion of [dense] (with [lengths], its own [cumulativeLengths]) falling within arc
- * length [rangeStart]..[rangeEnd], plus a [fillJointDot] at every interior vertex strictly inside
- * that range - [drawSplinePolyline]'s own shared primitive for both a static
- * [ConnectorStyle.DOTTED]/[DASHED] dash and one instant of [ConnectorAnimation.FLOWING]'s
- * traveling one.
- */
+/** Draws the part of a path between two distances along it. */
 private fun drawRange(guiGraphics: GuiGraphics, dense: List<FloatArray>, lengths: FloatArray, rangeStart: Float, rangeEnd: Float, thickness: Float, color: Int) {
 	if (rangeEnd <= rangeStart) return
 	for (i in 0 until dense.size - 1) {
@@ -676,14 +624,7 @@ private fun drawRange(guiGraphics: GuiGraphics, dense: List<FloatArray>, lengths
 	}
 }
 
-/**
- * [ConnectorShape.SPLINE]'s own counterpart to [drawPolyline] - same [points]/[style]/[animation]
- * contract, but first runs [points] through [roundOrthogonalPolyline] and draws the resulting
- * dense curve via [fillLine]/[fillJointDot]/[drawRange]/[fillTriangle]. [ConnectorStyle.DOTTED]/
- * [DASHED]/[ConnectorAnimation.FLOWING]'s pattern is tiled via [drawRange] along the curve's arc
- * length rather than decided per dense segment. [ConnectorStyle.DISCONNECTED] is handled at the
- * call site (short [drawWavyStub]s).
- */
+/** Draws a connector with rounded corners. Like [drawPolyline] otherwise. */
 private fun drawSplinePolyline(guiGraphics: GuiGraphics, points: List<IntArray>, thickness: Int, color: Int, style: ConnectorStyle, animation: ConnectorAnimation, animPhase: Float, cornerRadius: Float) {
 	val fullDense = roundOrthogonalPolyline(points, cornerRadius)
 	val fullLengths = cumulativeLengths(fullDense)
@@ -733,21 +674,12 @@ private fun drawSplinePolyline(guiGraphics: GuiGraphics, points: List<IntArray>,
 }
 
 /**
- * The axis-aligned waypoints connecting [childEdgeX]/[childCenterY] to [parentEdgeX]/[parentCenterY]
- * - each already the node's own edge facing the other. Ordered child-then-parent, since the
- * connector always draws that direction by default. A plain three-leg elbow unless [detour], in
- * which case it routes around via a lane at [detourClearanceY] (the [DETOUR_MARGIN]-padded bottom
- * edge of whatever sits in the columns being crossed) instead of cutting through them.
+ * The path between two nodes, from child to parent: three straight lines, or a way round below the columns in
+ * between.
  *
- * [detour] is the caller's own obstruction test rather than a column-distance rule. Detouring purely
- * because a connector spans more than one column sent every long edge diving under the whole graph
- * even when the columns it crosses were empty at that height and it could simply have gone straight
- * - which is most of them, since a skipped column is usually skipped precisely because nothing in it
- * is on that path.
- *
- * Every measurement here is in the same space as the coordinates it is given, which is what makes a
- * route the same shape at any zoom. [DETOUR_MARGIN] is the unscaled version of [detourMargin] and
- * belongs to nothing that draws.
+ * @param detour whether to go round. Only do so if something is in the way, or every long connector would run
+ *   below the graph.
+ * @param detourClearanceY the height to go round at
  */
 private fun pointsFor(
 	childEdgeX: Int,
@@ -784,11 +716,7 @@ private fun pointsFor(
 	)
 }
 
-/**
- * The packed ARGB tint [ZoomedBox] should wrap a node's own content with (via [Tinted]), for
- * [animation] - computed fresh every frame, not memoized. [NodeAnimation.DISABLED] desaturates
- * toward gray at full opacity; [NodeAnimation.BLINKING] pulses alpha instead, full color kept.
- */
+/** The colour to tint a node with for [animation]. Changes every frame. */
 private fun tintFor(animation: NodeAnimation): Int = when (animation) {
 	NodeAnimation.NONE -> -1
 	NodeAnimation.DISABLED -> {
@@ -804,14 +732,10 @@ private fun tintFor(animation: NodeAnimation): Int = when (animation) {
 }
 
 /**
- * A small wrapper reporting its own measured size as [zoom]× its single child's natural size, then
- * GPU-scaling that child's rendering to fill the larger box - [NodeTreeView]'s own per-node zoom.
- * Wraps [content] in [Tinted] for [animation] ([tintFor]); [visible] false forces the tint fully
- * transparent while [content] still measures/lays out at its real size.
+ * Draws a node at the canvas's zoom.
  *
- * A minimum asked of this box is asked of the child in the child's own units, so a caller that needs
- * a node a given size on screen gets a node that is actually that size rather than a scaled-up box
- * with the old frame rattling around inside it.
+ * @param animation the effect to draw it with
+ * @param visible whether it's drawn. It takes up space either way.
  */
 @Composable
 private fun ZoomedBox(zoom: Float, animation: NodeAnimation, visible: Boolean, content: @Composable () -> Unit) {
@@ -856,52 +780,42 @@ private fun ZoomedBox(zoom: Float, animation: NodeAnimation, visible: Boolean, c
 }
 
 /**
- * A pannable, zoomable, node-based forest view - one or more independent trees ([roots], plural),
- * one column per depth, tidily packed rows connected by elbow connectors (see [assignRows]).
- * [children] extracts a node's own children; [content] draws one node's own visual content at its
- * measured natural size. Connectors draw (and, for [ConnectorStyle.ARROW]/
- * [ConnectorAnimation.FLOWING], animate) child-to-parent by default - see [connectorDirection] to
- * flip that - and route around, never behind, whatever else sits between their two ends (see
- * [pointsFor]). Draws a genuine tree by default (a node reachable through more than one parent is
- * drawn once per parent); pass `dedupe = true` (with [key]) to collapse repeats into one visual
- * node with multiple incoming connectors instead.
+ * A canvas with nodes and connectors between them, for skill trees and node graphs. It can be moved and zoomed.
+ * Each level of the tree is a column, and connectors go round nodes that are in the way.
  *
- * @param parents An optional second way to declare an edge, alongside [children] - a caller whose
- *   own domain model tracks both directions can declare a node's extra prerequisites from that
- *   node itself. Only adds connectors between nodes [children] already reached from [roots]; a
- *   declared parent it never reaches draws as a short dead-end stub instead of being dropped.
- * @param connectorStyle Chooses a [ConnectorStyle] per node, keyed by the child end of its own
- *   connector to its parent. Overridden by [ConnectorStyle.DISCONNECTED] whenever either end is
- *   rejected by [visible].
- * @param connectorColor/[connectorThickness] Per-node color/thickness for that node's connector.
- * @param connectorAnimation Per-node [ConnectorAnimation], layered on top of [connectorStyle].
- * @param connectorAnimationAt Per-connector [ConnectorAnimation], given the node a connector leaves,
- *   the node it enters and the socket it enters by (`-1` where no socket is named). Takes precedence
- *   over [connectorAnimation] when given. For a node whose connectors do not all mean the same thing
- *   at once - one that leaves by one of several ways out, say, where only the way it actually left by
- *   is carrying anything, and the per-node answer would light every one of them.
- * @param connectorColorAt Per-connector colour, on the same terms as [connectorAnimationAt]; takes
- *   precedence over [connectorColor] when given.
- * @param connectorShape Per-node [ConnectorShape] - the connector's path shape, orthogonal to
- *   [connectorStyle]/[connectorAnimation].
- * @param connectorDirection Per-node [ConnectorDirection] - which end the arrowhead/flow lands on.
- * @param nodeAnimation Per-node [NodeAnimation] tinting that node's own `content` directly.
- * @param nodeHalo Per-node light drawn around a node, beneath it, as packed ARGB - `0` alpha for
- *   none. Asked every frame, so a caller can fade one out from a moment of its own choosing: a
- *   node flashing once as something happens to it, where [nodeAnimation] pulses for as long as it
- *   is asked to.
- * @param rootAlignment Which side of the drawn forest every tree's root sits on.
- * @param visible A node this rejects is still fully discovered/measured/laid out, so the forest's
- *   shape never shifts depending on what's hidden - see [layoutForest]. Its `content` never draws,
- *   and every connector touching it draws as [ConnectorStyle.DISCONNECTED] instead.
- * @param onVisibilityChanged Called whenever a node already admitted by [visible] scrolls into or
- *   out of the current pan/zoom viewport - a screen-space fact, unrelated to tree membership.
- * @param state Exposed so a caller can reset/center the pan/zoom itself.
- * @param backgroundLayers/[panelTexture]/[panelVariant]/[panelContentPadding]
- *   Forwarded straight to [PannableCanvas]'s own parameters of the same names.
- * @param gestures Input handlers for the canvas itself, after [editing]'s own - see
- *   [PannableCanvas]'s parameter of the same name. Where hover and key handling go, so they keep
- *   working while the canvas fills the screen.
+ * By default a node with several parents is drawn under each of them. Set [dedupe] to draw it once, connected to
+ * all of them.
+ *
+ * Functions that take a node are given the child's end of a connector.
+ *
+ * @param roots the nodes to start from
+ * @param children a node's children
+ * @param content draws a node
+ * @param parents a node's additional parents. A parent that isn't in the tree is shown as a short stub.
+ * @param key tells whether two nodes are the same, for [dedupe]
+ * @param connectorStyle the line style of a node's connector. Connectors to hidden nodes are always
+ *   [ConnectorStyle.DISCONNECTED].
+ * @param connectorColor the colour of a node's connector
+ * @param connectorThickness the thickness of a node's connector
+ * @param connectorAnimation the animation of a node's connector
+ * @param connectorAnimationAt the animation of one connector, instead of [connectorAnimation]. Given the node it
+ *   leaves, the one it enters and the input it enters by, or `-1`. For nodes with several outputs.
+ * @param connectorColorAt the colour of one connector, instead of [connectorColor]. Works like
+ *   [connectorAnimationAt].
+ * @param connectorShape the path of a node's connector
+ * @param connectorDirection which end of a node's connector the arrow and the flow point to
+ * @param nodeAnimation an effect on the node itself
+ * @param nodeHalo the colour of a glow around a node, as ARGB. Asked every frame, so it can fade.
+ * @param rootAlignment the side the roots are on
+ * @param visible whether a node is shown. Hidden nodes still take up space.
+ * @param onVisibilityChanged called when a node scrolls into or out of view
+ * @param state the position and zoom, for controlling it yourself
+ * @param backgroundLayers see [PannableCanvas]
+ * @param panelTexture see [PannableCanvas]
+ * @param panelVariant see [PannableCanvas]
+ * @param panelContentPadding see [PannableCanvas]
+ * @param editing makes the graph editable
+ * @param gestures input handlers for the canvas. Unlike handlers on a parent, they also work in full screen.
  */
 @Composable
 fun <T> NodeTreeView(
@@ -952,9 +866,8 @@ fun <T> NodeTreeView(
 	// the layout below has to be rebuilt when it does.
 	val placements = editing?.let { editor -> flat.map { editor.positionOf(it.node) } }
 
-	// What each node's own port labels need of it, in screen pixels. Read every recomposition like
-	// [placements], and as a list of pairs so that an unchanged graph compares equal and the layout
-	// below is not rebuilt for nothing.
+	// The space each node's port labels need, in screen pixels. A list of pairs, so that it compares equal
+	// when nothing has changed and the layout isn't redone.
 	val portRoom = editing
 		?.takeIf { it.ports }
 		?.let { editor -> flat.map { portRoomFor(editor, it.node, zoom) } }
@@ -963,10 +876,7 @@ fun <T> NodeTreeView(
 	val measurePolicy = remember(flat, rows, columnGap, rowGap, zoom, rootAlignment, placements, portRoom) {
 		MeasurePolicy { _, measurables, _ ->
 			val loose = Constraints(minWidth = 0, maxWidth = Int.MAX_VALUE, minHeight = 0, maxHeight = Int.MAX_VALUE)
-			// Measured twice on purpose: what the labels need is known up front, but how much room
-			// to leave *beside* the content is not until the content has said how wide it is. A node
-			// has to grow to hold its own port names - labels drawn over a node sized without them
-			// land on each other and on whatever it draws.
+			// Measured twice: how much space the labels need depends on how wide the content is.
 			val natural = measurables.map { it.measure(loose) }
 			val sizes = measurables.mapIndexed { i, measurable ->
 				val (extraWidth, neededHeight) = portRoom.getOrElse(i) { 0 to 0 }
@@ -1014,9 +924,7 @@ fun <T> NodeTreeView(
 
 			positioned.clear()
 			for (i in flat.indices) {
-				// A node that has been placed by hand is placed exactly there; one that has not is
-				// arranged by column and row as it always was. That is the whole of "unlocked" -
-				// see NodeGraphEditing.positionOf.
+				// Nodes with a position go there, the rest into columns and rows, see NodeGraphEditing.positionOf.
 				val placed = placements?.get(i)
 				val x = if (placed != null) (placed.x * zoom).roundToInt() else columnXFor(flat[i].depth)
 				val y = if (placed != null) (placed.y * zoom).roundToInt() else rowCenterY(rows[i]) - sizes[i].height / 2
@@ -1041,15 +949,13 @@ fun <T> NodeTreeView(
 	var gestureIndex by remember { mutableStateOf(-1) }
 	var gestureFromInput by remember { mutableStateOf(false) }
 	var gestureSlot by remember { mutableStateOf(0) }
-	// When the grabbed nodule already held a connection, the node that was feeding it - the thing
-	// actually on the end of the wire being dragged - and where it came from, so it can be put back
-	// down somewhere else or dropped entirely.
+	// If the drag started at a connected input, the node that was connected to it and by which port.
 	var gestureCarried by remember { mutableStateOf(-1) }
 	var gestureCarriedSlot by remember { mutableStateOf(0) }
 	var gestureMoved by remember { mutableStateOf(false) }
 	var loosePointX by remember { mutableStateOf(0) }
 	var loosePointY by remember { mutableStateOf(0) }
-	// Where a selection box was started, in content space - see [GraphGesture.BOX].
+	// Where the selection box was started, on the canvas. See [GraphGesture.BOX].
 	var boxStartX by remember { mutableStateOf(0) }
 	var boxStartY by remember { mutableStateOf(0) }
 
@@ -1063,10 +969,10 @@ fun <T> NodeTreeView(
 		return -1
 	}
 
-	/** How many input nodules node [i] shows - see [NodeGraphEditing.inputCount]. */
+	/** How many inputs a node has. */
 	fun inputPorts(i: Int): Int = editing?.inputCount?.invoke(flat[i].node)?.coerceAtLeast(0) ?: 0
 
-	/** How many output nodules node [i] shows - see [NodeGraphEditing.outputCount]. */
+	/** How many outputs a node has. */
 	fun outputPorts(i: Int): Int = editing?.outputCount?.invoke(flat[i].node)?.coerceAtLeast(0) ?: 0
 
 	/** What is written beside node [i]'s nodule [slot], or `null` where nothing is. */
@@ -1074,14 +980,8 @@ fun <T> NodeTreeView(
 		editing?.portLabel?.invoke(flat[i].node, input, slot)
 
 	/**
-	 * Where one of node [i]'s nodules sits, in content space.
-	 *
-	 * The input side is whichever side this node's own children are laid out on, since a child here
-	 * *is* an input - so the sides follow [rootAlignment] rather than being fixed, and a graph laid
-	 * out either way reads the same.
-	 *
-	 * [slot] picks which nodule on that side, spread evenly down the edge so a node with two of them
-	 * offers two separate targets rather than one shared one.
+	 * Where a port is on the canvas. The ports of a side are spread evenly along it, and the inputs are on the side
+	 * where the node's children are.
 	 */
 	fun portCenter(i: Int, input: Boolean, slot: Int = 0): IntArray {
 		val p = positioned[i]
@@ -1089,15 +989,10 @@ fun <T> NodeTreeView(
 		val onLeft = if (input) childrenOnLeft else !childrenOnLeft
 		val x = if (onLeft) p[0] else p[0] + p[2]
 		val count = (if (input) inputPorts(i) else outputPorts(i)).coerceAtLeast(1)
-		// The top of a node can be spoken for - see [NodeGraphEditing.portInset]. Scaled here
-		// rather than by the caller, which reports it in the node's own pixels and knows nothing
-		// about how far the canvas is zoomed.
+		// Given in the node's own pixels, so scale it. See [NodeGraphEditing.portInset].
 		val inset = (((editing?.portInset?.invoke(flat[i].node) ?: 0) * zoom).roundToInt()).coerceIn(0, p[3])
 
-		// What the inset reserves is room for *names*, so only a nodule that has one is kept out of
-		// it. An unnamed nodule has nothing to collide with and is spread across the reserved strip
-		// instead, which is how a node with named values below can still carry its unnamed way in
-		// and way out up on its own title.
+		// The inset is there to keep labels off the title. Ports without one can go next to it.
 		val overhead = if (inset <= 0) emptyList() else (0 until count).filter { portLabel(i, input, it) == null }
 		val below = (0 until count).filter { it !in overhead }
 		if (slot in overhead) {
@@ -1110,17 +1005,10 @@ fun <T> NodeTreeView(
 	}
 
 	/**
-	 * Every one of [consumerIndex]'s operands that [producerIndex] feeds, empty when the caller has
-	 * not said how to tell - see [NodeGraphEditing.producerAt].
+	 * Every input of [consumerIndex] that [producerIndex] is connected to. Can be more than one, e.g. when a value
+	 * is added to itself. Empty if [NodeGraphEditing.producerAt] doesn't say.
 	 *
-	 * All of them, because one node may feed another more than once - both operands of a sum from
-	 * the same source, say - and those are separate wires into separate sockets. Reporting only the
-	 * first drew one connector for the pair and left the rest of the wiring invisible: the graph
-	 * says one thing and the canvas another, and the missing wire looks like an edit that failed.
-	 *
-	 * Asked of the editor rather than read off the child list, because a child list has no room for
-	 * an operand nobody filled in: dropping those shifts every later child up an index, so the
-	 * second operand of a half-wired node would be drawn as the first.
+	 * The list of children can't be used for this: it has no gaps for inputs that aren't connected.
 	 */
 	fun slotsOf(consumerIndex: Int, producerIndex: Int): List<Int> {
 		val editor = editing ?: return emptyList()
@@ -1149,9 +1037,10 @@ fun <T> NodeTreeView(
 	}
 
 	/**
-	 * The content-space point under a pointer at screen ([mouseX], [mouseY]) on a canvas drawn at
-	 * ([x], [y]), or `null` while a gesture is in progress or the pointer is outside the viewport -
-	 * a port scrolled out of view is not being hovered.
+	 * The point on the canvas under the mouse, or `null` during a drag or outside the view.
+	 *
+	 * @param x the left edge of the canvas on the screen
+	 * @param y the top edge of the canvas on the screen
 	 */
 	fun hoverPoint(x: Int, y: Int, mouseX: Int, mouseY: Int): Pair<Int, Int>? {
 		if (gesture != GraphGesture.NONE) return null
@@ -1161,10 +1050,11 @@ fun <T> NodeTreeView(
 	}
 
 	/**
-	 * Which of [drawn] a pointer at content-space [hover] picks out, as indices into [drawn]: every
-	 * connector ending at the hovered port, or else the one connector nearest the pointer when it is
-	 * over bare canvas and close enough to touch it. ([x], [y]) is where the canvas is drawn, the
-	 * origin [drawn]'s screen-space routes are relative to.
+	 * The connectors to highlight, as indices into [drawn]: all those at the port under the mouse, or else the one
+	 * closest to it, if it's close enough.
+	 *
+	 * @param x the left edge of the canvas on the screen
+	 * @param y the top edge of the canvas on the screen
 	 */
 	fun highlightedConnectors(drawn: List<DrawnConnector>, hover: Pair<Int, Int>?, x: Int, y: Int): Set<Int> {
 		val (cx, cy) = hover ?: return emptySet()
@@ -1213,8 +1103,7 @@ fun <T> NodeTreeView(
 					gestureIndex = port.first
 					gestureFromInput = port.second
 					gestureSlot = port.third
-					// Grabbing a filled input takes hold of the connection already there:
-					// the far end of the wire is whatever was feeding it, not this node.
+					// Dragging a connected input picks up its connection, by the end at this node.
 					val held = if (!port.second) null else editing.producerAt(flat[port.first].node, port.third)
 					gestureCarried = held?.let { carried -> flat.indexOfFirst { key(it.node) == key(carried) } } ?: -1
 					gestureCarriedSlot =
@@ -1250,10 +1139,7 @@ fun <T> NodeTreeView(
 			loosePointX = event.mouseX.toInt() - canvasOrigin[0]
 			loosePointY = event.mouseY.toInt() - canvasOrigin[1]
 			if (gesture == GraphGesture.MOVE && positioned.size == flat.size) {
-				// Reported in content pixels, undoing the zoom the layout applied - a node
-				// dragged an inch at half zoom has moved twice as far through the graph as
-				// the pointer travelled on screen.
-				// A selected node carries the rest of the selection with it.
+				// The selection moves together. Divided by the zoom, as positions are in content pixels.
 				val moving = if (editing.isSelected(flat[gestureIndex].node))
 					flat.indices.filter { editing.isSelected(flat[it].node) }
 				else listOf(gestureIndex)
@@ -1355,8 +1241,7 @@ fun <T> NodeTreeView(
 		},
 		onBackgroundClick = editing?.let { editor ->
 			{ button, screenX, screenY, contentX, contentY ->
-				// Only genuinely empty canvas: a click that landed on a node was already handled by
-				// the node itself and consumed before it could reach here.
+				// Clicks on a node have been handled already.
 				if (nodeAt(contentX, contentY) < 0) editor.onBackgroundClick(button, screenX, screenY, contentX, contentY)
 			}
 		},
@@ -1403,14 +1288,8 @@ fun <T> NodeTreeView(
 
 					val flowPhase = ((System.currentTimeMillis() % FLOW_PERIOD_MS).toFloat() / FLOW_PERIOD_MS)
 					val wavePhase = ((System.currentTimeMillis() % WAVE_PERIOD_MS).toFloat() / WAVE_PERIOD_MS)
-					// Every measurement a route is made of, scaled the once. Whether a connector
-					// detours, and how far under the graph it goes to do it, is then a fact about
-					// the graph rather than about how closely it is being looked at - the same
-					// wiring drawn at any zoom takes the same path, only bigger or smaller.
-					//
-					// Rounded once at the end, too: halving a rounded half-gap threw away up to a
-					// pixel on top of the rounding that produced it, so the bend between two
-					// columns sat slightly differently at one zoom than another.
+					// Scale everything here, so that a connector takes the same path at any zoom. Only round at the
+					// end, or the errors add up.
 					val halfGap = maxOf(1, (columnGap * zoom / 2f).roundToInt())
 					val detourMargin = maxOf(1, (DETOUR_MARGIN * zoom).roundToInt())
 					val cornerRadius = SPLINE_CORNER_RADIUS * zoom
@@ -1424,13 +1303,7 @@ fun <T> NodeTreeView(
 						}
 						return clearance
 					}
-					/**
-					 * Whether anything actually sits in the columns a connector would cut straight
-					 * through, at the height it would cross them at - the band between its two
-					 * endpoints, padded so a line never grazes a node's own edge. Only a real
-					 * obstruction is worth the detour; a connector spanning empty columns should just
-					 * go straight.
-					 */
+					/** Whether there's a node in the way of a connector crossing these columns between two heights. */
 					fun crossingBlocked(minDepth: Int, maxDepth: Int, bandTop: Int, bandBottom: Int): Boolean {
 						if (maxDepth - minDepth <= 1) return false
 						for (j in flat.indices) {
@@ -1449,9 +1322,7 @@ fun <T> NodeTreeView(
 						val childPos = positioned[i]
 						val childLeft = x + childPos[0]
 						val childRight = childLeft + childPos[2]
-						// Where a connector leaves this node when nothing says which nodule it comes
-						// out of - the middle of its edge, which is also where a stub for a parent
-						// that is hidden has to start, there being no port to ask about.
+						// Where the connector leaves if no output is named, and where stubs for missing parents start.
 						val childMiddleY = y + childPos[1] + childPos[3] / 2
 						val thickness = maxOf(1, (connectorThickness(flatNode.node) * zoom).roundToInt())
 						val chosenStyle = connectorStyle(flatNode.node)
@@ -1463,20 +1334,13 @@ fun <T> NodeTreeView(
 							val parentPos = positioned[parentIndex]
 							val parentLeft = x + parentPos[0]
 							val parentRight = parentLeft + parentPos[2]
-							// One connector per nodule this child feeds, not one for the pair: a node wired
-							// into two of another's operands is two wires, and drawing it once would leave the
-							// second looking like it had never been made.
+							// One connector for each input this child is connected to.
 							for (parentSlot in slotsOf(parentIndex, i).ifEmpty { listOf(-1) }) {
-								// The nodule this child is actually wired into, not the parent's middle -
-								// a two-operand node has two separate sockets and a connector that
-								// ignored which one it landed in would say the graph does something it
-								// does not.
+								// The input it's connected to, or the middle of the edge if none is named.
 								val parentCenterY =
 									if (parentSlot < 0) y + parentPos[1] + parentPos[3] / 2
 									else y + portCenter(parentIndex, true, parentSlot)[1]
-								// And the nodule it leaves by, for a node whose outputs mean different
-								// things - a connector drawn from the middle of one of those would say
-								// the graph does something it does not, exactly as the parent end would.
+								// The output it leaves by.
 								val childSlot =
 									if (parentSlot < 0) -1 else editing?.producerOutput?.invoke(flat[parentIndex].node, parentSlot) ?: -1
 								val childCenterY =
@@ -1565,20 +1429,14 @@ fun <T> NodeTreeView(
 					}
 				}
 
-				/**
-				 * The nodules and the connection currently being pulled, drawn over the node content
-				 * rather than under it like the settled connectors - a port sits on a node's own edge
-				 * and a half-made connection is the thing the player is looking at, so neither may be
-				 * hidden by whatever the node happens to draw.
-				 */
+				/** Draws the ports and the connection being dragged on top of the nodes. Other connectors go below them. */
 				override fun renderAfterChildren(node: UINode, x: Int, y: Int, guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
 					val editor = editing ?: return
 					if (positioned.size != flat.size) return
 					val radius = maxOf(1, (PORT_RADIUS * zoom).roundToInt())
 
 					if (editor.ports) {
-						// One direction for every triangle on the canvas: the way this graph flows,
-						// which is the side its children are laid out on - see [PortShape.TRIANGLE].
+						// All triangles point the way the graph flows, see [PortShape.TRIANGLE].
 						val flowRight = rootAlignment == RootAlignment.END
 						for (i in flat.indices) {
 							if (!visible(flat[i].node)) continue
@@ -1624,10 +1482,8 @@ fun <T> NodeTreeView(
 						guiGraphics.renderOutline(x + left, y + top, width, height, SELECTION_COLOR)
 					}
 
-					// What the nodule under the pointer has to say, drawn last so it sits over the
-					// graph rather than under the next node along. Only while nothing is being
-					// dragged: a tooltip following a connection being pulled would cover the very
-					// nodules the gesture is aiming between.
+					// The tooltip of the port under the mouse, on top of everything. Not during a drag, where it would
+					// cover the ports.
 					hoverPoint(x, y, mouseX, mouseY)?.let { (cx, cy) ->
 						portAt(cx, cy)?.let { (index, input, slot) ->
 							val lines = editor.portTooltip(flat[index].node, input, slot)
@@ -1645,8 +1501,7 @@ fun <T> NodeTreeView(
 					val over = portAt(loosePointX, loosePointY)?.first ?: nodeAt(loosePointX, loosePointY)
 					val overPort = portAt(loosePointX, loosePointY)
 					val allowed = over < 0 || over == gestureIndex || run {
-						// The grabbed end keeps its own nodule; the end being landed on names one
-						// only if the pointer is actually over a nodule rather than the node body.
+						// The port under the mouse, or none if it's over the rest of the node.
 						val landedSlot = if (overPort?.first == over) overPort.third else -1
 						val carrying = gestureCarried >= 0
 						val producerIndex = if (carrying) gestureCarried else if (gestureFromInput) over else gestureIndex
@@ -1682,11 +1537,10 @@ fun <T> NodeTreeView(
 	}
 }
 
-/** What a pointer gesture over a [NodeTreeView]'s canvas is currently doing - see [NodeGraphEditing]. */
 /** How far a [NodeTreeView] node's halo reaches out past the node, in pixels. */
 private const val HALO_SPREAD = 3
 
-/** How much of a halo's own alpha its inner wash takes - the outline carries the rest. */
+/** The alpha of the inside of a halo, relative to its outline. */
 private const val HALO_FILL_ALPHA = 0.4f
 
 /** The outline drawn round a selected node and a selection box, packed ARGB. */
@@ -1698,6 +1552,7 @@ private const val SELECTION_FILL = 0x33FFD27A
 /** How far a box may be dragged, in pixels, and still count as a click on empty canvas. */
 private const val BOX_CLICK_SLOP = 3
 
+/** What is being dragged on a [NodeTreeView], see [NodeGraphEditing]. */
 private enum class GraphGesture {
 	/** Nothing of the graph's; the canvas beneath is free to pan. */
 	NONE,
@@ -1708,20 +1563,14 @@ private enum class GraphGesture {
 	/** Pulling a connection out of a port. */
 	CONNECT,
 
-	/** Drawing a selection box across empty canvas - see [NodeGraphEditing.onBoxSelect]. */
+	/** Drawing a selection box, see [NodeGraphEditing.onBoxSelect]. */
 	BOX,
 }
 
-/**
- * Draws the corner control that hands every node back to the automatic layout.
- *
- * A grid contracting to a single point: the nodes, gathered up. Drawn rather than lettered for the
- * reason the fullscreen brackets are - it has to read at twelve pixels over whatever the graph is
- * drawing underneath.
- */
+/** Draws the button that goes back to the automatic layout: a grid drawing together. */
 private fun GuiGraphics.drawTidy(left: Int, top: Int, hovered: Boolean) {
 	val ink = if (hovered) TIDY_INK_HOVERED else TIDY_INK
-	// Four blocks pulled in toward the middle, with a gap left down the centre lines.
+	// Four squares close to the middle, with a gap between them.
 	for (right in booleanArrayOf(false, true)) {
 		for (bottom in booleanArrayOf(false, true)) {
 			val x0 = if (right) left + 7 else left + 3
@@ -1736,40 +1585,27 @@ private const val TIDY_INK = 0xFFB8C4D0.toInt()
 private const val TIDY_INK_HOVERED = 0xFFFFFFFF.toInt()
 
 /**
- * How much wider than its own content a node has to be for a nodule label to fit beside it, in
- * screen pixels.
+ * How much wider than its content a node has to be to fit the labels of its ports, in screen pixels. There's room
+ * for the longest label on both sides, because the content is centred.
  *
- * A label starts [portRadius] + [PORT_LABEL_GAP] screen pixels from the nodule and runs
- * [longestLabel] × [labelScale] from there - the radius is the nodule itself, drawn at the canvas's
- * scale rather than the label's, which is why it cannot simply be folded into the scaled width. The
- * answer is doubled because a node's frame centres what it holds, so room for the longer of the two
- * sides has to be left on both or the shorter side's names still land on the content.
- *
- * @param longestLabel the widest label on either side, in unscaled font pixels
- * @param portRadius the nodule's own drawn radius, in screen pixels
- * @param labelScale what a label is drawn at against the font's own size
+ * @param longestLabel the width of the longest label, before scaling
+ * @param portRadius the radius of a port, in screen pixels
+ * @param labelScale the size labels are drawn at
  */
 fun resolveNodeLabelRoom(longestLabel: Int, portRadius: Int, labelScale: Float): Int =
 	if (longestLabel <= 0) 0 else ((portRadius + PORT_LABEL_GAP + longestLabel * labelScale) * 2).roundToInt()
 
 /**
- * How tall a node has to be for [ports] nodule labels down one edge to clear each other, in screen
- * pixels.
+ * How tall a node has to be for the labels of its ports not to overlap, in screen pixels.
  *
- * Nodules divide an edge into one more part than there are of them (see the placement in
- * [NodeTreeView]), and it is those parts, not the nodules, that have to be a line tall.
- *
- * @param ports how many nodules the busier of the two edges carries
- * @param lineHeight the font's own line height, unscaled
- * @param labelScale what a label is drawn at against the font's own size
+ * @param ports the number of ports on the side that has the most
+ * @param lineHeight the height of a line of text, before scaling
+ * @param labelScale the size labels are drawn at
  */
 fun resolveNodeLabelHeight(ports: Int, lineHeight: Int, labelScale: Float): Int =
 	if (ports <= 0) 0 else ((ports + 1) * (lineHeight * labelScale + PORT_LABEL_GAP)).roundToInt()
 
-/**
- * The size [node] has to be for its own nodule labels to have somewhere to go: extra width beside
- * its content, and a height it cannot go below, both in screen pixels.
- */
+/** The extra width and the least height [node] needs for the labels of its ports, in screen pixels. */
 private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): Pair<Int, Int> {
 	val font = Minecraft.getInstance().font
 	val inputs = editor.inputCount(node).coerceAtLeast(0)
@@ -1780,10 +1616,7 @@ private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): 
 
 	fun widest(count: Int, input: Boolean): Int = named(count, input).maxOfOrNull { font.width(it) } ?: 0
 
-	// Whatever the top of the node is reserving is not room the ports have, so a node carrying an
-	// inset has to be that much taller before its labels have anywhere to go. Counted over the
-	// nodules that carry a name rather than all of them, because the unnamed ones are up in the
-	// reserved strip and want no room of their own down here - see [Canvas.portCenter].
+	// The inset is added to the height. Only ports with a label count, as the others can go next to the title.
 	val inset = ((editor.portInset(node)) * zoom).roundToInt().coerceAtLeast(0)
 	val longest = maxOf(widest(inputs, true), widest(outputs, false))
 	if (longest == 0) return 0 to inset
@@ -1793,14 +1626,7 @@ private fun <T> portRoomFor(editor: NodeGraphEditing<T>, node: T, zoom: Float): 
 		(resolveNodeLabelHeight(labelled, font.lineHeight, zoom * PORT_LABEL_SCALE) + inset)
 }
 
-/**
- * Writes [label] beside the nodule at ([cx],[cy]), on the node's own side of it.
- *
- * Inward rather than outward, because outward is where the wires are: a label out there would be
- * crossed by every connection the port carries. Drawn at the canvas's own zoom, so it grows and
- * shrinks with the node it belongs to rather than staying one size over a graph that is being
- * zoomed away from.
- */
+/** Draws the label of a port, inside the node, where no connectors can cross it. */
 private fun drawPortLabel(
 	guiGraphics: GuiGraphics,
 	label: Component?,
@@ -1824,11 +1650,9 @@ private fun drawPortLabel(
 }
 
 /**
- * Draws one connection nodule as [shape], centred on ([cx],[cy]) with a half-width of [radius].
+ * Draws a port. Drawn row by row and not as a sprite, because its size changes with the zoom.
  *
- * Every shape is drawn by scanning rows and filling a span, rather than by blitting a sprite per
- * shape: a nodule is four pixels across at rest and its radius follows the canvas zoom, so a sprite
- * would have to be authored at one size and resampled at every other.
+ * @param radius half its width
  */
 private fun drawPort(
 	guiGraphics: GuiGraphics,
@@ -1853,8 +1677,7 @@ private fun drawPort(
 			if (half > 0) guiGraphics.fill(cx - half, cy + dy, cx + half, cy + dy + 1, color)
 		}
 
-		// Hollowed by leaving out what a circle one pixel smaller would have covered, so the ring
-		// keeps a filled circle's footprint rather than growing to make room for its own hole.
+		// A circle without the inside of one that's a pixel smaller.
 		PortShape.RING -> for (dy in -r..r) {
 			val outer = sqrt((r * r - dy * dy).toFloat()).roundToInt()
 			if (outer <= 0) continue
@@ -1877,21 +1700,16 @@ private fun drawPort(
 	}
 }
 
-/** What a nodule's own label is written in - dimmer than the node's title, which it must not compete with. */
+/** The colour of port labels, dimmer than a node's title. */
 private const val PORT_LABEL_INK = 0xFF9AA4B0.toInt()
 
-/**
- * How large a nodule's label is drawn against the node's own text.
- *
- * Half. A port name is a note about one socket, not a second title, and a node with four of them
- * would otherwise be mostly labels.
- */
+/** The size of port labels compared to normal text. */
 private const val PORT_LABEL_SCALE = 0.5f
 
 /** How far a nodule's label sits from the nodule, in label pixels. */
 private const val PORT_LABEL_GAP = 2
 
-/** A connection nodule's own radius in content pixels, before zoom. */
+/** The radius of a port in pixels, before zoom. */
 private const val PORT_RADIUS = 2
 
 /** The colour of a connection being pulled but not yet let go. */

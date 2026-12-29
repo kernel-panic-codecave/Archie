@@ -37,59 +37,42 @@ import net.minecraft.resources.ResourceLocation
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * Mutable pan/zoom state for a [PannableCanvas] - create via [rememberPannableCanvasState] to
- * survive recomposition.
- */
+/** The position and zoom of a [PannableCanvas]. Create it with [rememberPannableCanvasState]. */
 @Stable
 class PannableCanvasState {
 	var panX by mutableStateOf(0)
 	var panY by mutableStateOf(0)
 
-	/** Current zoom factor, clamped to [MIN_ZOOM]/[MAX_ZOOM] - `1f` is unzoomed. Set via [zoomBy], not directly, so a change always keeps [zoomBy]'s own cursor-anchored point stationary rather than silently re-centering the view. */
+	/** The zoom, from [MIN_ZOOM] to [MAX_ZOOM]. Change it with [zoomBy]. */
 	var zoom by mutableStateOf(1f)
 		private set
 
 	/**
-	 * Whether this canvas is currently filling the screen.
-	 *
-	 * A canvas inline in a menu is as big as the menu has room for, which for a graph of any size is
-	 * not big. Set this and the same canvas - the same pan, the same zoom, the same content - is
-	 * hosted in a full-screen layer over the screen instead, and clearing it puts it back. The
-	 * corner button [PannableCanvas] draws is what usually does both.
-	 *
-	 * Has no effect on a canvas composed outside a screen that has a
-	 * [net.kernelpanicsoft.archie.gui.layer.LayerStackManager], since there is nowhere to host it.
+	 * Whether the canvas fills the screen. It then moves to a layer of its own, so this only works in Archie's screens.
 	 */
 	var fullscreen by mutableStateOf(false)
 
-	/** This canvas's own absolute screen position, tracked via [Modifier.onGloballyPositioned] each layout pass - [zoomBy] needs it to convert a cursor's screen position into this canvas's own local space. */
+	/** Where the canvas is on the screen, needed to find what's under the mouse. */
 	internal var originX = 0
 	internal var originY = 0
 
 	/**
-	 * The rectangle this canvas currently occupies on screen, as `left, top, width, height`, or
-	 * `null` before it has been laid out.
-	 *
-	 * Public because something outside the composition needs it: a recipe viewer has to be told
-	 * which part of the screen belongs to the canvas so it keeps its own buttons out of it - see
-	 * [CanvasExclusions]. A canvas taken full screen owns the lot, and a viewer that carried on
-	 * drawing over the corner would be taking the clicks meant for it.
+	 * The area the canvas covers, as `left, top, width, height`, or `null` if it hasn't been laid out yet. Used by
+	 * [CanvasExclusions].
 	 */
 	val screenBounds: IntArray?
 		get() = if (viewportWidth <= 0 || viewportHeight <= 0) null
 		else intArrayOf(originX, originY, viewportWidth, viewportHeight)
 
-	/** This canvas's own fixed viewport size in screen pixels, captured each render pass - together with [originX]/[originY], the visible window a caller (see [NodeTreeView]'s own `onVisibilityChanged`) checks a content-space rectangle against to know whether it's actually scrolled into view right now. */
+	/** The size of the visible part, in screen pixels. */
 	internal var viewportWidth = 0
 	internal var viewportHeight = 0
 
 	/**
-	 * Adjusts [zoom] by [delta] (a scroll wheel notch, typically), keeping whatever content point
-	 * currently sits under ([cursorScreenX],[cursorScreenY]) - absolute screen coordinates, e.g. a
-	 * [net.kernelpanicsoft.archie.gui.modifiers.input.ScrollEvent]'s own `mouseX`/`mouseY` -
-	 * visually stationary, the same "zoom toward the cursor" behavior a map or image viewer uses,
-	 * rather than always zooming around the canvas's own top-left corner.
+	 * Changes the zoom by [delta], keeping the point under the mouse in place.
+	 *
+	 * @param cursorScreenX the mouse's position on the screen
+	 * @param cursorScreenY the mouse's position on the screen
 	 */
 	fun zoomBy(delta: Float, cursorScreenX: Int, cursorScreenY: Int) {
 		val newZoom = (zoom + delta).coerceIn(MIN_ZOOM, MAX_ZOOM)
@@ -107,7 +90,7 @@ class PannableCanvasState {
 		const val MIN_ZOOM = 0.4f
 		const val MAX_ZOOM = 2.5f
 
-		/** [zoomBy]'s own default step per scroll notch - see [PannableCanvas]'s own `onScroll` wiring. */
+		/** How much a step of the scroll wheel zooms. */
 		const val ZOOM_STEP = 0.15f
 	}
 }
@@ -116,24 +99,15 @@ class PannableCanvasState {
 fun rememberPannableCanvasState(): PannableCanvasState = remember { PannableCanvasState() }
 
 /**
- * Asks [texture] to be sampled smoothly, or squarely, according to [smooth].
- *
- * Minecraft leaves a GUI texture on nearest sampling, which is right for art drawn at the size it
- * was made and wrong for anything else: shrinking a grid that way keeps whichever pixels the ratio
- * lands on and drops the rest, so lines come and go as the scale moves rather than thinning evenly.
- *
- * Set per draw rather than once at load, because the same texture may be wanted either way, and a
- * texture parameter is cheap beside the blits that follow it.
+ * Sets whether a texture is smoothed when it isn't drawn at its own size. Minecraft doesn't smooth GUI textures, which
+ * makes the lines of a grid come and go as it's scaled. Set each time it's drawn, as another layer may want it
+ * differently.
  */
 private fun smoothWhenResampled(texture: ResourceLocation, smooth: Boolean) {
 	Minecraft.getInstance().textureManager.getTexture(texture).setFilter(smooth, false)
 }
 
-/**
- * How big one tile of [layer] is drawn at [zoom] - see [LayerScaling].
- *
- * At least one pixel, since a tile of none is a division by nothing and a backdrop that vanishes.
- */
+/** The size a tile of [layer] is drawn at, at least one pixel. See [LayerScaling]. */
 fun resolveLayerTileSize(layer: CanvasLayer, zoom: Float): Int {
 	val base = layer.tileSize.coerceAtLeast(1)
 	val factor = when (layer.scaling) {
@@ -144,14 +118,7 @@ fun resolveLayerTileSize(layer: CanvasLayer, zoom: Float): Int {
 	return (base * factor * layer.scale).roundToInt().coerceAtLeast(1)
 }
 
-/**
- * [zoom] halved or doubled until it lands within one doubling of itself - `1f` up to but not
- * including `2f`.
- *
- * What makes [LayerScaling.FRACTAL] cost the same at every zoom: the tile drawn is always between
- * its own size and twice it, however far the canvas has been zoomed, and a tile that is a 2x2 of
- * itself is the same picture at either end.
- */
+/** Doubles or halves [zoom] until it's at least 1 and less than 2, for [LayerScaling.FRACTAL]. */
 private fun foldedIntoOneDoubling(zoom: Float): Float {
 	if (zoom <= 0f || !zoom.isFinite()) return 1f
 	var factor = zoom
@@ -161,33 +128,19 @@ private fun foldedIntoOneDoubling(zoom: Float): Float {
 }
 
 /**
- * Where [layer] samples from: how far its texture is shifted, wrapped into one tile.
+ * How far a layer's texture is shifted, within one tile.
  *
- * In doubles, and wrapped only at the end - a drift is pixels per second against a clock that has
- * been running since the game started, and folding that into a float would have the slowest layers
- * stepping rather than sliding after an hour.
- *
- * An offset is applied in the texture's own space while what is drawn through it has already been
- * turned, so a turned layer's motion follows its own angle. [ParallaxStyle.ORTHOGONAL] turns the
- * pan by the same amount first, at which point the two cancel and panning moves the layer square to
- * the screen. Only the pan: a drift is the layer's own movement and keeps the layer's own axes.
- * Turned before wrapping, since turning mixes the two axes and only the result is periodic.
- *
- * @param panX how far the canvas has been panned, in pixels.
- * @param panY as [panX], vertically.
- * @param seconds how long the drift has been running.
- * @param zoom what the canvas is zoomed to, which decides how big a tile is - see
- *   [resolveLayerTileSize]. An offset wraps within one tile, so it has to be the same tile the
- *   layer is actually drawn at or the backdrop slides against itself.
- * @return the `u` and `v` offsets, each within one tile.
+ * @param panX how far the canvas has been moved, in pixels
+ * @param panY how far the canvas has been moved, in pixels
+ * @param seconds the time, for layers that drift. A double, as a float would become too coarse to move them smoothly.
+ * @param zoom the canvas's zoom, which the size of a tile can depend on
+ * @return the shift along `u` and `v`
  */
 fun resolveLayerOffset(layer: CanvasLayer, panX: Int, panY: Int, seconds: Double, zoom: Float = 1f): FloatArray {
 	val size = resolveLayerTileSize(layer, zoom)
 	val panU = -(panX * layer.parallax).toDouble()
 	val panV = -(panY * layer.parallax).toDouble()
-	// Only the pan is turned. A drift is the layer's own movement and belongs to the layer's own
-	// axes - a starfield rises the way it is angled - while panning is the viewer moving, which an
-	// orthogonal layer answers squarely however it happens to be turned.
+	// The shift is along the texture's axes, so turn the pan to match. The drift is meant to follow them.
 	val turned = layer.parallaxStyle == ParallaxStyle.ORTHOGONAL && layer.rotation != 0f
 	val radians = if (turned) Math.toRadians(layer.rotation.toDouble()) else 0.0
 	val alongU = if (turned) panU * cos(radians) - panV * sin(radians) else panU
@@ -198,111 +151,46 @@ fun resolveLayerOffset(layer: CanvasLayer, panX: Int, panY: Int, seconds: Double
 	)
 }
 
-/**
- * Which way a [CanvasLayer] moves when the canvas is panned.
- *
- * Only matters for a layer that is also turned ([CanvasLayer.rotation]). The offset a pan produces
- * is applied in the texture's own space, while what is drawn through it has been turned - so by
- * default a layer's motion is turned with it.
- */
+/** Which way a turned [CanvasLayer] moves when the canvas is moved. */
 enum class ParallaxStyle {
-	/**
-	 * The layer moves along its own axes, so a turned layer slides at an angle to the pan.
-	 *
-	 * What a stack of one texture at several angles wants: each layer drifting its own way is half
-	 * of why the stack reads as depth rather than as one picture repeated.
-	 */
+	/** Along its own axes, so at an angle. With several layers at different angles this adds depth. */
 	RELATIVE,
 
-	/**
-	 * Panning moves the layer with the camera whatever angle it is drawn at.
-	 *
-	 * The pan is turned to match the sampling before it is applied, so the two cancel: the texture
-	 * stays turned and follows the viewport squarely. For a backdrop whose pattern should be angled
-	 * but which should not appear to slide sideways when the canvas is dragged straight.
-	 *
-	 * [CanvasLayer.driftX]/[CanvasLayer.driftY] are unaffected either way - a drift is the layer's
-	 * own movement, and a turned layer drifts the way it is turned.
-	 */
+	/** With the canvas, whatever its angle. Its drift still follows its own axes. */
 	ORTHOGONAL,
 }
 
-/**
- * Whether a [CanvasLayer] grows and shrinks with the canvas's zoom, and how.
- *
- * A backdrop is not content, so following the zoom is a choice rather than the obvious answer: a
- * starfield is meant to be far away and should barely move, while a grid drawn to measure the thing
- * in front of it stops measuring anything the moment the two disagree.
- */
+/** How the zoom affects a [CanvasLayer]. */
 enum class LayerScaling {
-	/**
-	 * The layer is drawn at its own size whatever the zoom.
-	 *
-	 * Right for anything standing in for distance - a backdrop that ignores the zoom reads as
-	 * something too far off for the zoom to reach.
-	 */
+	/** Not at all, for something far away. */
 	NONE,
 
 	/**
-	 * One tile grows exactly as the content does.
-	 *
-	 * What a grid wants over any zoom a player is likely to sit at: a square behind a node stays
-	 * the same square behind that node. Taken far enough it runs out either way - tiles become
-	 * single pixels zoomed out, or fill the viewport zoomed in - which is what [FRACTAL] is for.
+	 * It grows and shrinks with the content, for a grid. Zoomed out very far, the tiles become single pixels. [FRACTAL]
+	 * avoids that.
 	 */
 	LINEAR,
 
 	/**
-	 * As [LINEAR], but folded back into one doubling, so it never runs out.
-	 *
-	 * Only sound where a tile is a 2x2 of itself - a plain grid is - because what is really drawn
-	 * is the tile at some power of two of its size, chosen so what is on screen is always between
-	 * one tile and two. A pattern that is its own quadrant cannot show where that choice changed,
-	 * so the layer scales with the content forever at a constant cost.
-	 *
-	 * A tile that is only roughly its own quadrant - a grid whose lines are weighted by depth, say
-	 * - will show its weights shift by one step as each doubling is crossed. Still continuous,
-	 * still cheap, but no longer invisible.
+	 * Like [LINEAR], but tiles are never drawn smaller than their own size or more than twice as large. The texture has to
+	 * look the same as four smaller copies of itself, as a plain grid does, or there's a jump each time the zoom doubles.
 	 */
 	FRACTAL,
 }
 
 /**
- * One layer of a [PannableCanvas]'s backdrop: a tiling texture, how fast it moves, and what it is
- * tinted.
+ * A background layer of a [PannableCanvas]. Several layers moving at different speeds give a sense of depth.
  *
- * Several of these stacked are how a canvas gets depth. Each moves at its own [parallax] rate, so a
- * distant layer trails a near one as the canvas is panned; each may also [driftX]/[driftY] on its
- * own, which is what a starfield needs - stars move because they are stars, not only because the
- * player dragged something.
- *
- * @property texture tiled across the whole viewport, sampled with wrapping.
- * @property tint packed ARGB applied to [texture]. Its **alpha is how much of this layer reaches
- *   the screen**, so a stack is composited by tinting rather than by any separate opacity. `-1`
- *   draws the texture unmodified and fully opaque, which for an [BlitBlend.ALPHA] layer above the
- *   first means hiding everything below it.
- * @property blend how this layer combines with the ones under it. [BlitBlend.ADDITIVE] is what a
- *   starfield wants - several dim layers summing into a bright one - and is how vanilla's own end
- *   portal gets its depth out of one texture.
- * @property rotation how far this layer's texture is turned, clockwise in degrees. The drawn area
- *   does not move; what shows through it turns. Layers at different angles stop a stack of one
- *   texture reading as the same picture at several sizes.
- * @property tileSize also this layer's **scale**: the texture is sampled with wrapping at this
- *   period, so a larger value draws it bigger and a smaller one repeats it more often. Stacking one
- *   texture at several sizes is half of what makes a backdrop read as deep.
- * @property parallax how fast this layer moves relative to the content - `1f` is exact lockstep,
- *   below that trails behind, `0f` pins it to the viewport, and above `1f` runs ahead of the
- *   content the way something between the viewer and the page would.
- * @property driftX how fast this layer slides right on its own, in pixels per second, regardless of
- *   panning. Negative slides left.
- * @property driftY as [driftX], downward.
- * @property scale how big a tile is drawn relative to [tileSize], before any zoom scaling. Kept
- *   apart from [tileSize] because that is what the texture *is* - halving it to draw the layer
- *   smaller tells this canvas the art is 16 pixels when it is 32, and the one thing that could
- *   smooth the resampling is knowing it is happening at all.
- * @property parallaxStyle whether *panning* moves this layer along its own angle or the screen's -
- *   see [ParallaxStyle]. Never affects [driftX]/[driftY], which are the layer's own movement and
- *   always follow the angle it is drawn at.
+ * @property texture the texture, repeated over the whole canvas
+ * @property tint a colour to multiply it with, as ARGB. The alpha is the layer's opacity.
+ * @property blend how it's combined with the layers below. [BlitBlend.ADDITIVE] suits stars.
+ * @property rotation how far it's turned clockwise, in degrees
+ * @property tileSize the size of the texture, in pixels
+ * @property parallax how fast it moves compared to the content: 1 for the same speed, 0 for not at all
+ * @property driftX how fast it moves right by itself, in pixels per second
+ * @property driftY how fast it moves down by itself, in pixels per second
+ * @property scale how large it's drawn compared to [tileSize]
+ * @property parallaxStyle which way it moves with the canvas, if it's turned
  */
 data class CanvasLayer(
 	val texture: ResourceLocation,
@@ -319,30 +207,13 @@ data class CanvasLayer(
 ) {
 	companion object {
 		/**
-		 * The end portal's own backdrop, as canvas layers: the void, and fifteen starfields summed
-		 * over it.
+		 * The background of the end portal: the sky and 15 layers of stars. The colours, sizes and angles are those of
+		 * Minecraft's shader, `rendertype_end_portal.fsh`. That's 16 layers to draw, which is fine for a screen.
 		 *
-		 * Taken from the shader vanilla draws that effect with
-		 * (`assets/minecraft/shaders/core/rendertype_end_portal.fsh`) rather than approximated -
-		 * its colour table, its per-layer scale, and its per-layer rotation, so a canvas using this
-		 * reads as that effect and not as something resembling it. The two departures are both
-		 * because this is a pannable canvas and that is a block face: the drift is expressed per
-		 * second rather than against the shader's own clock, and the layers are given a parallax
-		 * spread so panning across them reads as depth. Pass `parallax = 0f` for neither.
-		 *
-		 * Every starfield pans [ParallaxStyle.ORTHOGONAL]ly: the angles are there to stop one
-		 * texture reading as itself repeated, and dragging the canvas should not send the stack
-		 * sliding fifteen different ways. Each layer still rises along its own angle, which is the
-		 * drift, and is what the effect is made of.
-		 *
-		 * Sixteen blits. Cheap for a screen, and not something to put behind a world.
-		 *
-		 * @param parallax how much the nearest layer trails the content; the rest are spread below
-		 *   it. `0f` pins the whole stack to the viewport, which is what the portal itself does.
+		 * @param parallax how fast the nearest layer moves compared to the content, with the others slower. 0 for none.
 		 */
 		fun endPortal(parallax: Float = 0.45f): List<CanvasLayer> = buildList {
-			// The void first, laid down plainly - the shader seeds its own colour with one sample of
-			// this before the loop it then adds into.
+			// The shader starts with the sky and adds the stars to it.
 			add(
 				CanvasLayer(
 					texture = END_SKY,
@@ -352,8 +223,7 @@ data class CanvasLayer(
 				),
 			)
 			for (layer in 1..END_PORTAL_LAYERS) {
-				// The shader's own scale, inverted: it scales the *sampling*, so a larger number
-				// there covers more texture and draws smaller stars - which here is a shorter tile.
+				// The shader scales the coordinates, so a larger number means smaller stars.
 				val scale = (4.5f - layer / 4f) * 2f
 				add(
 					CanvasLayer(
@@ -364,33 +234,26 @@ data class CanvasLayer(
 						driftY = -(2f + layer / 1.5f) * 1.5f,
 						rotation = (layer * layer * 4321f + layer * 9f) * 2f,
 						blend = BlitBlend.ADDITIVE,
-						// The angles are here so one starfield does not read as itself repeated;
-						// they should not also send the stack fifteen ways when the canvas is
-						// dragged. The rise is the drift, and keeps each layer's own angle.
+						// Or each layer would slide a different way when the canvas is moved.
 						parallaxStyle = ParallaxStyle.ORTHOGONAL,
 					),
 				)
 			}
 		}
 
-		/** The void behind the portal - vanilla's `Sampler0`. */
+		/** The end portal's sky. */
 		val END_SKY: ResourceLocation = ResourceLocation.withDefaultNamespace("textures/environment/end_sky.png")
 
-		/** The starfield the portal is stacked out of - vanilla's `Sampler1`, black but for its stars. */
+		/** The end portal's stars, on black. */
 		val END_PORTAL: ResourceLocation = ResourceLocation.withDefaultNamespace("textures/entity/end_portal.png")
 
-		/** How many starfields the portal stacks - vanilla's own `EndPortalLayers` at full detail. */
+		/** How many layers of stars the end portal has. */
 		const val END_PORTAL_LAYERS = 15
 
-		/** What [END_PORTAL] is sampled at when the shader's own scale is `1`. */
+		/** The size of [END_PORTAL] at the shader's scale of 1. */
 		private const val END_PORTAL_TILE = 2048f
 
-		/**
-		 * The portal's per-layer colours, packed RGB, in the shader's own order.
-		 *
-		 * Each is multiplied into that layer's sample and added, so they are far darker than they
-		 * look: the brightness comes from fifteen of them summing, not from any one.
-		 */
+		/** The colour of each layer of stars, as RGB. They're dark because the layers are added up. */
 		private val END_PORTAL_COLORS = intArrayOf(
 			0x06191C, 0x031817, 0x071A1A, 0x0C1C1D,
 			0x111E19, 0x101620, 0x161D2A, 0x192717,
@@ -401,42 +264,23 @@ data class CanvasLayer(
 }
 
 /**
- * A fixed-size viewport ([modifier]'s own size) over a single, arbitrarily large child, panned by
- * click-dragging anywhere inside it - the same "pan around a graph" interaction the vanilla
- * advancements screen (and Thaumcraft's Thaumonomicon, and quest-book mods generally) uses, built
- * on the same [Layout]/[Renderer] primitives [Scrollable] is, minus the scrollbar/lerp animation
- * ([NodeTreeView]'s node graph pans 1:1 with the drag, not eased). Content outside the viewport is
- * clipped via a scissor, matching how [Scrollable] hides its own overflowed content.
+ * A view of something larger, which can be dragged around and zoomed with the scroll wheel.
  *
- * The scroll wheel adjusts [PannableCanvasState.zoom] by [PannableCanvasState.ZOOM_STEP] per
- * notch, anchored on the cursor (see [PannableCanvasState.zoomBy]) - [content] itself decides what
- * "zoom" actually means for whatever it draws ([PannableCanvas] only owns the shared `zoom`
- * number/pan-math, not any particular rendering of it); [NodeTreeView] is the one consumer that
- * currently does anything with it.
+ * The canvas only keeps track of the zoom. The content has to apply it, as [NodeTreeView] does.
  *
- * @param modifier Sizes and places the canvas - see [panelTexture] for what it applies to.
- * @param state The pan, zoom and full-screen state, held by the caller so it can reset them.
- * @param backgroundLayers The backdrop, drawn back to front and tiled across the whole viewport -
- *   the same "infinite paper" behind Thaumonomicon-style guide/skill-tree screens, and with several
- *   layers the depth those screens only imply. See [CanvasLayer]. A plain, unmoving background
- *   belongs on [modifier] instead (e.g. via [Panel]/[Surface]); a layer given here moves.
- * @param panelTexture/[panelVariant] A themed [Surface] frame drawn over the whole viewport (see
- *   [Surface]'s own `drawOverContent`), wrapping every [PannableCanvas] in a bordered panel by
- *   default. [modifier] applies to this outer frame. Pass `panelVariant = null` to opt out.
- * @param panelContentPadding How far the pannable viewport sits inset from [panelVariant]'s own
- *   edge, so its own corners don't peek through the border's transparent rounded corners. Ignored
- *   when [panelVariant] is `null`. Defaults to this theme's own nine-slice border thickness.
- * @param gestures Input handlers for the viewport itself, run after its corner buttons and ahead
- *   of its own pan and background click: a handler here that consumes a press or drag keeps it from
- *   panning. Unlike [modifier], these go with the viewport when it fills the screen, so this is
- *   where a caller's hover and key handling belong - and where anything that must reach empty
- *   canvas does, since [content] is only as big as itself.
- * @param onBackgroundClick Called for a click on the canvas that nothing inside claimed: with the
- *   button, where it landed on screen, and where in [content]'s own coordinates. A left press counts
- *   only if it did not travel, since one that did was a pan; any other button counts on the press.
- * @param fullscreenButton Whether the corner offers a button that fills the screen with the canvas.
- * @param extraButtons More corner buttons, drawn beside the full-screen one - see [CanvasButton].
- * @param content The single child being panned over, drawn at its own size.
+ * @param modifier sets the size and position
+ * @param state the position and zoom
+ * @param backgroundLayers the background, starting at the back. For one that doesn't move, use [modifier].
+ * @param panelTexture the theme texture of the frame
+ * @param panelVariant the variant of the frame, or `null` for no frame
+ * @param panelContentPadding the space between the frame and the canvas, which keeps it out of rounded corners
+ * @param gestures input handlers for the canvas, called before its own. If one consumes a press, the canvas isn't
+ *   dragged. Unlike [modifier], these also work in full screen.
+ * @param onBackgroundClick called when the canvas is clicked where nothing else takes it, with the button and the point
+ *   both on the screen and in the content. The left button only counts if the mouse didn't move.
+ * @param fullscreenButton whether there's a button for full screen
+ * @param extraButtons more buttons for the corner
+ * @param content what's on the canvas
  */
 @Composable
 fun PannableCanvas(
@@ -453,22 +297,14 @@ fun PannableCanvas(
 	content: @Composable () -> Unit,
 ) {
 	val currentGestures by rememberUpdatedState(gestures)
-	// Where the press landed, so a release can tell a click from the end of a pan - the two begin
-	// identically and only the distance travelled separates them.
+	// To tell a click from a drag when the button is released.
 	val pressOrigin = remember { intArrayOf(0, 0) }
 	val pressed = remember { booleanArrayOf(false) }
-	// Read by the renderer and the press handler, which both run outside composition - so the
-	// decision is stored rather than closed over.
+	// Stored, because drawing and input happen outside composition.
 	val showToggle = remember { booleanArrayOf(false) }
-	// The corner strip, right to left: whatever the caller supplied, then the fullscreen toggle
-	// nearest the edge. Rebuilt each composition and read by the renderer and the press handler,
-	// which both run outside it.
+	// The corner buttons, from right to left. Stored for the same reason.
 	val cornerButtons = remember { mutableListOf<CanvasButton>() }
-	// Where each corner button was last actually drawn, in screen coordinates, recorded by the
-	// renderer and read by the press handler. The two used to derive that rectangle separately - the
-	// renderer from its own draw position, the handler from the canvas's tracked origin - and in a
-	// full-screen layer those disagree, which left the button visibly hovering and refusing to be
-	// clicked. Sharing one rectangle makes drawn and clickable the same thing by construction.
+	// Where each button was last drawn. Clicks are checked against this, so that they can't disagree.
 	val cornerRects = remember { mutableListOf<IntArray>() }
 	val inset = if (panelVariant != null) panelContentPadding else 0
 	val measurePolicy = remember(inset) {
@@ -509,12 +345,7 @@ fun PannableCanvas(
 					for (layer in backgroundLayers)
 					{
 						val size = resolveLayerTileSize(layer, state.zoom)
-						// A tile drawn at anything but its own size is being resampled, and with
-						// nearest sampling a grid's own lines are what goes missing: a one-pixel
-						// line survives or vanishes depending on where the ratio happens to put
-						// it, which is why it shimmers at some scales and not others. Asking for
-						// it smoothly costs a texture parameter and keeps every line present at
-						// every size.
+						// Without smoothing, thin lines disappear at some sizes.
 						smoothWhenResampled(layer.texture, size != layer.tileSize.coerceAtLeast(1))
 						val offset = resolveLayerOffset(layer, state.panX, state.panY, elapsed, state.zoom)
 						val u = offset[0]
@@ -557,17 +388,14 @@ fun PannableCanvas(
 				}
 			},
 			modifier = canvasModifier
-				// Panned-off content is scissored away; clip its input to match - see ClipToBoundsModifier.
+				// What's cut off shouldn't be clickable either.
 				.clipToBounds()
 				.onGloballyPositioned { state.originX = it.x; state.originY = it.y }
 				.onPointerEvent<UINode>(PointerEventType.PRESS) { _, event ->
 					val pressX = event.mouseX.toInt()
 					val pressY = event.mouseY.toInt()
 
-					// [state.originX]/[originY], never the node's own x/y: those are relative to the
-					// parent, and every mouse coordinate here is absolute. Hit-testing against the
-					// relative pair is what made the corner button hover (drawn from the absolute
-					// render position) but refuse to be clicked.
+					// Use the position on the screen. The node's own is relative to its parent.
 					for ((index, rect) in cornerRects.withIndex()) {
 						val corner = cornerButtons.getOrNull(index) ?: continue
 						if (pressX >= rect[0] && pressX < rect[0] + FULLSCREEN_BUTTON_SIZE &&
@@ -592,25 +420,19 @@ fun PannableCanvas(
 					val pressX = event.mouseX.toInt()
 					val pressY = event.mouseY.toInt()
 					val handler = onBackgroundClick ?: return@onPointerEvent
-					// Only the left button pans, so every other button's press is already a complete
-					// click and there is nothing to wait for. Waiting for its release instead is what
-					// left a right-click doing nothing: a release is only reliably delivered to
-					// whatever claimed the press, and this press is deliberately left unclaimed so
-					// the pan can have it.
+					// Other buttons don't drag, so a press is a click. Don't wait for the release, which may only go to
+					// whatever took the press.
 					if (event.button != MouseButton.LEFT) {
 						handler(event.button, pressX, pressY, pressX - state.originX - state.panX, pressY - state.originY - state.panY)
 						event.consume()
 						return@onPointerEvent
 					}
-					// A left press is only a *candidate* click - consuming it would take it away from
-					// the pan that usually follows - so it is judged on release by how far it moved.
+					// Could be a click or a drag, so don't consume it. Decided on release.
 					pressed[0] = true
 					pressOrigin[0] = pressX
 					pressOrigin[1] = pressY
 				}
-				// GLOBAL_RELEASE with its own bounds check rather than the bounded RELEASE: the
-				// press was deliberately left unconsumed so the pan could have it, and a release is
-				// only reliably delivered to whatever claimed the press.
+				// Global, because the press wasn't consumed and a normal release might not arrive.
 				.onPointerEvent<UINode>(PointerEventType.GLOBAL_RELEASE) { canvasNode, event ->
 					val handler = onBackgroundClick
 					if (handler == null || !pressed[0]) return@onPointerEvent
@@ -650,14 +472,10 @@ fun PannableCanvas(
 	cornerButtons += extraButtons
 
 	/**
-	 * The canvas and the panel frame around it.
+	 * The canvas with its frame.
 	 *
-	 * The corner button is **not** a laid-out sibling here. It is drawn by the canvas itself, in
-	 * viewport coordinates, and hit-tested in the canvas's own press handler - see
-	 * [drawFullscreenToggle]. Laying it out instead means asking a [Box] to align a 12px child
-	 * against a child that sizes itself from its content, and a canvas's content is the whole graph:
-	 * the box grows to the graph's width and the button lands off the far edge of it rather than in
-	 * the panel's corner. Drawing it needs no layout to agree with anything.
+	 * The corner buttons are drawn by the canvas and aren't widgets. A widget would be aligned to the whole content, which
+	 * can be much larger than the view.
 	 */
 	val framed: @Composable (Modifier) -> Unit = { frameModifier ->
 		if (panelVariant != null) {
@@ -669,9 +487,7 @@ fun PannableCanvas(
 		}
 	}
 
-	// The canvas itself is composed in exactly one place at a time. Full-screen, that place is the
-	// layer; what stays behind inline is an empty box of the same size, so the menu around it does
-	// not collapse and reflow while the canvas is away.
+	// In full screen the canvas is in its own layer. An empty box keeps its place in the menu.
 	if (state.fullscreen && canGoFullscreen) {
 		Box(modifier = modifier) {}
 	} else {
@@ -681,8 +497,7 @@ fun PannableCanvas(
 	DisposableEffect(state.fullscreen, layerManager) {
 		if (!state.fullscreen || layerManager == null) return@DisposableEffect onDispose { }
 		val dismiss = layerManager.push {
-			// No key handling here. The screen itself takes escape and closes outright, so a
-			// full-screen canvas is left the way it was entered: with its own corner button.
+			// Escape closes the whole screen, so leaving full screen is up to the corner button.
 			Box(modifier = Modifier.fillMaxSize()) {
 				framed(Modifier.fillMaxSize())
 			}
@@ -692,25 +507,16 @@ fun PannableCanvas(
 }
 
 /**
- * Draws the corner control that takes a [PannableCanvas] full screen and back, at [left]/[top] in
- * screen coordinates.
+ * Draws the full screen button: four corner brackets, pointing outwards to enlarge and inwards to go back. The font's
+ * symbols for this aren't in every resource pack.
  *
- * Four corner brackets rather than a glyph: it has to read at twelve pixels over whatever the graph
- * happens to be drawing underneath, and the font's own fullscreen glyphs are not in every resource
- * pack. Brackets pointing outward mean "make this bigger" and inward "put it back", the same idiom
- * a video player uses.
- *
- * @param expanded whether the canvas is currently full screen, which is what the brackets say.
- * @param hovered whether the pointer is over it, which brightens it.
+ * @param expanded whether the canvas is in full screen
+ * @param hovered whether the mouse is over it
  */
 private fun GuiGraphics.drawFullscreenToggle(left: Int, top: Int, expanded: Boolean, hovered: Boolean) {
 	val size = FULLSCREEN_BUTTON_SIZE
 	val ink = if (hovered) TOGGLE_INK_HOVERED else TOGGLE_INK
-	// Both states draw the same four L-brackets with their arms running inward; what differs is how
-	// far in the corners sit. Hugging the plate's own corners reads as "fill the screen", pulled
-	// toward the middle as "shrink back". Varying the *position* rather than the direction is what
-	// keeps every arm inside the plate - arms running outward from an inset corner fall off the edge
-	// and get clipped, which is how this came out showing the wrong one of the pair.
+	// The brackets move towards the middle instead of pointing the other way, which wouldn't fit.
 	val inset = if (expanded) TOGGLE_INSET_EXPANDED else TOGGLE_INSET_COLLAPSED
 	for (right in booleanArrayOf(false, true)) {
 		for (bottom in booleanArrayOf(false, true)) {
@@ -725,22 +531,17 @@ private fun GuiGraphics.drawFullscreenToggle(left: Int, top: Int, expanded: Bool
 }
 
 /**
- * One control in a [PannableCanvas]'s corner strip.
+ * A button in the corner of a [PannableCanvas].
  *
- * The caller paints its glyph and says what a click does; the canvas owns where it sits, its plate
- * and its hover state - so a strip of them lines up without each caller working out the geometry,
- * and none of them has to survive being laid out against a canvas that sizes itself from its
- * content.
- *
- * @property draw paints the glyph inside the square at `left`/`top`, in screen coordinates.
- * @property onClick what a press on it does.
+ * @property draw draws its icon, given the left and top edge on the screen
+ * @property onClick called when it's clicked
  */
 class CanvasButton(
 	val draw: GuiGraphics.(left: Int, top: Int, hovered: Boolean) -> Unit,
 	val onClick: () -> Unit,
 )
 
-/** A corner button's own plate, dark enough to read against a busy graph. */
+/** The background of a corner button. */
 private const val TOGGLE_BACKGROUND = 0xA0101418.toInt()
 
 private const val TOGGLE_BACKGROUND_HOVERED = 0xC0202832.toInt()
@@ -749,7 +550,7 @@ private const val TOGGLE_INK = 0xFFB8C4D0.toInt()
 
 private const val TOGGLE_INK_HOVERED = 0xFFFFFFFF.toInt()
 
-/** How far each bracket's corner sits in from the plate's edge while collapsed - hard against it. */
+/** How far the brackets are from the edge when not in full screen. */
 private const val TOGGLE_INSET_COLLAPSED = 1
 
 /** The same while expanded, pulled toward the middle so the pair reads as "shrink". */
@@ -758,16 +559,12 @@ private const val TOGGLE_INSET_EXPANDED = 3
 /** How long each bracket arm runs from its corner. */
 private const val TOGGLE_ARM = 4
 
-/** How far [drawFullscreenToggle] sits in from the viewport's own top-right corner. */
+/** How far the corner buttons are from the edge of the canvas. */
 private const val FULLSCREEN_BUTTON_INSET = 2
 
-/** [drawFullscreenToggle]'s own square size. */
+/** The size of a corner button. */
 private const val FULLSCREEN_BUTTON_SIZE = 12
 
-/**
- * How far a press may travel and still count as a click rather than the start of a pan - see
- * [PannableCanvas]'s own background click handling. A pan that happens to end where it started is
- * still a pan, but nothing done by hand lands inside this margin by accident.
- */
+/** How far the mouse can move during a press for it to still be a click. */
 private const val CLICK_SLOP = 2
 

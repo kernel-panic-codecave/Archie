@@ -18,29 +18,18 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.entity.BlockEntityType
 
 /**
- * Exposes [ArchieItemStorage]/[ArchieFluidStorage]/[ArchieEnergyStorage] to third-party mods'
- * pipes/hoppers/etc, by registering against Common Storage Lib's [ItemApi]/[FluidApi]/[EnergyApi]
- * `BLOCK` lookups - which are, unlike a lookup you'd build yourself via [BlockLookup.create], the
- * real, already-canonical singletons Common Storage Lib itself wires straight through to each
- * platform's native capability system (Fabric Transfer API's `ItemStorage.SIDED`/`FluidStorage.SIDED`,
- * NeoForge's `Capabilities.ItemHandler.BLOCK`/`Capabilities.FluidHandler.BLOCK`). Registering here
- * makes a block entity's storage visible to *any* mod querying those native systems directly - no
- * dependency on Common Storage Lib (or Archie) required on the consuming side.
- *
- * Deliberately explicit opt-in, not wired into [net.kernelpanicsoft.archie.serialization.NBTHolder.itemField]/
- * `fluidField`/`energyField`: registration must happen exactly once per [BlockEntityType], while
- * those field delegates run once per block entity *instance* (inside its constructor) - auto-registering
- * from there would either re-register redundantly per instance or need awkward static bookkeeping.
- * Call these once, at registration time, next to your `DeferredRegister`/`RegistrySupplier` declarations:
- *
+ * Lets other mods' pipes and hoppers use a block entity's storages. Call these once for each block entity
+ * type, when your mod starts:
  * ```kotlin
- * object BlockEntities : ADeferredRegistryHolder<BlockEntityType<*>>(MyMod.MOD, Registries.BLOCK_ENTITY_TYPE) {
- *     val TANK by register("tank") { BlockEntityType.Builder.of(::TankBlockEntity, MyBlocks.TANK).build(null) }
+ * object MyBlockEntities : ADeferredRegistryHolder<BlockEntityType<*>>(MyMod.MOD, Registries.BLOCK_ENTITY_TYPE) {
+ *     val TANK = register("tank") { BlockEntityType.Builder.of(::TankBlockEntity, MyBlocks.TANK).build(null) }
  * }
  *
- * // In mod init, after BlockEntities.init():
- * BlockEntities.TANK.exposeFluidStorage { tank -> tank.fluid }
+ * MyBlockEntities.TANK.exposeFluidStorage { tank, side -> tank.fluid }
  * ```
+ * The storages are registered with Common Storage Lib's [ItemApi], [FluidApi] and [EnergyApi], which pass
+ * them on to Fabric's Transfer API and NeoForge's capabilities. Other mods don't need Archie or Common
+ * Storage Lib to see them.
  */
 @Suppress("unused")
 object ArchieCapabilityExposure
@@ -76,9 +65,8 @@ fun <T : BlockEntity> BlockEntityType<T>.exposeEnergyStorage(selector: (T) -> Va
 }
 
 /**
- * Shared implementation: [BlockLookup] only supports registering by [BlockEntityType] via the
- * [BlockLookup.BlockRegistrar] callback handed to [BlockLookup.onRegister] - `registerSelf` (the
- * more direct-looking method) only accepts a `Block`-keyed getter, not a block-entity-keyed one.
+ * Registers [selector] with a lookup. It goes through [BlockLookup.onRegister] because `registerSelf` only
+ * accepts blocks.
  */
 @Suppress("UNCHECKED_CAST")
 private fun <T : BlockEntity, S> BlockEntityType<T>.exposeToBlockLookup(
@@ -93,10 +81,7 @@ private fun <T : BlockEntity, S> BlockEntityType<T>.exposeToBlockLookup(
     }
 }
 
-// ── RegistrySupplier convenience overloads ──────────────────────────────────────────────────
-// So these can be chained right where the type is declared, without waiting for a separate
-// registration-time call site. Architectury's RegistrySupplier.listen(...) already guarantees the
-// callback runs once the entry is actually registered.
+// For a RegistrySupplier: these wait until the entry is registered, so they can be called right away.
 
 fun <T : BlockEntity> RegistrySupplier<BlockEntityType<T>>.exposeItemStorage(selector: (T, Direction?) -> CommonStorage<ItemResource>?) =
     listen { it.exposeItemStorage(selector) }
@@ -116,11 +101,8 @@ fun <T : BlockEntity> RegistrySupplier<BlockEntityType<T>>.exposeEnergyStorage(s
 fun <T : BlockEntity> RegistrySupplier<BlockEntityType<T>>.exposeEnergyStorage(selector: (T) -> ValueStorage?) =
     listen { it.exposeEnergyStorage(selector) }
 
-// ── Item-in-item exposure (stretch) ─────────────────────────────────────────────────────────
-// Unlike the BLOCK lookups above, ItemApi.ITEM has no equivalent native-platform bridge - it's
-// registered under Common Storage Lib's own mod id, so this is only visible to other mods that
-// also depend on Common Storage Lib and query this exact same field. Still useful: it makes a
-// backpack/bag's own storage pipe-accessible (by other CSL-aware mods) even while its GUI is closed.
+// Items. ItemApi.ITEM isn't connected to either loader's own system, so only mods that use Common
+// Storage Lib can see these.
 
 /** Exposes this item's [ArchieItemStorage] (e.g. a bag/backpack's contents) to [ItemApi.ITEM]. */
 fun Item.exposeItemStorage(selector: (ItemStack, ItemContext) -> CommonStorage<ItemResource>?) {

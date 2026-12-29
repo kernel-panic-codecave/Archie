@@ -8,14 +8,9 @@ import org.jetbrains.annotations.ApiStatus
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * The moment every model has been baked, on both loaders: what a mod hooks to put a model built in
- * code in place of a block's own, or to wrap one that is already there.
- *
- * Runs on every resource reload, once all models are baked and before any block state is matched to
- * one - NeoForge's `ModelEvent.ModifyBakingResult`, and the same point in Fabric's model loading.
- * Handlers run in registration order over one shared [BakeContext]. Once they have all run, every
- * [DataModel] in the result is put behind its loader's adapter, so a model drawing from its block
- * entity's [ModelDataSource] works wherever it ended up.
+ * Lets you add or replace models from code, each time resources are reloaded. Handlers run in the order they
+ * were registered, after models are baked and before they're assigned to block states. They can use a
+ * [DataModel] for any of them.
  */
 object ModelBakeEvents {
 	private val handlers = CopyOnWriteArrayList<(BakeContext) -> Unit>()
@@ -29,10 +24,9 @@ object ModelBakeEvents {
 	}
 
 	/**
-	 * Runs every handler over [models] - the baked result, keyed as the game looks models up - then
-	 * puts each [DataModel] behind its loader's adapter. Called by each loader's own hook.
+	 * Runs the handlers on [models] and wraps every [DataModel] for the current loader.
 	 *
-	 * @param sprites looks up a texture in its stitched atlas
+	 * @param sprites looks up a texture's sprite
 	 */
 	@ApiStatus.Internal
 	fun bake(models: MutableMap<ModelResourceLocation, BakedModel>, sprites: (Material) -> TextureAtlasSprite) {

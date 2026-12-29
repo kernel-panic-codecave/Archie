@@ -19,15 +19,12 @@ import java.util.stream.LongStream
 import java.util.stream.Stream
 
 /**
- * Mojang [DynamicOps] implementations for the tree formats used elsewhere in this package
- * ([kotlinx.serialization.json.JsonElement], [net.peanuuutz.tomlkt.TomlElement], and knbt's
- * [net.benwoodworth.knbt.NbtTag]), so [com.mojang.serialization.Codec]s can operate on them
- * directly. Registered with [SerializationManager] and used internally by [SerializerCodec]
- * and [CodecSerializer]; not usually needed directly.
+ * [DynamicOps] for the tree types of kotlinx.serialization, tomlkt and knbt, which let a
+ * [Codec][com.mojang.serialization.Codec] read and write them directly. You rarely need these yourself.
  */
 object KOps
 {
-	/** [DynamicOps] over [JsonElement]. */
+	/** [DynamicOps] for [JsonElement]. */
 	object Json : DynamicOps<JsonElement>
 	{
 		override fun empty(): JsonElement = JsonNull
@@ -226,7 +223,7 @@ object KOps
 		}
 	}
 
-	/** [DynamicOps] over [TomlElement]. */
+	/** [DynamicOps] for [TomlElement]. */
 	object Toml : DynamicOps<TomlElement>
 	{
 		private fun Number.toTomlElement(): TomlElement
@@ -445,7 +442,7 @@ object KOps
 		}
 	}
 
-	/** [DynamicOps] over knbt's [NbtTag]. */
+	/** [DynamicOps] for knbt's [NbtTag]. */
 	object Nbt : DynamicOps<NbtTag>
 	{
 		override fun empty(): NbtTag? = null
@@ -526,17 +523,9 @@ object KOps
 		}
 
 		/**
-		 * Builds an [NbtList] from [content] - for a non-empty [content], via a vanilla [ListTag] and
-		 * [fromMinecraft], which recovers the list's element type from its first real vanilla tag byte.
-		 * An empty [content] short-circuits that path instead: [ListTag.fromMinecraft] intentionally
-		 * returns `null` for an untyped (empty) list (there's no vanilla tag-type byte to recover a type
-		 * from at all), which this helper used to force-unwrap with `!!`, crashing on any genuinely empty
-		 * list - e.g. serializing an [ItemStack][net.minecraft.world.item.ItemStack] whose own component
-		 * data contains an empty list anywhere (confirmed via `HookBlockEntity.tick()` NPEing while
-		 * ticking a real item slot holding a blank pattern item, i.e. one backed by an empty list). The
-		 * phantom [NbtByte] element type an empty list is built with here is inert either way -
-		 * [NbtList.elementType] reports [net.benwoodworth.knbt.NbtTagType.TAG_End] for any empty list
-		 * regardless of its declared type parameter.
+		 * Builds an [NbtList] from [content], going through a Minecraft [ListTag] to find the element type.
+		 * Empty lists are handled separately, as they have no element type and [ListTag.fromMinecraft] returns
+		 * `null` for them. The [NbtByte] used there has no effect.
 		 */
 		private operator fun NbtList.Companion.invoke(content: List<NbtTag>): NbtList<*> =
 			if (content.isEmpty()) NbtList(emptyList<NbtByte>())

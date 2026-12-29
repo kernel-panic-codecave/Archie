@@ -11,12 +11,8 @@ import net.minecraft.client.renderer.Rect2i
 import net.minecraft.resources.ResourceLocation
 
 /**
- * JEI's half of [ArchieEmiExclusions] - see that class for why a canvas has to claim its own space.
- *
- * A *global* handler rather than one registered per screen class: JEI's per-screen handlers are
- * keyed on a concrete screen type, and a canvas belongs to whichever mod put one in whichever
- * screen, none of which Archie knows about. The global handler is asked on every screen and answers
- * from what is actually mounted.
+ * Keeps JEI from placing its buttons over a canvas, see [ArchieEmiExclusions]. Registered globally, because a
+ * canvas can be in any mod's screen.
  */
 @JeiPlugin
 class ArchieJeiExclusions : IModPlugin {

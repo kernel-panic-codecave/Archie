@@ -5,12 +5,10 @@ import net.kernelpanicsoft.archie.serialization.serializers.SBlockPos
 import net.minecraft.core.BlockPos
 
 /**
- * A network packet that carries block entity state updates from client to server.
+ * Asks the server to change fields of a block entity.
  *
- * This packet is used to send client-side modifications of block entity properties back to the server.
- *
- * @property pos The block position of the block entity being updated.
- * @property updates A map of property names to their serialized values.
+ * @property pos the block entity's position
+ * @property updates the new values by field name
  */
 @Serializable
 data class BlockEntityUpdatePacket(
@@ -18,13 +16,7 @@ data class BlockEntityUpdatePacket(
     val updates: Map<String, BlockEntityStatePacket.SerializedValue>,
 ) {
     companion object {
-        /**
-         * Creates a new packet with a single property update.
-         *
-         * @param pos The block position.
-         * @param propertyName The name of the property being updated.
-         * @param value The new value.
-         */
+        /** A packet with a single field. */
         fun singleUpdate(
             pos: BlockPos,
             propertyName: String,

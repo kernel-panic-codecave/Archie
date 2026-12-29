@@ -4,99 +4,64 @@ import kotlin.properties.ReadWriteProperty
 import kotlin.reflect.KProperty
 
 /**
- * A [DataManager][earth.terrarium.common_storage_lib.data.DataManager]-backed attachment. Unlike
- * [NBTHolder], which owns its own per-instance field storage, a single [ArchieDataAttachment]
- * instance is stateless and reusable as the delegate for a `var Holder.property by ...`
- * extension property on *any* number of holder instances - the holder passed to each method
- * (or, via [getValue]/[setValue], the property's receiver) is where the data actually lives.
- * Obtain instances via [AttachmentRegistry.attachment].
- *
- * ### Usage
+ * Data attached to objects you don't own, such as players or item stacks. Declare one in an
+ * [AttachmentRegistry] and use it as a delegate for an extension property:
  * ```kotlin
  * object MyAttachments : AttachmentRegistry(MyMod.MOD_ID) {
- *     val mana by intAttachment(sync = true, default = { 0 })
+ *     val mana by intAttachment(sync = true) { 0 }
  * }
- * var Entity.mana by MyAttachments.mana
  *
- * // in mod init, after MyAttachments' properties above have already run:
+ * var Entity.mana: Int by MyAttachments.mana
+ *
+ * // When your mod starts:
  * MyAttachments.init()
  * ```
  *
- * ### Supported holder types
- * What's supported depends on the platform and on whether the attachment was declared with
- * `itemComponent = true`:
- * - **Entity / BlockEntity**: a NeoForge attachment / Fabric `AttachmentTarget`, on both platforms.
- * - **ServerLevel**: stored and persisted on both platforms - NeoForge's `Level` extends
- *   `AttachmentHolder`, and Fabric's data-attachment API mixes `AttachmentTarget` into it - but
- *   **`sync = true` does nothing**, on either. Common Storage Lib's `updateTarget` dispatch
- *   handles `Entity` and `BlockEntity` and has no `Level` case on either loader, so a set or
- *   remove against a level never pushes anything to clients. Server-side state on a level is
- *   fine; if a client needs to see it, send it yourself - through the menu that displays it, or
- *   your own packet.
- * - **ItemStack**: only if declared with `itemComponent = true` (backed by a vanilla
- *   [net.minecraft.core.component.DataComponentType] instead of an attachment). Calling any
- *   method here against an `ItemStack` for an attachment that *wasn't* declared with
- *   `itemComponent = true` throws [NullPointerException] (its backing `DataComponentType` is
- *   null) rather than [IllegalArgumentException] - `ItemStack` still passes CSL's holder-kind
- *   check either way, it just has nowhere to actually read/write.
+ * One attachment serves every holder. The value is stored on the holder itself.
  *
- * Any other object type throws [IllegalArgumentException] from every method here except
- * [getValue]/[setValue], which forward straight into [get]/[set].
+ * ### Holders
+ * - `Entity` and `BlockEntity`.
+ * - `ServerLevel`, but `sync` does nothing there: Common Storage Lib only sends changes for entities
+ *   and block entities.
+ * - `ItemStack`, if declared with `itemComponent = true`. It's stored as a data component, which
+ *   Minecraft sends along with the stack whether or not `sync` is set. Without `itemComponent`, using
+ *   a stack throws [NullPointerException].
  *
- * ### `sync` vs. `itemComponent`
- * These are two genuinely different mechanisms, not two flavors of one thing:
- * - Entity/BlockEntity/ServerLevel sync (`sync = true` on [AttachmentRegistry.attachment]) is a
- *   reactive push straight out of [set]/[remove] to tracking players, driven by CSL's own
- *   `DataManagerImpl`/packets.
- * - `itemComponent` attachments are **not** covered by that push at all - [set] on an `ItemStack`
- *   never sends anything itself. They ride vanilla's normal item/component replication instead
- *   (the same mechanism as vanilla's own `BundleContents`), which isn't reactive the same way.
+ * Anything else throws [IllegalArgumentException].
  *
- * Declaring `itemComponent = true` without `sync = true` still needs a network codec under the
- * hood (vanilla's `DataComponentType` always carries one) - [AttachmentRegistry.attachment]
- * handles that for you regardless of what you pass for `sync`.
- *
- * ### `has()` after `get()` on Entity/BlockEntity/ServerLevel holders
- * Confirmed on real Fabric/NeoForge attachment internals, not documented by Common Storage Lib
- * itself: [get] on these holder kinds silently creates *and persists* the default value on first
- * read (Fabric's `AttachmentTarget.getAttachedOrCreate`, NeoForge's `AttachmentHolder.getData` -
- * both write-through on a miss, they don't just compute-and-discard). That means [has] can only
- * tell "never touched" apart from "read once" if you call it *before* the first [get] - calling
- * [get] first, then [has], will report `true` even though nothing was ever explicitly [set].
- * `ItemStack`/`itemComponent` holders don't have this quirk - `DataComponentHolder.getOrDefault`
- * genuinely doesn't persist on read.
+ * ### Unset values
+ * On everything except item stacks, reading an unset value stores the default. After that [has]
+ * returns `true`, so call it before [get] if you need to know.
  */
 interface ArchieDataAttachment<T> : ReadWriteProperty<Any?, T>
 {
-	/**
-	 * Reads [holder]'s current value, falling back to the attachment's default if unset. Never
-	 * throws for an unset value - only for an unsupported [holder].
-	 *
-	 * On Entity/BlockEntity/ServerLevel holders, an unset read silently creates *and persists* the
-	 * default - see the class-level "`has()` after `get()`" note before relying on [has] afterward.
-	 */
+	/** [holder]'s value, or the default if it has none. Except on item stacks, the default is then stored. */
 	fun get(holder: Any): T
 
-	/** Reads [holder]'s current value, throwing if it's never been explicitly [set]. The exact exception type (`NullPointerException` vs. `RuntimeException`) differs by platform for `ItemStack` holders - don't match on a specific type for that case. */
+	/**
+	 * [holder]'s value.
+	 *
+	 * @throws RuntimeException if it was never set. The exact type depends on the loader.
+	 */
 	fun getOrThrow(holder: Any): T
 
-	/** Reads [holder]'s current value if [has] is true, otherwise [set]s it to [default] first. Returns the (possibly just-written) current value either way. */
+	/** [holder]'s value, after setting it to [default] if it has none. */
 	fun getOrCreate(holder: Any, default: T): T
 
-	/** Writes [value] onto [holder], returning [value]. */
+	/** Sets [holder]'s value and returns it. */
 	fun set(holder: Any, value: T): T
 
 	/**
-	 * Removes [holder]'s explicitly-set value, if any, reverting subsequent [get] calls to the
-	 * default. The return value mirrors the removed data 1:1 from the underlying Java API and can
-	 * be a JVM-level null if nothing was set - prefer checking [has] first if you actually need it.
+	 * Removes [holder]'s value, so that [get] returns the default again.
+	 *
+	 * @return the removed value. If there was none this can be `null` despite its type, so check [has] first.
 	 */
 	fun remove(holder: Any): T
 
-	/** True if [holder] has an explicitly-[set] value (as opposed to just reading back the default). */
+	/** Whether [holder] has a stored value. */
 	fun has(holder: Any): Boolean
 
-	/** Reads [holder]'s current value, applies [block], writes the result back, and returns it. */
+	/** Replaces [holder]'s value with what [block] makes of it, and returns the new value. */
 	fun modify(holder: Any, block: (T) -> T): T
 
 	override operator fun getValue(thisRef: Any?, property: KProperty<*>): T =

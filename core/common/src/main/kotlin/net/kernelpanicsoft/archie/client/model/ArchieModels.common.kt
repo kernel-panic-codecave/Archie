@@ -10,21 +10,18 @@ import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import org.jetbrains.annotations.ApiStatus
 
-/** What a model drawing from its block entity needs of whichever loader is running - see [DataModel]. */
+/** What [DataModel] needs from each loader. */
 expect object ArchieModels {
 	/**
-	 * Redraws [blockEntity]'s block from what its [ModelDataSource] answers now, by rebuilding its
-	 * chunk section with the next batch rather than on the spot. Call it on the client when that
-	 * answer has changed - not on every sync, since a section marked again before its rebuild
-	 * finishes is never drawn. A no-op on the server.
+	 * Redraws a block after its [ModelDataSource.modelData] has changed. Its chunk section is rebuilt with the next
+	 * batch. Only call this when the data really is different: a section that's marked again before it's finished
+	 * never gets drawn. Does nothing on the server.
 	 */
 	fun refresh(blockEntity: BlockEntity)
 
 	/**
-	 * The baked model loaded standalone as [id] - see
-	 * [net.kernelpanicsoft.archie.registries.CustomModelRegistry] - or `null` before models are
-	 * baked or where none was loaded. Each loader files standalone models under its own key; this
-	 * finds it either way.
+	 * A standalone model, or `null` if there's none with this id or models haven't been loaded yet. See
+	 * [CustomModelRegistry][net.kernelpanicsoft.archie.registries.CustomModelRegistry].
 	 */
 	fun standalone(id: ResourceLocation): BakedModel?
 
@@ -32,9 +29,10 @@ expect object ArchieModels {
 	fun renderTypesOf(model: BakedModel, state: BlockState, random: RandomSource): List<RenderType>
 
 	/**
-	 * [model]'s quads for [state] culled against [side] (or never culled, for `null`), only those it
-	 * draws in [renderType] - every one for `null`. A model with one layer gives all its quads for
-	 * that layer; a [DataModel] answers per layer itself, with no data.
+	 * The quads of [model].
+	 *
+	 * @param side the side whose quads to get, or `null` for those that are never culled
+	 * @param renderType the layer to get them for, or `null` for every layer
 	 */
 	fun quadsOf(model: BakedModel, state: BlockState, side: Direction?, random: RandomSource, renderType: RenderType?): List<BakedQuad>
 

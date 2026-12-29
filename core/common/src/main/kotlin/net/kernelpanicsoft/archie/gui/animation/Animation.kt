@@ -18,11 +18,7 @@ fun interface Easing {
     fun transform(fraction: Float): Float
 }
 
-/**
- * Common easing curves for small UI interactions.
- *
- * The curves are intentionally lightweight so they can run smoothly in frequent recompositions.
- */
+/** Easing curves for animations. */
 object Easings {
     /** No easing; progress is directly proportional to elapsed time. */
     val Linear = Easing { it }
@@ -43,10 +39,10 @@ object Easings {
 }
 
 /**
- * Timing parameters for float/int animations.
+ * How an animation runs.
  *
- * @param durationMillis How long the animation takes to reach its target value.
- * @param easing The curve applied to progress over that duration.
+ * @param durationMillis how long it takes
+ * @param easing the curve it follows
  */
 data class AnimationSpec(
     val durationMillis: Duration = 220.milliseconds,
@@ -93,12 +89,8 @@ fun animateInt(targetValue: Int, spec: AnimationSpec = AnimationSpec()): Int {
 }
 
 /**
- * Sweeps from [from] to [to] every time [key] changes, holding at [to] otherwise - a one-shot
- * "pulse"/"pop" effect for a discrete event (a checkbox toggling, a radio button being
- * selected) rather than the continuous value [animateFloat]/[animateInt] track toward a moving
- * target. Pair with [Easings.OutBack] for a satisfying overshoot-then-settle bounce.
- *
- * Does not pulse on the composable's initial composition - only on a later change of [key].
+ * Goes from [from] to [to] each time [key] changes, then stays at [to]. Use it to react to an event, such as a
+ * checkbox being ticked. It doesn't run when first composed. [Easings.OutBack] adds a small bounce.
  */
 @Composable
 fun animatePulse(key: Any?, from: Float = 0.8f, to: Float = 1f, spec: AnimationSpec = AnimationSpec()): Float {

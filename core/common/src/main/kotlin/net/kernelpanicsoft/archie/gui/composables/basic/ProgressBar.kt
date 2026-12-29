@@ -26,11 +26,7 @@ enum class ProgressDirection
 	BOTTOM_TO_TOP,
 }
 
-/**
- * Shared rendering core for [ProgressBar] and [net.kernelpanicsoft.archie.gui.composables.basic.EnergyBar]:
- * a themed track sprite (looked up as [themeName] in the current theme) filled with a solid
- * color up to [progress].
- */
+/** A bar with a theme texture, filled with a colour up to [progress]. Shared by [ProgressBar] and [EnergyBar]. */
 @Composable
 internal fun ThemedFillBar(
 	themeName: String,
@@ -85,18 +81,13 @@ internal fun ThemedFillBar(
 }
 
 /**
- * A themed linear progress indicator: an empty-track sprite from the current theme (looked up as
- * `"progress_bar"`), filled with a solid color up to [progress].
+ * A progress bar. Uses the theme's `progress_bar` texture. To show a machine's progress, get it with
+ * [observeProperty][net.kernelpanicsoft.archie.gui.blockentity.observeProperty].
  *
- * There's no built-in animation or recomposition trigger here - drive [progress] from an
- * observed block entity field (see [net.kernelpanicsoft.archie.gui.blockentity.observeProperty])
- * for a live machine-processing indicator.
- *
- * @param progress  Fraction complete, clamped to `0f..1f`.
- * @param modifier  Additional modifiers applied to the outer container.
- * @param direction Which edge the fill grows from.
- * @param fillColor ARGB color of the filled portion.
- * @param variant   The theme variant used for the track texture.
+ * @param progress how much is filled, from 0 to 1
+ * @param direction the edge it fills from
+ * @param fillColor the colour of the filled part, as ARGB
+ * @param variant the theme variant
  */
 @Composable
 fun ProgressBar(

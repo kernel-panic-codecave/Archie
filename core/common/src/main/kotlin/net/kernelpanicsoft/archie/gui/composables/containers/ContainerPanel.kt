@@ -15,39 +15,26 @@ import net.kernelpanicsoft.archie.gui.modifiers.width
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen
 
 /**
- * The gap between a container's own contents and the player inventory below them, in pixels -
- * measured off the vanilla GUI textures, so a screen built out of these composables lines up with
- * one drawn the old way.
- *
- * Public because [ContainerPanel] is not the only thing that needs it: a layer that has claimed the
- * player row ([net.kernelpanicsoft.archie.gui.PlayerSlots]) assembles this same layout by hand, and
- * has nowhere else to read the spacing from.
+ * The gap between a container and the player inventory below it, in pixels. The same as in Minecraft's own
+ * screens.
  */
 const val PLAYER_INVENTORY_GAP: Int = 14
 
 /**
- * A complete container screen layout following the vanilla chest-screen pattern.
- *
- * Combines the screen contents (top section) with the player inventory (bottom section),
- * properly positioned and spaced. Automatically sets the game's label positions
- * ([AbstractContainerScreen.titleLabelX]/[AbstractContainerScreen.titleLabelY] and [AbstractContainerScreen.inventoryLabelX]/[AbstractContainerScreen.inventoryLabelY]) based on the layout.
- *
- * The game then renders the labels using the title and inventory label components.
- *
- * ### Layout Structure
+ * A container screen laid out like a chest's: the content on top and the player inventory below. The titles of
+ * both are placed to match.
  * ```
- * ┌─────────────────────────────────┐
- * │ [Screen Contents]               │  <- titleLabelX/Y set here
- * ├─────────────────────────────────┤  <- contentSpacing
- * │ [Player Inventory 3×9]          │  <- inventoryLabelX/Y set here
- * │ [spacing]                       │
- * │ [Hotbar 1×9]                    │
- * └─────────────────────────────────┘
+ * ┌─────────────────────┐
+ * │ Title               │
+ * │ [content]           │
+ * │ Inventory           │
+ * │ [inventory 3×9]     │
+ * │ [hotbar 1×9]        │
+ * └─────────────────────┘
  * ```
  *
- * @param contentWidth   Width of the panel's content area, in pixels. Defaults to 9 slots wide.
- * @param modifier       Additional modifiers applied to the outer container.
- * @param content        The screen contents composable (container inventory, custom widgets, etc.).
+ * @param contentWidth the width of the content in pixels, 9 slots by default
+ * @param content what's above the inventory
  */
 @Composable
 fun ContainerPanel(
@@ -69,9 +56,7 @@ fun ContainerPanel(
             ) {
                 content()
             }
-            // Player inventory section. Its label position is reported by [PlayerSlots] itself,
-            // not from here: the row may be claimed by a layer drawn above this screen, and the
-            // label has to follow it there.
+            // PlayerSlots places the inventory's title, as a layer above this screen may have taken over the row.
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(top = PLAYER_INVENTORY_GAP).width(contentWidth)) {
                 // Player inventory slots (3×9 main inventory + 1×9 hotbar)
                 PlayerSlots()
@@ -81,14 +66,11 @@ fun ContainerPanel(
 }
 
 /**
- * A [ContainerPanel] whose contents are switched between tabs, following the same
- * container/player-inventory layout as [ContainerPanel].
+ * A [ContainerPanel] with tabs.
  *
- * @param contentWidth Width of the panel's content area, in pixels. Defaults to 9 slots wide.
- * @param modifier     Additional modifiers applied to the outer [TabPanel].
- * @param onContentTop told how far below this container's own top its panel starts - see
- *   [TabContainer]'s `onContentTop`.
- * @param builder      Declares the tabs; see [TabContainerScope].
+ * @param contentWidth the width of the content in pixels, 9 slots by default
+ * @param onContentTop told how far down the panel starts, below the tabs
+ * @param builder adds the tabs
  */
 @Composable
 fun TabContainerPanel(

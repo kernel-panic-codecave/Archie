@@ -7,38 +7,32 @@ import net.minecraft.core.registries.Registries
 import net.minecraft.world.item.CreativeModeTab
 
 /**
- * A [RegistryHelper] specialised for [CreativeModeTab] registration via Architectury's
- * [CreativeTabRegistry].
- *
- * ### Example
+ * Registers creative tabs:
  * ```kotlin
- * object MyTabs : CreativeTabRegistryHelper<CreativeModeTab>(modId) {
- *     val MY_TAB by create("my_tab") {
- *         title(Component.translatable("itemGroup.mymod.my_tab"))
- *         icon { ItemStack(MyBlocks.MY_BLOCK) }
- *         displayItems { _, output ->
- *             output.accept(MyBlocks.MY_BLOCK)
- *         }
+ * object MyTabs : CreativeTabRegistryHelper<CreativeModeTab>("mymod") {
+ *     val MAIN by create("main") {
+ *         title(Component.translatable("itemGroup.mymod.main"))
+ *         icon { ItemStack(MyBlocks.CRATE) }
+ *         displayItems { _, output -> output.accept(MyBlocks.CRATE) }
  *     }
  * }
  *
- * // In mod init:
+ * // When your mod starts:
  * MyTabs.init()
  * ```
  *
- * @param T The creative tab type; must extend [CreativeModeTab].
- * @param modId The mod ID used as the namespace for registered entries.
+ * @param T the type of the tabs
+ * @param modId the namespace to register them under
  */
 @Suppress("UNCHECKED_CAST")
 open class CreativeTabRegistryHelper<T : CreativeModeTab>(modId: String) : RegistryHelper<T>(
     DeferredRegister.create(modId, Registries.CREATIVE_MODE_TAB) as DeferredRegister<T>,
 ) {
     /**
-     * Registers a new [CreativeModeTab] using an Architectury [CreativeTabRegistry] builder.
+     * Registers a creative tab.
      *
-     * @param id The registry name of the creative tab.
-     * @param block A builder lambda applied to [CreativeModeTab.Builder] to configure the tab.
-     * @return A [RegistrySupplier] for the registered creative tab.
+     * @param id its id, without the namespace
+     * @param block sets up the tab
      */
     open fun <V : T> create(id: String, block: CreativeModeTab.Builder.() -> Unit): RegistrySupplier<V> =
         register<V>(id) { CreativeTabRegistry.create(block) as V }

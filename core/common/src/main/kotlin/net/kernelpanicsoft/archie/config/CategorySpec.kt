@@ -5,10 +5,8 @@ import kotlin.reflect.KClass
 import kotlin.reflect.full.isSubclassOf
 
 /**
- * A top-level section of a [ConfigSpec], or a nested subsection of another [CategorySpec].
- * Declared as a nested singleton `object` inside a [ConfigSpec] or a parent [CategorySpec] -
- * [ConfigSpec.categories] and [subcategories] both discover their members by reflecting over
- * nested objects, so there's nothing to override or register manually.
+ * A section of a [ConfigSpec], or a subsection of another [CategorySpec]. Declare it as an `object`
+ * nested in either, and it's found automatically.
  */
 abstract class CategorySpec(title: Component, id: String = title.string.toSnakeCase()) : DataSpec(title, id)
 {

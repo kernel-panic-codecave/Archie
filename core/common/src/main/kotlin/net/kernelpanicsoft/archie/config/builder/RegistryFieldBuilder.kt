@@ -16,10 +16,8 @@ import java.lang.reflect.Field
 import kotlin.reflect.KClass
 
 /**
- * Cloth Config builder for a single [registry] entry, rendered as a dropdown over every entry
- * (optionally filtered to instances of [subclass]) sorted by registry name. Recognized entry
- * types (`Item`, `Block`, `BlockEntityType`) get an icon in their dropdown cell; anything else
- * falls back to a plain text cell.
+ * Builds a dropdown of the entries of [registry], sorted by id and limited to [subclass] if it's set.
+ * Items, blocks and block entity types are shown with an icon.
  */
 @Suppress("UNCHECKED_CAST")
 class RegistryFieldBuilder<T : Any, R : T>(

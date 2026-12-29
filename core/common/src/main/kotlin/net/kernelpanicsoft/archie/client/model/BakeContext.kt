@@ -12,10 +12,9 @@ import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.state.BlockState
 
 /**
- * Every baked model of one reload, open to change - what a [ModelBakeEvents] handler is given.
+ * The models of one resource reload, for a [ModelBakeEvents] handler to change.
  *
- * @property models the baked result, keyed the way the game looks a model up: a block state's
- *   variant, an item's inventory model, or a standalone model
+ * @property models every model, by block state, item or standalone id
  */
 class BakeContext(
 	val models: MutableMap<ModelResourceLocation, BakedModel>,
@@ -27,15 +26,16 @@ class BakeContext(
 	/** [material]'s sprite in its stitched atlas, or that atlas's missing sprite. */
 	fun sprite(material: Material): TextureAtlasSprite = sprites(material)
 
-	/** [texture]'s sprite in the block atlas - where every texture under `textures/block` and `textures/item` is stitched. */
+	/** The sprite of a texture in `textures/block` or `textures/item`. */
 	fun sprite(texture: ResourceLocation): TextureAtlasSprite = sprite(Material(InventoryMenu.BLOCK_ATLAS, texture))
 
 	/** The baked model at [location], or `null` where none was baked. */
 	fun model(location: ModelResourceLocation): BakedModel? = models[location]
 
 	/**
-	 * Puts [model]'s answer in place of each of [block]'s state models - given the state and the model
-	 * baked for it, or [missing] where the block has no model of its own.
+	 * Replaces the model of each state of [block].
+	 *
+	 * @param model gets the state and its current model, or [missing] if it has none, and returns the new one
 	 */
 	fun replace(block: Block, model: (BlockState, BakedModel?) -> BakedModel) {
 		for (state in block.stateDefinition.possibleStates) {

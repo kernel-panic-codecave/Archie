@@ -14,17 +14,13 @@ fun interface HandlerConstructor<T, H : Handler<T>>
 }
 
 /**
- * Base class for a mod-scoped Architectury event wrapper (e.g. `archie-datagen`'s
- * `GatherDataHandler`, `archie-gametest`'s `RegisterGameTestHandler`).
+ * Handles an event for one mod, such as data generation. Call [init] to start listening. Calling it again
+ * does nothing.
  *
- * Subclasses wire together an Architectury [event], the [handlerConstructor] that builds a
- * [mod]-scoped [H] from a [T] callback, and the [handler] logic itself, then call [init] once
- * (idempotently, thread-safely) to register with the underlying event.
- *
- * @param T The event payload/receiver type passed to [handler].
- * @param H The [Handler] type produced for [mod].
- * @param C The [HandlerConstructor] that builds an [H].
- * @param mod The [Mod] this event object is scoped to.
+ * @param T what [handler] receives
+ * @param H the type of handler registered with the event
+ * @param C creates an [H]
+ * @param mod the mod to handle the event for
  */
 abstract class AEventObject<T, H : Handler<T>, C : HandlerConstructor<T, H>>(val mod: Mod)
 {

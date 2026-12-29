@@ -6,9 +6,8 @@ import me.shedaniel.clothconfig2.api.Modifier
 import me.shedaniel.clothconfig2.api.ModifierKeyCode
 
 /**
- * A serializable, client-independent representation of a keybind, used by [DataSpec.keycode]
- * fields so config files don't depend on Cloth Config's [ModifierKeyCode]. Convert to/from the
- * client type with [toClient]/[toCommon].
+ * A key binding that can be saved and also exists on a dedicated server, unlike Cloth Config's
+ * [ModifierKeyCode]. Convert between them with [toClient] and [toCommon].
  */
 @Serializable
 data class CommonKeyCode(val type: Type, val key: Int, val modifiers: Set<Modifier>)

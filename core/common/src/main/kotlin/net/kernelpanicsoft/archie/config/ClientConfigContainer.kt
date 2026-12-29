@@ -3,9 +3,8 @@ package net.kernelpanicsoft.archie.config
 import net.minecraft.client.gui.screens.Screen
 
 /**
- * Client-side mirror of a [ConfigContainer]. If exactly one of [ConfigContainer.children] is
- * visible, [buildConfigContainer] opens that child's own screen directly; with more than one, it
- * builds a screen listing an "Edit" entry per child that drills into it. See [buildNodeListScreen].
+ * Builds the config screen of a [ConfigContainer]: a list of its configs, or the config itself if there's
+ * only one to show. See [buildNodeListScreen].
  */
 class ClientConfigContainer(internal var container: ConfigContainer)
 {

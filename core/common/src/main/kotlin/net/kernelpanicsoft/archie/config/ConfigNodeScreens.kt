@@ -13,7 +13,12 @@ import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import java.util.function.Consumer
 
-/** Whether [this] should be shown, given whether the client is currently [isWorld] - a [ConfigSpec.Server] (and a synchronized [ConfigSpecCollection]) hides outside a world, and a [ConfigGroup] hides once every child of it would. */
+/**
+ * Whether to show this in the config screen. Server configs and synchronized collections are only shown in
+ * a world, and a group only if something in it is.
+ *
+ * @param isWorld whether the player is in a world
+ */
 internal fun ConfigNode.isVisible(isWorld: Boolean): Boolean = when (this)
 {
 	is ConfigSpec -> type != ConfigSpec.Type.SERVER || isWorld
@@ -21,7 +26,7 @@ internal fun ConfigNode.isVisible(isWorld: Boolean): Boolean = when (this)
 	is ConfigSpecCollection<*> -> !synchronized || isWorld
 }
 
-/** Builds whatever screen [this] opens when its "Edit" row is clicked. Never called for a [ConfigSpecCollection] - see [buildCollectionEntry]. */
+/** The screen opened by this node's "Edit" button. Collections don't have one, see [buildCollectionEntry]. */
 internal fun ConfigNode.buildScreen(parent: Screen): Screen = when (this)
 {
 	is ConfigSpec -> client.buildConfig(parent)
@@ -30,10 +35,8 @@ internal fun ConfigNode.buildScreen(parent: Screen): Screen = when (this)
 }
 
 /**
- * Builds a native add/remove list/map field for [collection] - see [ConfigSpecList]/[ConfigSpecMap].
- * Used both as a [DataSpec] field's own entry and, top-level, as one row of a container/group screen.
- * A [ConfigSpecCollection.synchronized] collection's membership is server-authoritative, so its
- * add/remove buttons are disabled everywhere but the actual host (see [GameInstance.getServer]).
+ * A list or map field for editing [collection], used in config screens and as a field of a [DataSpec].
+ * Entries of a synchronized collection can only be added and removed by the player hosting the world.
  */
 internal fun <T : ConfigSpec> ConfigEntryBuilder.buildCollectionEntry(collection: ConfigSpecCollection<T>): AbstractConfigListEntry<*>
 {
@@ -59,11 +62,8 @@ internal fun <T : ConfigSpec> ConfigEntryBuilder.buildCollectionEntry(collection
 }
 
 /**
- * Builds a screen listing one row per visible child of [children] - a [ConfigSpecCollection]
- * embeds directly as a list/map field, a [ConfigSpec]/[ConfigGroup] gets an "Edit" row drilling
- * into its own screen. With none visible, just returns [parent]; with exactly one visible
- * [ConfigSpec]/[ConfigGroup] and no collections, that child's own screen directly, skipping the
- * wrapper. Shared by [ClientConfigContainer] and [ClientConfigGroup].
+ * A screen with a row for each visible node in [children]. Returns that child's screen if there's only one
+ * and it isn't a collection, and [parent] if there are none.
  */
 internal fun buildNodeListScreen(screenTitle: Component, children: List<ConfigNode>, parent: Screen): Screen
 {

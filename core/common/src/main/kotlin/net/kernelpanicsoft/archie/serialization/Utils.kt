@@ -23,88 +23,50 @@ import net.minecraft.network.codec.StreamCodec
 import kotlin.reflect.KClass
 import com.google.gson.JsonElement as GsonElement
 
-/**
- * Gets data from a [RegistryFriendlyByteBuf] using the [KSerializer] resolved for its type.
- */
+/** Reads a value written with [write]. */
 inline fun <reified T : Any> RegistryFriendlyByteBuf.read(): T = read(SerializationManager.module.serializer<T>())
 
-/**
- * Gets data from a [RegistryFriendlyByteBuf] using the provided [KSerializer]
- */
+/** Reads a value written with [write]. */
 fun <T : Any> RegistryFriendlyByteBuf.read(serializer: KSerializer<T>): T =
 	SerializationManager.cbor.decodeFromByteArray(serializer, readByteArray())
 
-/**
- * Writes data into a [RegistryFriendlyByteBuf] using the [KSerializer] resolved for its type.
- */
+/** Writes [data] as CBOR. */
 inline fun <reified T : Any> RegistryFriendlyByteBuf.write(data: T) = write(SerializationManager.module.serializer<T>(), data)
 
-/**
- * Writes data into a [RegistryFriendlyByteBuf] using a [KSerializer]
- */
+/** Writes [data] as CBOR. */
 fun <T : Any> RegistryFriendlyByteBuf.write(serializer: KSerializer<T>, data: T): FriendlyByteBuf =
 	writeByteArray(SerializationManager.cbor.encodeToByteArray(serializer, data))
 
 /**
- * Converts a [Codec] into a [KSerializer].
- *
- * **Note:** By default `JsonOps` and `NbtOps` are supported. Check [SerializationManager.SerializationManagerBuilder.registerDynamicOp] to register another [DynamicOps].
- * Trying to use unregistered [DynamicOps] implementations will result in an [UnsupportedOperationException].
+ * This codec as a serializer. It works with JSON, NBT and CBOR. Use
+ * [registerSerializer][SerializationManager.SerializationManagerBuilder.registerSerializer] to add other
+ * formats.
  */
 val <T : Any> Codec<T>.kSerializer: KSerializer<T>
 	get() = CodecSerializer(this)
 
 /**
- * Converts a [KSerializer] into a [Codec].
- *
- * **Note:** By default `JsonOps` and `NbtOps` are supported. Check [SerializationManager.SerializationManagerBuilder.registerDynamicOp] to register another [DynamicOps].
- * Trying to use unregistered [DynamicOps] implementations will result in an [UnsupportedOperationException].
- *
- * ### Example
+ * This serializer as a codec. It works with JSON and NBT ops, and throws
+ * [UnsupportedOperationException] for any other [DynamicOps] that hasn't been added with
+ * [registerDynamicOp][SerializationManager.SerializationManagerBuilder.registerDynamicOp].
  * ```kotlin
  * @Serializable
- * data class TestData(
- *     val str: String,
- *     val int: Int,
- *     val float: Float,
- *     val double: Double,
- *     val boolean: Boolean
- * )
+ * data class Settings(val name: String, val size: Int)
  *
- * // Using the toCodec extension:
- * val TestCodec = TestData.serializer().toCodec()
- *
- * // The above is equivalent to manually creating a codec:
- * val ManualTestCodec: Codec<TestData> = RecordCodecBuilder.create {
- *     it.group(
- *         Codec.STRING.fieldOf("str").forGetter(TestData::str),
- *         Codec.INT.fieldOf("int").forGetter(TestData::int),
- *         Codec.FLOAT.fieldOf("float").forGetter(TestData::float),
- *         Codec.DOUBLE.fieldOf("double").forGetter(TestData::double),
- *         Codec.BOOL.fieldOf("boolean").forGetter(TestData::boolean)
- *     ).apply(it, ::TestData)
- * }
+ * val settingsCodec: Codec<Settings> = Settings.serializer().codec
  * ```
- *
- * @return A [Codec] of type `T` defined by the [KSerializer].
- * @throws UnsupportedOperationException If the provided `DynamicOps` type is not supported.
  */
 val <T : Any> KSerializer<T>.codec: Codec<T>
 	get() = SerializerCodec(this)
 
-/**
- * Converts any [KSerializer] into a [StreamCodec] using Cbor
- */
+/** This serializer as a stream codec, writing CBOR. */
 val <T : Any> KSerializer<T>.streamCodec: StreamCodec<RegistryFriendlyByteBuf, T>
 	get() = StreamCodec.of<RegistryFriendlyByteBuf, T>(
 		{ buffer, value -> buffer.write(this, value) },
 		{ buffer -> buffer.read(this) }
 	)
 
-/**
- * Returns serial descriptor that delegates all the calls to descriptor returned by [deferred] block.
- * Used to resolve cyclic dependencies between recursive serializable structures.
- */
+/** A descriptor that's only created when it's first used, so that types can refer to each other. */
 @OptIn(SealedSerializationApi::class)
 fun defer(deferred: () -> SerialDescriptor): SerialDescriptor = object : SerialDescriptor {
 
@@ -130,11 +92,7 @@ fun defer(deferred: () -> SerialDescriptor): SerialDescriptor = object : SerialD
 	override fun isElementOptional(index: Int): Boolean = original.isElementOptional(index)
 }
 
-/**
- * Used for [KSerializer.codec], you could extend this class to make any modifications you like.
- *
- * **Note:** It is HIGHLY recommended to just use the extension function [KSerializer.codec] instead of manually using this class.
- */
+/** The codec behind [KSerializer.codec]. Extend it only if you need to change how it works. */
 open class SerializerCodec<T : Any>(private val serializer: KSerializer<T>) : Codec<T> {
 	@Suppress("UNCHECKED_CAST")
 	override fun <V : Any> encode(input: T, ops: DynamicOps<V>, prefix: V): DataResult<V>
@@ -171,11 +129,7 @@ internal fun <T : Any> tryOrThrow(action: () -> T): DataResult<T> {
 	}
 }
 
-/**
- * Used for [Codec.kSerializer], you could extend this class to make any modifications you like.
- *
- * **Note:** It is HIGHLY recommended to just use the extension function [Codec.kSerializer] instead of manually using this class.
- */
+/** The serializer behind [Codec.kSerializer]. Extend it only if you need to change how it works. */
 @Suppress("UNCHECKED_CAST")
 open class CodecSerializer<T>(private val codec: Codec<T>) : KSerializer<T> {
 	@OptIn(InternalSerializationApi::class, ExperimentalSerializationApi::class)
@@ -202,34 +156,20 @@ open class CodecSerializer<T>(private val codec: Codec<T>) : KSerializer<T> {
 	}
 }
 
-/**
- * Convert any [JsonElement] from kotlinx.serialization.json into [GsonElement] from gson
- */
+/** This element as a Gson one. */
 val JsonElement.toGson: GsonElement
 	get() = JsonParser.parseString(this.toString())
 
-/**
- * Convert any [GsonElement] from gson into [JsonElement] kotlinx.serialization.json
- */
+/** This Gson element as a kotlinx.serialization one. */
 val GsonElement.toKson: JsonElement
 	get() = SerializationManager.json.parseToJsonElement(this.toString())
 
-/**
- * Returns serializer for reference [Array] of type [E] with [descriptor][SerialDescriptor] of [StructureKind.LIST] kind.
- * Each element of the array is serialized with the given [elementSerializer].
- *
- * [KSerializer.descriptor] is deferred to resolve cyclic dependencies
- */
+/** A serializer for arrays whose elements may refer back to the array's type. */
 @ExperimentalSerializationApi
 inline fun <reified T : Any, reified E : T> DeferredArraySerializer(elementSerializer: KSerializer<E>): KSerializer<Array<E>> =
 	DeferredArraySerializer(T::class, elementSerializer)
 
-/**
- * Returns serializer for reference [Array] of type [E] with [descriptor][SerialDescriptor] of [StructureKind.LIST] kind.
- * Each element of the array is serialized with the given [elementSerializer].
- *
- * [KSerializer.descriptor] is deferred to resolve cyclic dependencies
- */
+/** A serializer for arrays whose elements may refer back to the array's type. */
 @ExperimentalSerializationApi
 fun <T : Any, E : T> DeferredArraySerializer(
 	kClass: KClass<T>,
@@ -245,11 +185,7 @@ fun <T : Any, E : T> DeferredArraySerializer(
 	override fun serialize(encoder: Encoder, value: Array<E>) = surrogate.serialize(encoder, value)
 }
 
-/**
- * Creates a serializer for [`List<T>`][List] for the given serializer of type [T].
- *
- * [KSerializer.descriptor] is deferred to resolve cyclic dependencies
- */
+/** A serializer for lists whose elements may refer back to the list's type. */
 fun <T> DeferredListSerializer(elementSerializer: KSerializer<T>): KSerializer<List<T>> = object : KSerializer<List<T>>
 {
 	private val surrogate by lazy { ListSerializer(elementSerializer) }
@@ -261,11 +197,7 @@ fun <T> DeferredListSerializer(elementSerializer: KSerializer<T>): KSerializer<L
 	override fun serialize(encoder: Encoder, value: List<T>) = surrogate.serialize(encoder, value)
 }
 
-/**
- * Creates a serializer for [`Set<T>`][Set] for the given serializer of type [T].
- *
- * [KSerializer.descriptor] is deferred to resolve cyclic dependencies
- */
+/** A serializer for sets whose elements may refer back to the set's type. */
 fun <T> DeferredSetSerializer(elementSerializer: KSerializer<T>): KSerializer<Set<T>> = object : KSerializer<Set<T>>
 {
 	private val surrogate by lazy { SetSerializer(elementSerializer) }
@@ -277,12 +209,7 @@ fun <T> DeferredSetSerializer(elementSerializer: KSerializer<T>): KSerializer<Se
 	override fun serialize(encoder: Encoder, value: Set<T>) = surrogate.serialize(encoder, value)
 }
 
-/**
- * Creates a serializer for [`Map<K, V>`][Map] for the given serializers for
- * its ket type [K] and value type [V].
- *
- * [KSerializer.descriptor] is deferred to resolve cyclic dependencies
- */
+/** A serializer for maps whose keys or values may refer back to the map's type. */
 fun <K, V> DeferredMapSerializer(
 	keySerializer: KSerializer<K>,
 	valueSerializer: KSerializer<V>

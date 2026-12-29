@@ -3,11 +3,9 @@ package net.kernelpanicsoft.archie.events.base
 import dev.architectury.event.Event
 
 /**
- * A simpler alternative to [AEventObject] for wrapping an Architectury [event] that isn't
- * scoped to a particular [dev.architectury.platform.Mod] and doesn't need a
- * [HandlerConstructor].
+ * Handles an Architectury [event]. Use [AEventObject] for events that are handled per mod.
  *
- * @param T The Architectury handler/listener type expected by [event].
+ * @param T the event's listener type
  */
 abstract class ABasicEventObject<T>()
 {

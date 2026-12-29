@@ -19,15 +19,13 @@ import java.util.function.Predicate
 import kotlin.math.min
 
 /**
- * Archie's platform-agnostic item container: a fixed-size list of [ArchieItemSlot]s that
- * implements Common Storage Lib's [CommonStorage] (resource-based [insert]/[extract] for
- * capability interop) and Archie's NBT serialization (via [Serializer]) for save/load.
+ * Item slots that can be saved. Usually declared with
+ * [itemField][net.kernelpanicsoft.archie.serialization.NBTHolder.itemField]. To let other mods use it, call
+ * [exposeItemStorage][net.kernelpanicsoft.archie.transfer.exposeItemStorage].
  *
- * Usually created through [net.kernelpanicsoft.archie.serialization.NBTHolder.itemField] rather
- * than directly. Its public surface is deliberately small; read or mutate the [net.minecraft.world.item.ItemStack] in a
- * slot through the [ArchieItemSlot] returned by [get], not on the storage itself.
+ * To read or change the stack in a slot, use the [ArchieItemSlot] returned by [get].
  *
- * @param onUpdate Invoked by [update] whenever the storage's contents should be persisted/synced.
+ * @param onUpdate runs after each change
  */
 @Serializable(with = ArchieItemStorage.Serializer::class)
 open class ArchieItemStorage private constructor(

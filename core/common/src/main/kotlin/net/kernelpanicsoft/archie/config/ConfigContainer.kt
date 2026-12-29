@@ -9,27 +9,23 @@ import kotlin.reflect.KClass
 import kotlin.reflect.full.isSubclassOf
 
 /**
- * The single per-mod root of the config system, declared as a singleton `object` holding one or
- * more nested [ConfigNode]s - [ConfigSpec]s, [ConfigGroup]s (folders), and [ConfigSpecCollection]s
- * (dynamic, directory-backed collections):
+ * A mod's configs. Extend it with an `object` and nest [ConfigSpec]s, [ConfigGroup]s and
+ * [ConfigSpecCollection]s inside:
  * ```kotlin
  * object Config : ConfigContainer(MyMod.MOD) {
  *     object Common : ConfigSpec.Common(MyMod.MOD) { ... }
  *     object Client : ConfigSpec.Client(MyMod.MOD) { ... }
  * }
  * ```
- * Call [init] once during common mod init, on both physical sides; it initializes every nested
- * [ConfigNode] (loading/creating each [ConfigSpec]'s file per its [ConfigSpec.predicate] timing,
- * scanning each [ConfigSpecCollection]'s directory) and, on the client, builds and registers the
- * merged Cloth Config UI screen via [ClientConfigContainer].
+ * Call [init] when your mod starts, on both client and server. It sets up every config inside, and on the
+ * client also registers the config screen.
  *
- * @param mod The owning mod, used to derive each nested [ConfigSpec]'s default filename.
- * @param title Display title used for the container's screen when it holds more than one
- * [ConfigNode]. Defaults to [mod]'s name.
+ * @param mod the mod the configs belong to
+ * @param title the title of the screen listing the configs, if there's more than one
  */
 abstract class ConfigContainer(val mod: Mod, val title: Component = Component.literal(mod.name))
 {
-	/** Client-side mirror of this container, used to build the merged Cloth Config UI screen. */
+	/** Builds the config screen. */
 	internal val client by lazy { ClientConfigContainer(this) }
 
 	/** Nested [ConfigNode]s declared inside this container. */

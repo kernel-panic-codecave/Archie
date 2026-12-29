@@ -7,9 +7,8 @@ import net.kernelpanicsoft.archie.gui.composables.containers.CanvasExclusions
 import net.minecraft.client.gui.screens.Screen
 
 /**
- * REI's half of [ArchieEmiExclusions] - see that class for why a canvas has to claim its own space.
- *
- * Registered against [Screen] so every mod using a canvas is covered without writing this again.
+ * Keeps REI from placing its buttons over a canvas, see [ArchieEmiExclusions]. Registered for [Screen], because
+ * a canvas can be in any mod's screen.
  */
 open class ArchieReiExclusions : REIClientPlugin {
 	override fun registerExclusionZones(zones: ExclusionZones) {

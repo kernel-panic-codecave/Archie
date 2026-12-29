@@ -17,12 +17,8 @@ import java.util.function.Supplier
 import kotlin.reflect.KClass
 
 /**
- * Client-side mirror of a [DataSpec], built lazily as [DataSpec.client]. Every `boolean`/
- * `int`/... method here is called by its [DataSpec] counterpart (via [net.kernelpanicsoft.archie.util.onClient])
- * with matching parameters, and queues a [ConfigEntryBuilder]-based entry that reads from and
- * writes back into the same backing maps on [spec]. [buildRoot]/[buildSub] then turn the queued
- * entries into an actual Cloth Config [ConfigCategory]/[SubCategoryListEntry]. None of this is
- * called directly by mod authors - see [DataSpec] for the public DSL.
+ * The config screen's side of a [DataSpec]. Declaring a field in [DataSpec] calls the function of the
+ * same name here, which adds an entry that reads and writes the same value. Mods don't use this directly.
  */
 @Suppress("unused")
 class ClientDataSpec(internal val spec: DataSpec)
@@ -63,7 +59,7 @@ class ClientDataSpec(internal val spec: DataSpec)
 		return category.build()
 	}
 
-	/** Queues a read-only description entry showing [text], used to render a field's `comment` above it. */
+	/** Adds a line of text, used for a field's comment. */
 	internal fun comment(text: Component)
 	{
 		builders.add { startTextDescription(text).build() }
@@ -508,12 +504,7 @@ class ClientDataSpec(internal val spec: DataSpec)
 		}
 	}
 
-	/**
-	 * Converts Cloth Config's own [Color] to Archie's [KColor], the type [DataSpec.colors]/
-	 * [DataSpec.colorLists]/[DataSpec.colorMaps] actually store - the reverse of `KColor.toClothColor`
-	 * back in [DataSpec], used wherever a Cloth Config widget callback hands back its own native
-	 * [Color] (a save consumer, say) that needs writing into one of those maps.
-	 */
+	/** This Cloth Config colour as a [KColor]. The reverse of [toClothColor]. */
 	private fun Color.toKColor(): KColor = KColor.ofArgb(color.toLong() and 0xFFFFFFFFL)
 
 	internal fun color(

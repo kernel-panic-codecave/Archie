@@ -9,12 +9,9 @@ import net.minecraft.world.item.ItemStack
 import java.util.function.Predicate
 
 /**
- * A vanilla [Slot] that bridges one slot of an [ArchieItemStorage] into a [ComposeContainerMenuBase],
- * so `net.minecraft.world.inventory` machinery (shift-click, drag, etc.) can operate on it
- * directly. Created by [ComposeContainerMenuBase] from a `handler(group, storage, filter)`
- * registration; not usually constructed directly.
+ * A menu slot for a slot of an [ArchieItemStorage]. [ComposeContainerMenuBase] creates these.
  *
- * @param filter Restricts which stacks [mayPlace] into this slot.
+ * @param filter which items the player may put in
  */
 class ArchieItemMenuSlot(
 	private val storage: ArchieItemStorage,
@@ -64,18 +61,8 @@ class ArchieItemMenuSlot(
 	}
 
 	/**
-	 * Vanilla's own default (`mayPickup(player) && mayPlace(getItem())`) is a "can I put this back"
-	 * round-trip check, not just "can I take this out" - wrong for an output-only slot like this one,
-	 * where [filter] deliberately blocks *all* manual placement (so a player can't shove items into
-	 * an inbox meant only for network delivery) regardless of what's already sitting there. Left
-	 * unoverridden, that default would make [allowModification] permanently `false` for every item
-	 * this slot ever holds, since `mayPlace(getItem())` for the item already here is *still* rejected
-	 * by the same blanket filter - confirmed the hard way: a recipe-viewer mod's own take-from-
-	 * inventory logic calls [allowModification] directly, not [mayPickup] alone, to decide whether a
-	 * slot is a valid move source, and treated every filled inbox slot as untouchable. Overriding
-	 * [allowModification] to only mean [mayPickup] fixes that without loosening [mayPlace] itself -
-	 * real placement (drag, click, hopper insert, ...) still goes through [mayPlace] unchanged, so a
-	 * player still can't manually add to a stack already sitting here.
+	 * Whether the player may take items out. Minecraft's version also requires that the item could be put back,
+	 * which is never true for an output slot, and recipe viewers would then refuse to take items from it.
 	 */
 	override fun allowModification(player: Player): Boolean = mayPickup(player)
 }

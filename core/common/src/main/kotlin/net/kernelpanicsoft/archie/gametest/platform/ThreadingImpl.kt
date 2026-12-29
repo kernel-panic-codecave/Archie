@@ -8,23 +8,14 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Tracks which server instance's tick thread currently owns the shared "server" phaser slot.
- *
- * The `ServerMixin` (per-loader, in `src/main/mixin`) this bridge backs is applied to every
- * [net.minecraft.server.MinecraftServer] instance - both the integrated singleplayer server and
- * an in-process dedicated GameTest server can exist back-to-back (or briefly overlap during
- * teardown/startup). Since only one
- * "server" participant can safely register with [ThreadingImpl.phaser] at a time, this
- * identifies the owning thread so a late call from an already-superseded instance can't
- * deregister or arrive on behalf of a different, currently-active instance.
+ * The thread of the server that takes part in the tests' synchronisation. Only one can, but a dedicated
+ * server and a singleplayer one may overlap while one is stopping.
  */
 private val serverRegisteredThread = AtomicReference<Thread?>(null)
 
 /**
- * Shared client gametest threading bridge inspired by Fabric's ThreadingImpl.
- *
- * Uses a Phaser for tick-phase barriers and semaphores for task handoff from
- * the gametest thread to client/server threads.
+ * Keeps the test, client and server threads in step, one tick phase at a time. Based on Fabric's class of
+ * the same name.
  */
 object ThreadingImpl {
     private const val THREAD_IMPL_CLASS_NAME = "net.kernelpanicsoft.archie.gametest.platform.ThreadingImpl"
@@ -66,17 +57,9 @@ object ThreadingImpl {
     @Volatile
     private var gameCrashed: Boolean = false
 
-    // The phase each tick source last called phaser.arrive() for. onClientTick()/onServerTick()
-    // fire every real tick regardless of whether the test thread has caught up and arrived for
-    // the current phase yet - Phaser requires each registered party to arrive at most once per
-    // phase, so without this guard, two ticks landing before the test thread's next arrival (more
-    // likely under CI's slower/more contended scheduling - never reproduced on a fast local
-    // machine) throws "Attempted arrival of unregistered party" on the second one. Reading the
-    // phase this call actually arrived for straight off arrive()'s return value (rather than a
-    // separate phaser.phase read beforehand) avoids a TOCTOU gap between checking and arriving.
-    // Reset to -1 on (re-)registration in onClientRunStart()/onServerRunStart() - the phase
-    // counter doesn't reset when a party deregisters, so a stale value surviving into a new
-    // registration could wrongly skip that new party's first required arrival and stall forever.
+    // The last phase each side arrived at. Ticks keep coming while the test thread is catching up, and a
+    // party may only arrive once per phase: a second time throws "Attempted arrival of unregistered party".
+    // Taken from arrive() itself, since reading the phase separately could be out of date by then.
     @Volatile
     private var clientLastArrivedPhase: Int = -1
 
@@ -144,11 +127,8 @@ object ThreadingImpl {
                 if (!clientRegistered) {
                     phaser.register()
                     clientRegistered = true
-                    // A fresh registration must not inherit a previous instance's arrival
-                    // history - the phaser's phase counter doesn't reset just because the
-                    // prior party deregistered, so a stale value here could make this new
-                    // party's first tick wrongly believe it already arrived for the current
-                    // phase, permanently stalling that phase (see clientLastArrivedPhase kdoc).
+                    // The phaser keeps counting when a party leaves, so an old value here could make this one skip its first
+                    // arrival, and the phase would never end.
                     clientLastArrivedPhase = -1
                 }
             }
@@ -167,8 +147,7 @@ object ThreadingImpl {
             }
         }
 
-        // Force-release the server slot regardless of which instance holds it - the client is
-        // shutting down entirely, so nothing should be left registered afterward.
+        // The client is shutting down, so release the slot whichever server has it.
         if (serverRegisteredThread.getAndSet(null) != null) {
             synchronized(this) {
                 phaser.arriveAndDeregister()
@@ -182,16 +161,11 @@ object ThreadingImpl {
         if (serverRegisteredThread.compareAndSet(null, current)) {
             synchronized(this) {
                 phaser.register()
-                // See the matching comment in onClientRunStart() - a new server instance
-                // (e.g. an integrated singleplayer server starting after an earlier dedicated
-                // GameTest server already registered, arrived, and deregistered) must not
-                // inherit the previous instance's last-arrived phase.
+                // Reset for the same reason as in onClientRunStart().
                 serverLastArrivedPhase = -1
             }
         }
-        // If another server instance's thread already holds the slot (e.g. an integrated
-        // server that hasn't finished tearing down yet), this instance simply won't
-        // participate in tick-phase sync until that one releases it - see onServerTick().
+        // If another server still has the slot, this one doesn't take part until it's released.
     }
 
     @JvmStatic
@@ -204,7 +178,7 @@ object ThreadingImpl {
                 phaser.arriveAndDeregister()
             }
         }
-        // If this thread never held the slot, it never registered either - nothing to release.
+        // If this thread never had the slot, there's nothing to release.
     }
 
     @JvmStatic
@@ -266,9 +240,7 @@ object ThreadingImpl {
         }
 
         if (serverRegisteredThread.get() !== current) {
-            // Another server instance already owns the shared slot (e.g. this is a dedicated
-            // GameTest server ticking while the integrated server hasn't finished tearing
-            // down yet). Don't touch the semaphore/phaser on its behalf.
+            // Another server has the slot, so leave its state alone.
             return
         }
 
@@ -441,9 +413,7 @@ object ThreadingImpl {
             phaser.arriveAndAwaitAdvance()
         }
 
-        // After aligning to the requested next phase, participate in that
-        // phase barrier as well. Without this, callers can observe the phase
-        // but not synchronize with peer threads at the same boundary.
+        // Then wait for that phase too, or the caller would run ahead of the other threads.
         phaser.arriveAndAwaitAdvance()
     }
 
