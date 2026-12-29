@@ -108,11 +108,7 @@ class InputComponentsGameTest {
 
                     click()
                     waitForComposeIdle()
-                    assertRenderState(TextureStates.DEFAULT) { "Expected switch to be off after toggling its initial on state" }
-
-                    hover()
-                    waitForComposeIdle()
-                    assertRenderState(TextureStates.FOCUSED)
+                    assertRenderState(TextureStates.FOCUSED) { "Expected switch to be off and hovered after clicking it" }
                 }
             }
         }
@@ -143,7 +139,7 @@ class InputComponentsGameTest {
                     options[0] {
                         assertRenderState(TextureStates.DEFAULT) { "Expected the first option to deselect once a different option is chosen" }
                     }
-                    options[1] { assertRenderState(TextureStates.CLICKED) }
+                    options[1] { assertRenderState(TextureStates.CLICKED_AND_FOCUSED) }
                     options[2] { assertRenderState(TextureStates.DEFAULT) }
 
                     // Clicking an already-selected option is a documented no-op (see RadioButtonCore).
@@ -185,6 +181,10 @@ class InputComponentsGameTest {
         setScreen { InputComponentsProbeScreen(onButtonClick = { clicked.set(true) }) }
         waitForScreen<InputComponentsProbeScreen> {
             waitForLayer(0) {
+                // The button is last in the list, and may be out of view in a small window.
+                node("Scrollable") { scroll(y = -50.0) }
+                waitTicks(20)
+
                 node("Button") {
                     assertRenderState(TextureStates.DEFAULT)
 

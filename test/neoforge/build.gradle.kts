@@ -84,6 +84,7 @@ loom {
 			property("neoforge.enableGameTest", "true")
 			property("neoforge.gameTestServer", "true")
 			property("archie.gametest", "true")
+			property("archie.gametest.side", "server")
 			property("archie.gametest.modid", "archie_test")
 			property("kotlinx.coroutines.debug", "off")
 			providers.gradleProperty("archie.junit.gametest.function").orNull?.let { property("archie.junit.gametest.function", it) }
@@ -142,6 +143,7 @@ dependencies {
 	runtimeLibrary(libs.kotlinx.serialization.toml)
 	runtimeLibrary(libs.kotlinx.serialization.json5)
 	runtimeLibrary(compose.runtime)
+	runtimeLibrary(libs.kotlinx.coroutines.test)
 }
 
 modResources {

@@ -12,13 +12,11 @@ import net.minecraft.core.Direction
 import net.minecraft.gametest.framework.GameTest
 import net.minecraft.gametest.framework.GameTestHelper
 import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.entity.ChestBlockEntity
+import net.minecraft.world.level.block.entity.SignBlockEntity
 
 /**
- * GameTest coverage for [net.kernelpanicsoft.archie.transfer.ArchieCapabilityExposure]: confirms
- * `exposeItemStorage` (registered against [TileRegistry.TestTile] by [CapabilityLookupTestFixtures])
- * actually reaches [ItemApi.BLOCK] (Common Storage Lib's real, platform-native lookup), not just
- * some Archie-internal bookkeeping.
+ * Checks that a storage exposed with `exposeItemStorage`, as [TileRegistry.TestTile]'s is, can be found through
+ * [ItemApi.BLOCK].
  */
 @Suppress("unused")
 class CapabilityLookupTests
@@ -50,10 +48,10 @@ class CapabilityLookupTests
 	@GameTest(template = EMPTY)
 	fun GameTestHelper.testUnexposedTypeIsNotFound()
 	{
-		// Vanilla's own chest is never exposed anywhere in this suite.
+		// Not a chest: NeoForge exposes Minecraft's own containers.
 		val pos = BlockPos(12, 2, 3)
-		val state = Blocks.CHEST.defaultBlockState()
-		val blockEntity = ChestBlockEntity(pos, state)
+		val state = Blocks.OAK_SIGN.defaultBlockState()
+		val blockEntity = SignBlockEntity(pos, state)
 
 		assertEquals(null, ItemApi.BLOCK.find(level, pos, state, blockEntity, null)) { "Expected an unexposed type to resolve to null" }
 		succeed()

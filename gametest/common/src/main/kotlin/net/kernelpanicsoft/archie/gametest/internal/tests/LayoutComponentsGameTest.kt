@@ -177,7 +177,7 @@ class LayoutComponentsGameTest {
 
                     assertHasDescendant("SecondTabMarker")
                     assertTrue(!hasDescendant("FirstTabMarker")) { "Expected only the second tab's content to be composed after switching" }
-                    tabs[1] { assertRenderState(TextureStates.CLICKED) }
+                    tabs[1] { assertRenderState(TextureStates.CLICKED_AND_FOCUSED) }
                     tabs[0] { assertRenderState(TextureStates.DEFAULT) }
                 }
             }

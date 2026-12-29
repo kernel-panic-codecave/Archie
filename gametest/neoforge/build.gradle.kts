@@ -68,6 +68,7 @@ loom {
 			property("neoforge.enableGameTest", "true")
 			property("neoforge.gameTestServer", "true")
 			property("archie.gametest", "true")
+			property("archie.gametest.side", "server")
 			property("archie.gametest.modid", "archie")
 			property("kotlinx.coroutines.debug", "off")
 		}
